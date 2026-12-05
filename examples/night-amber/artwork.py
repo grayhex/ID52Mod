@@ -7,42 +7,33 @@ import sys
 
 from PIL import Image, ImageDraw, ImageFont
 
+from icons import chrome, FIRST_MOTIF, IMAGE_END, motif, MOTIFS
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
 from id52mod.localization import RUSSIAN
 from id52mod.ui_patch import Layout
 
 
-AMBER = "#ffba55"
-INK = "#ffebc5"
-PANEL = "#241c13"
-BACKGROUND = "#17120d"
-
-
 def generate(outdir, font_path, component1, component4):
     layout = Layout({"component1": component1.read_bytes(), "component4": component4.read_bytes()})
     outdir.mkdir(parents=True)
-    arrow = Image.new("RGB", (12, 34), AMBER)
-    # The patch builder retains the declared black mask from native image 29.
-    arrow.save(outdir / "arrow.png")
-
-    folder = Image.new("RGB", (36, 34), PANEL)
-    draw = ImageDraw.Draw(folder)
-    draw.line([(4, 25), (4, 10), (14, 10), (18, 14), (31, 14), (31, 25), (4, 25)],
-              fill=AMBER, width=2, joint="curve")
-    draw.line([(6, 18), (28, 18)], fill=INK, width=1)
-    folder.save(outdir / "folder.png")
-
-    satellite = Image.new("RGB", (55, 55), BACKGROUND)
-    draw = ImageDraw.Draw(satellite)
-    draw.line([(13, 13), (42, 42)], fill=AMBER, width=3)
-    draw.polygon([(14, 7), (22, 15), (15, 22), (7, 14)], outline=INK, width=2)
-    draw.polygon([(40, 33), (48, 41), (41, 48), (33, 40)], outline=INK, width=2)
-    draw.ellipse((21, 21, 33, 33), outline=AMBER, width=3)
-    satellite.save(outdir / "satellite.png")
-
     recipe_path = Path(__file__).with_name("recipe.json")
     recipe = json.loads(recipe_path.read_text(encoding="utf-8"))
+    motif_font = ImageFont.truetype(str(font_path), 24)
+    small_font = ImageFont.truetype(str(font_path), 11)
+    for image_id in range(IMAGE_END):
+        selector = {"kind": "image", "id": image_id, "preserve": {10: [65535], 29: [0]}.get(image_id, [])}
+        raster = layout.resolve(selector).raster
+        size = (raster.width, raster.height)
+        if image_id < FIRST_MOTIF:
+            image = chrome(image_id, size)
+        else:
+            image = motif(MOTIFS[image_id - FIRST_MOTIF], size, motif_font, small_font)
+        name = f"image-{image_id:03d}.png"
+        image.save(outdir / name)
+        recipe["edits"].append({"selector": selector, "png": name})
+
     font = ImageFont.truetype(str(font_path), 72)
     for character in RUSSIAN:
         selector = {"kind": "glyph", "font": 3, "character": character}

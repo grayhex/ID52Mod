@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Night Amber language menu</title>
+<style>
+  :root { color-scheme: dark; font: 16px system-ui, sans-serif; color: #ffebc5; background: #17120d; }
+  body { max-width: 46rem; margin: auto; padding: 2rem 1rem; }
+  h1 { margin: 0 0 .45rem; font-size: clamp(1.6rem, 5vw, 2.4rem); }
+  p { color: #c5a77d; }
+  main { display: grid; grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
+         gap: clamp(1rem, 4vw, 2rem); margin-block: 1.5rem; align-items: start; }
+  img { image-rendering: pixelated; width: 100%; height: auto; border: 1px solid #5e4930; }
+  button { font: inherit; color: inherit; padding: .65rem .85rem; background: #241c13;
+           border: 1px solid #5e4930; border-radius: .35rem; cursor: pointer; min-width: 3rem; }
+  button[aria-pressed="true"], button.primary { color: #17120d; background: #ffba55; border-color: #ffba55; }
+  button:focus-visible, a:focus-visible { outline: 2px solid #ffba55; outline-offset: 3px; }
+  .options, .controls { display: flex; flex-wrap: wrap; gap: .45rem; margin-block: .75rem; }
+  a { color: #ffba55; }
+  @media (max-width: 40rem) { main { grid-template-columns: minmax(0, 1fr); } img { max-width: 320px; } }
+</style>
+<script defer>
+document.addEventListener("DOMContentLoaded", () => {
+  const options = [...document.querySelectorAll("[data-option]")];
+  const screen = document.querySelector("#screen");
+  const status = document.querySelector("#status");
+  const titles = ["System Language", "Язык системы"];
+  const languages = ["en", "ru"];
+  let active = 0;
+  let highlighted = 0;
+  function show() {
+    const activeName = options[active].textContent;
+    screen.src = `language-${active}-${highlighted}.png`;
+    screen.alt = `${titles[active]} · ${options[highlighted].textContent}`;
+    screen.lang = languages[active];
+    status.textContent = `Active preview language: ${activeName}`;
+    options.forEach((option, i) => option.setAttribute("aria-pressed", i === highlighted));
+  }
+  function move(delta) {
+    highlighted = (highlighted + options.length + delta) % options.length;
+    show();
+  }
+  function apply() {
+    active = highlighted;
+    show();
+  }
+  function cancel() {
+    highlighted = active;
+    show();
+  }
+  options.forEach((option, i) => option.addEventListener("click", () => {
+    highlighted = i;
+    show();
+  }));
+  document.querySelector("#up").addEventListener("click", () => move(-1));
+  document.querySelector("#down").addEventListener("click", () => move(1));
+  document.querySelector("#apply").addEventListener("click", apply);
+  document.querySelector("#cancel").addEventListener("click", cancel);
+  document.addEventListener("keydown", event => {
+    switch (event.key) {
+      case "ArrowUp": move(-1); break;
+      case "ArrowDown": move(1); break;
+      case "Enter":
+        if (event.target.closest("button:not([data-option]), a")) return;
+        apply();
+        break;
+      case "Escape": cancel(); break;
+      default: return;
+    }
+    event.preventDefault();
+  });
+  show();
+});
+</script>
+</head>
+<body>
+<header>
+  <h1>Night Amber language menu</h1>
+  <p>Offline prototype of English and Russian in the two stock choice slots.</p>
+</header>
+<main>
+  <img id="screen" src="language-0-0.png" width="320" height="280" alt="System Language · English">
+  <section aria-label="Language controls">
+    <p id="status" role="status">Active preview language: English</p>
+    <div class="options">
+      <button data-option lang="en" aria-pressed="true">English</button>
+      <button data-option lang="ru" aria-pressed="false">Русский</button>
+    </div>
+    <div class="controls">
+      <button id="up" aria-label="Previous language">↑</button>
+      <button id="down" aria-label="Next language">↓</button>
+      <button id="apply" class="primary">Apply</button>
+      <button id="cancel">Cancel</button>
+    </div>
+    <p><a href="language-records.json">Native language records</a></p>
+  </section>
+</main>
+</body>
+</html>

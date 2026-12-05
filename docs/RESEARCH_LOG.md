@@ -127,3 +127,9 @@ Five native fonts render all 66 modern Russian letters, including Ё and ё. The
 Targeted Ghidra traces identified the opaque RGB565 row copy, a caller-supplied color-key writer, inclusive image rectangles, and theme-relative image IDs. The row copy advances by 640 bytes and clips its height to 280 at the bottom edge. The themed indicator role 11 uses images 10 and 29 in the two theme records. See [graphics trace and reproduction](reverse-engineering/graphics.md).
 
 The Night Amber example builds reversible offline replacement spans for three images, 66 Cyrillic glyphs, and two RGB565 text ramps. The examples generated the same 142 before/after rasters and Russian menu PNG for official 1.26 and 1.27. Each release needs its own patch fingerprints. Apply/reverse reproduced the original component files byte-for-byte, and an independent diff confined the changes to the verified extents. See [the offline workflow](night-amber.md).
+
+## 2026-12-05 · Night Amber chrome and language choice
+
+Both native chrome banks and the first motif group now have authored Night Amber replacements. The recipe covers image IDs 0–56, 66 Cyrillic masks, two text ramps, and six bounded Japanese display labels. The matte words for the two themed arrow variants are preserved.
+
+The stock speech, display, and system language descriptors share one option directory. Its adjacent words reference separate Date/GPS options. The English/Russian offline picker previews reusing the Japanese display choice. The actual data patch covers six uniquely referenced Japanese UI label spans in that path. The native option names, speech selection, and language setting fields retain their stock behavior. See [the language selector study](reverse-engineering/language-selector.md).

@@ -77,7 +77,11 @@ def compile_artwork(layout, recipe, directory):
             raise ValueError("Recipe edit requires a selector object")
         selector = edit["selector"]
         target = layout.resolve(selector)
-        if selector["kind"] == "ramp":
+        if selector["kind"] == "label":
+            if set(edit) != {"selector", "text"}:
+                raise ValueError("A Japanese label edit requires replacement text")
+            yield selector, target.encode(edit["text"])
+        elif selector["kind"] == "ramp":
             if set(edit) != {"selector", "ink", "paper"}:
                 raise ValueError("A text ramp requires ink and paper colors")
             yield selector, rgb565_ramp(color(edit["ink"]), color(edit["paper"]))

@@ -1,26 +1,64 @@
 {
   "edits": [
     {
-      "selector": {"kind": "image", "id": 29, "preserve": [0]},
-      "png": "arrow.png"
-    },
-    {
-      "selector": {"kind": "image", "id": 37, "preserve": []},
-      "png": "folder.png"
-    },
-    {
-      "selector": {"kind": "image", "id": 44, "preserve": []},
-      "png": "satellite.png"
-    },
-    {
-      "selector": {"kind": "ramp", "theme": 1, "ramp": 0},
+      "selector": {
+        "kind": "ramp",
+        "theme": 1,
+        "ramp": 0
+      },
       "ink": "#ffebc5",
       "paper": "#17120d"
     },
     {
-      "selector": {"kind": "ramp", "theme": 1, "ramp": 4},
+      "selector": {
+        "kind": "ramp",
+        "theme": 1,
+        "ramp": 4
+      },
       "ink": "#ffba55",
       "paper": "#241c13"
+    },
+    {
+      "selector": {
+        "kind": "label",
+        "id": "display.backlight"
+      },
+      "text": "Подсв."
+    },
+    {
+      "selector": {
+        "kind": "label",
+        "id": "display.background"
+      },
+      "text": "Фон"
+    },
+    {
+      "selector": {
+        "kind": "label",
+        "id": "display.contrast"
+      },
+      "text": "Контр."
+    },
+    {
+      "selector": {
+        "kind": "label",
+        "id": "display.language"
+      },
+      "text": "Язык"
+    },
+    {
+      "selector": {
+        "kind": "label",
+        "id": "system.language"
+      },
+      "text": "Сис. яз"
+    },
+    {
+      "selector": {
+        "kind": "label",
+        "id": "opening-picture"
+      },
+      "text": "Заставка"
     }
   ]
 }
