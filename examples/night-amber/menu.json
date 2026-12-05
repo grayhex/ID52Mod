@@ -1,0 +1,18 @@
+{
+  "title": "Экран",
+  "font": 3,
+  "height": 280,
+  "colors": {
+    "background": "#17120d",
+    "row": "#241c13",
+    "selected": "#49331c",
+    "text": "#ffebc5",
+    "accent": "#ffba55"
+  },
+  "entries": [
+    {"offset": "0x57a79", "source": "Backlight", "translation": "Подсветка"},
+    {"offset": "0x57b19", "source": "Background Color", "translation": "Цвет фона"},
+    {"offset": "0x57b31", "source": "Contrast", "translation": "Контраст"},
+    {"offset": "0x53741", "source": "Opening Picture", "translation": "Заставка"}
+  ]
+}

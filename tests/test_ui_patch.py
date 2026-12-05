@@ -1,0 +1,111 @@
+from copy import deepcopy
+from pathlib import Path
+import struct
+import sys
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from id52mod.resources import Raster
+from id52mod.ui_artwork import pack_grayscale, rgb565, rgb565_ramp
+from id52mod.ui_patch import Layout, Target, checked_patch, create_patch, fingerprints
+
+
+class PatchTests(unittest.TestCase):
+    def setUp(self):
+        self.base = {"component1": bytes(128), "component4": bytes.fromhex("fffe 0000 1234 5678 ffff")}
+        self.selector = {"kind": "image", "id": 0, "preserve": [0]}
+        self.after = bytes.fromhex("0000 f800")
+        self.target = Raster(2, 2, 1)
+        self.revisions = patch("id52mod.ui_patch.read_fonts", side_effect=self.verify)
+        self.images = patch("id52mod.ui_patch.native_images", return_value=[(self.target, {})])
+        self.addCleanup(self.revisions.stop)
+        self.addCleanup(self.images.stop)
+        self.revisions.start()
+        self.images.start()
+
+    def verify(self, c1, c4):
+        if (c1, c4) != (self.base["component1"], self.base["component4"]):
+            raise ValueError("unverified fixture")
+        return "1.27", []
+
+    def make_patch(self):
+        return create_patch(Layout(self.base), [(self.selector, self.after)])
+
+    def test_roundtrip_leaves_all_other_bytes_and_components_intact(self):
+        patch_data = self.make_patch()
+        original, modified, targets = checked_patch(self.base, patch_data)
+        self.assertEqual(original, self.base)
+        self.assertEqual(modified["component1"], original["component1"])
+        self.assertEqual(modified["component4"], bytes.fromhex("fffe 0000 f800 5678 ffff"))
+        self.assertEqual(targets[0].audit(), {"component": "component4", "offset": 2, "size": 4})
+        restored, _, _ = checked_patch(modified, patch_data, reverse=True)
+        self.assertEqual(restored, original)
+
+    def test_wrong_input_corrupt_payload_and_overlaps_are_rejected(self):
+        patch_data = self.make_patch()
+        different = self.base | {"component1": b"x" + self.base["component1"][1:]}
+        with self.assertRaisesRegex(ValueError, "SHA-256"):
+            checked_patch(different, patch_data)
+        bad = deepcopy(patch_data)
+        bad["edits"][0]["before"] = "%%%%"
+        with self.assertRaisesRegex(ValueError, "base64"):
+            checked_patch(self.base, bad)
+        bad = deepcopy(patch_data)
+        bad["edits"].append(bad["edits"][0])
+        with self.assertRaisesRegex(ValueError, "overlapping"):
+            checked_patch(self.base, bad)
+
+    def test_forged_forward_and_reverse_ranges_are_rejected(self):
+        patch_data = self.make_patch()
+        forged = deepcopy(patch_data)
+        forged["edits"][0]["offset"] = 4
+        forged["edits"][0]["before"] = "EjRWeA=="  # The actual original bytes at offset 4.
+        bad_input = self.base | {"component4": bytes.fromhex("fffe 0000 0000 f800 ffff")}
+        forged["modified_sha256"] = fingerprints(bad_input)
+        with self.assertRaisesRegex(ValueError, "verified UI selector"):
+            checked_patch(self.base, forged)
+        with self.assertRaisesRegex(ValueError, "verified UI selector"):
+            checked_patch(bad_input, forged, reverse=True)
+
+    def test_keys_cannot_be_removed_or_introduced(self):
+        for after in [bytes.fromhex("ffff 1234"), bytes.fromhex("0000 0000")]:
+            with self.subTest(after=after):
+                with self.assertRaisesRegex(ValueError, "color-key mask"):
+                    create_patch(Layout(self.base), [(self.selector, after)])
+
+    def test_ramp_range_excludes_data_after_color_ramps(self):
+        layout = Layout(self.base)
+        self.assertEqual(layout.resolve({"kind": "ramp", "theme": 1, "ramp": 34}).offset, 0x427F6)
+        with self.assertRaisesRegex(ValueError, "Text ramp"):
+            layout.resolve({"kind": "ramp", "theme": 1, "ramp": 35})
+
+
+class ArtworkTests(unittest.TestCase):
+    def test_rgb565_and_ramp_endianness(self):
+        self.assertEqual(rgb565((255, 0, 0)), 0xF800)
+        self.assertEqual(rgb565((0, 255, 0)), 0x07E0)
+        self.assertEqual(rgb565((0, 0, 255)), 0x001F)
+        colors = struct.unpack(">16H", rgb565_ramp((255, 0, 0), (0, 0, 255)))
+        self.assertEqual((colors[0], colors[-1]), (0xF800, 0x001F))
+
+    def test_grayscale_import_preserves_partial_byte_in_each_row(self):
+        raster = Raster(0, 3, 2, "gray4")
+        before = bytes.fromhex("777a 777b")
+        packed = pack_grayscale([0, 136, 255, 255, 0, 0], raster, before)
+        self.assertEqual(packed, bytes.fromhex("08fa f00b"))
+        target = Target("component4", raster, "Toy glyph")
+        target.validate_bytes(before, packed)
+        with self.assertRaisesRegex(ValueError, "padding"):
+            target.validate_bytes(before, bytes.fromhex("08f0 f00b"))
+
+    def test_two_bit_rows_keep_low_padding_bits(self):
+        raster = Raster(0, 5, 1, "gray2")
+        before = bytes.fromhex("55 3e")
+        self.assertEqual(pack_grayscale([0, 85, 170, 255, 255], raster, before),
+                         bytes.fromhex("1b fe"))
+
+
+if __name__ == "__main__":
+    unittest.main()

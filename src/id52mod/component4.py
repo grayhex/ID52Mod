@@ -49,6 +49,12 @@ def image_entries(data, *, directory, pixels, first_index=0):
         raise ValueError("Image records do not cover the expected pixel bank")
 
 
+def native_images(data):
+    yield from image_entries(data, directory=SMALL_IMAGE_TABLE, pixels=SMALL_IMAGE_PIXELS)
+    yield from image_entries(data, directory=IMAGE_TABLE, pixels=IMAGE_PIXELS,
+                             first_index=len(SMALL_IMAGE_TABLE))
+
+
 def glyph_entries(data, *, directory=GLYPH_TABLE, pixels=GLYPH_PIXELS):
     """Infer packing from adjacent distinct pointers in physical pixel order."""
     if directory.stop > len(data) or pixels.stop > len(data):

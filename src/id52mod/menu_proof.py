@@ -64,7 +64,7 @@ def checked_text(value, field):
     return value
 
 
-def menu_proof(component1, component4, config, outdir):
+def menu_proof(component1, component4, config, outdir, *, preview_pixels=None):
     if not isinstance(config, dict):
         raise ValueError("Menu configuration must be a JSON object")
     release, fonts = read_fonts(component1, component4)
@@ -73,6 +73,10 @@ def menu_proof(component1, component4, config, outdir):
         raise ValueError("Font must be a native record index between 0 and 8")
     font = fonts[font_index]
     colors = parse_colors(config.get("colors", {}))
+    canvas_height = config.get("height", HEIGHT)
+    if type(canvas_height) is not int or canvas_height not in (240, 280):
+        raise ValueError("Preview height must be 240 or 280")
+    pixels = component4 if preview_pixels is None else preview_pixels
     title = checked_text(config.get("title"), "Title")
     entries = config.get("entries")
     if not isinstance(entries, list) or not 1 <= len(entries) <= 5:
@@ -109,16 +113,16 @@ def menu_proof(component1, component4, config, outdir):
         lines.append(glyphs)
 
     title_glyphs, title_measure = measure(font, component4, title)
-    canvas = bytearray(colors["background"] * (WIDTH * HEIGHT))
+    canvas = bytearray(colors["background"] * (WIDTH * canvas_height))
     fill_rect(canvas, 20, 19, 3, 26, colors["accent"])
-    draw_text(canvas, component4, title_glyphs, LABEL_X, 18, colors["text"], colors["background"], 50)
+    draw_text(canvas, pixels, title_glyphs, LABEL_X, 18, colors["text"], colors["background"], 50)
     for index, glyphs in enumerate(lines):
         top = 56 + 34 * index
         background = colors["selected"] if index == 0 else colors["row"]
         fill_rect(canvas, 20, top, 280, 30, background)
         if index == 0:
             fill_rect(canvas, 20, top, 3, 30, colors["accent"])
-        draw_text(canvas, component4, glyphs, LABEL_X, top + max(0, (30 - font.line_height) // 2),
+        draw_text(canvas, pixels, glyphs, LABEL_X, top + max(0, (30 - font.line_height) // 2),
                   colors["text"], background, top + 30)
 
     stride = WIDTH * 3
@@ -136,7 +140,7 @@ def menu_proof(component1, component4, config, outdir):
         "entries": reports,
     }
     outdir.mkdir(parents=True)
-    (outdir / "menu.png").write_bytes(rgb_png(WIDTH, HEIGHT, rows))
+    (outdir / "menu.png").write_bytes(rgb_png(WIDTH, canvas_height, rows))
     (outdir / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n",
                                        encoding="utf-8")
     return report
