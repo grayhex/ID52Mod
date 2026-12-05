@@ -27,7 +27,7 @@ The Night Amber recipe now includes six substitutions in independently reference
 | System Language | `0x2e758` | `0x57dc3` | 13 | Сис. яз |
 | Opening Picture | `0x20cc4` | `0x53751` | 17 | Заставка |
 
-In both verified components, each Japanese span has one aligned pointer to its start and no aligned pointer into its interior. Each replacement uses Shift-JIS, adds a NUL and zero-fills only the rest of the original span. Neither adjacent strings nor pointers move. The six display titles are the allowlist. Russian labels that exceed these spans require shorter wording or a separately verified relocation.
+In both verified components, each Japanese span has one aligned pointer to its start and no aligned pointer into its interior. Each replacement uses Shift-JIS, adds a NUL and zero-fills only the rest of the original span. The [operator trace](operator.md#russian-text) lists 11 additional verified titles for Quick and scope settings. Russian labels that exceed these spans require shorter wording or a separately verified relocation.
 
 ## Reproduce the offline selector
 

@@ -18,11 +18,16 @@ FORMAT = "id52mod-offline-ui-v1"
 COMPONENTS = ("component1", "component4")
 THEME_BASE, THEME_STRIDE = 0x41790, 0xBBC
 RAMP_START, RAMP_LENGTH, RAMP_COUNT = 0x6A, 32, 35
+# RGB565 word indices used by the themed Band Scope rectangle fills.
+PALETTE_COLORS = {"scope.grid": 8, "scope.center": 9, "scope.signal": 10}
+WATERFALL_BASE, WATERFALL_COLORS = 0x154F2, 256
 FIELDS = {
     "image": {"kind", "id", "preserve"},
     "glyph": {"kind", "font", "character"},
     "label": {"kind", "id"},
     "ramp": {"kind", "theme", "ramp"},
+    "palette-color": {"kind", "theme", "id"},
+    "waterfall": {"kind", "bank"},
 }
 
 
@@ -96,7 +101,7 @@ class Layout:
             raise ValueError("A UI selector must be an object")
         kind = selector.get("kind")
         if not isinstance(kind, str) or kind not in FIELDS or set(selector) != FIELDS[kind]:
-            raise ValueError("Selector must identify an image, glyph, Japanese label, or text ramp")
+            raise ValueError("Selector must identify a verified UI resource")
 
         if kind == "image":
             image_id = index(selector["id"], len(self.images), "Image ID")
@@ -120,7 +125,19 @@ class Layout:
         if kind == "label":
             return resolve_label(self.originals["component1"], selector["id"])
 
+        if kind == "waterfall":
+            bank = index(selector["bank"], 2, "Waterfall palette bank")
+            offset = WATERFALL_BASE + bank * WATERFALL_COLORS * 2
+            return Target("component1", Raster(offset, WATERFALL_COLORS, 1), f"Waterfall palette {bank}")
+
         theme = index(selector["theme"], 2, "Theme index")
+        if kind == "palette-color":
+            name = selector["id"]
+            if not isinstance(name, str) or name not in PALETTE_COLORS:
+                raise ValueError("Unknown verified UI palette color")
+            offset = THEME_BASE + theme * THEME_STRIDE + 2 * PALETTE_COLORS[name]
+            return Target("component1", Raster(offset, 1, 1), f"Theme {theme} {name}")
+
         ramp = index(selector["ramp"], RAMP_COUNT, "Text ramp")
         offset = THEME_BASE + theme * THEME_STRIDE + RAMP_START + ramp * RAMP_LENGTH
         return Target("component1", Raster(offset, 16, 1), f"Theme {theme} text ramp {ramp}")

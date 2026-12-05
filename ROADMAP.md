@@ -38,5 +38,7 @@
 - [ ] Expand Russian label coverage and establish safe relocation for longer strings.
 - [x] Redraw the 38-image chrome bank and all 19 motifs in the first native image group.
 - [x] Trace the native main-menu layout and replace all 120 icon and label rasters across both banks. Provide Russian rasters through the Japanese display branch and local 1× comparisons.
-- [ ] Expand Night Amber beyond the 177 covered native images as additional roles, color selectors, clipping and screen layout ownership are verified.
+- [x] Restyle verified battery, channel and mode badges on the operating screen. Recolor the native Band Scope and waterfall and add Russian Quick and scope settings titles.
+- [ ] Trace the operator frequency digits, S-meter and remaining status widgets. Qualify font aliases and screen geometry before replacing shared glyphs.
+- [ ] Expand Night Amber beyond the 229 covered native images as additional roles, color selectors, clipping and screen layout ownership are verified.
 - [ ] Validate the Night Amber menu appearance and display-language behavior on hardware when an authorized test path is available.

@@ -23,6 +23,8 @@ An image can change inside its existing descriptor rectangle while keeping the c
 
 The [main-menu trace](main-menu.md) resolves the nine native icon/label positions, the two language branches and both banks. It establishes that all 120 main-menu rasters use the opaque row copy and fit the horizontal and vertical bounds.
 
+The [operator and Band Scope trace](operator.md) identifies the status widget tables, the three themed scope colors, and the two native waterfall palettes.
+
 The Russian display proof uses retained native metrics and verified Shift-JIS glyphs. Its four labels fit its proof layout, and all four exceed the original English byte spans. The display paths still need per-screen validation of text pointer ownership, decoder mode and clipping before relocating strings. See [the existing localization measurements](localization.md#text-colors-and-an-offline-menu-study).
 
 ## Reproduce the trace

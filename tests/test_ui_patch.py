@@ -8,7 +8,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from id52mod.resources import Raster
-from id52mod.ui_artwork import pack_grayscale, rgb565, rgb565_ramp
+from id52mod.ui_artwork import compile_artwork, pack_grayscale, rgb565, rgb565_ramp, waterfall_palette
 from id52mod.ui_patch import Layout, Target, checked_patch, create_patch, fingerprints
 
 
@@ -98,6 +98,27 @@ class PatchTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Text ramp"):
             layout.resolve({"kind": "ramp", "theme": 1, "ramp": 35})
 
+    def test_scope_colors_and_waterfall_are_independent_reversible_ranges(self):
+        self.base["component1"] = bytes(0x43000)
+        layout = Layout(self.base)
+        selector = {"kind": "palette-color", "theme": 1, "id": "scope.signal"}
+        waterfall = {"kind": "waterfall", "bank": 1}
+        recipe = {"edits": [
+            {"selector": selector, "color": "#ff0000"},
+            {"selector": waterfall, "stops": [[0, "#000000"], [255, "#ffffff"]]},
+        ]}
+        patch_data = create_patch(layout, compile_artwork(layout, recipe, Path(".")))
+        _, modified, _ = checked_patch(self.base, patch_data)
+        component = modified["component1"]
+        self.assertEqual(component[0x4235F:0x42363], bytes.fromhex("00 f800 00"))
+        self.assertEqual(component[0x156F0:0x156F4], bytes(4))
+        self.assertEqual(component[0x158F0:0x158F4], bytes.fromhex("ffff 0000"))
+        self.assertEqual(checked_patch(modified, patch_data, reverse=True)[0], self.base)
+        with self.assertRaisesRegex(ValueError, "Unknown verified UI palette color"):
+            layout.resolve(selector | {"id": "scope.unknown"})
+        with self.assertRaisesRegex(ValueError, "Waterfall palette bank"):
+            layout.resolve(waterfall | {"bank": 2})
+
 
 class ArtworkTests(unittest.TestCase):
     def test_rgb565_and_ramp_endianness(self):
@@ -106,6 +127,16 @@ class ArtworkTests(unittest.TestCase):
         self.assertEqual(rgb565((0, 0, 255)), 0x001F)
         colors = struct.unpack(">16H", rgb565_ramp((255, 0, 0), (0, 0, 255)))
         self.assertEqual((colors[0], colors[-1]), (0xF800, 0x001F))
+
+    def test_waterfall_ramp_interpolates_each_span_in_big_endian_order(self):
+        stops = [[0, "#ff0000"], [2, "#00ff00"], [4, "#0000ff"]]
+        self.assertEqual(waterfall_palette(stops, 5), bytes.fromhex("f800 8400 07e0 0410 001f"))
+        for invalid in ([[1, "#000000"], [4, "#ffffff"]],
+                        [[0, "#000000"], [0, "#ffffff"], [4, "#ffffff"]],
+                        [[0, "#000000"], [3, "#ffffff"]],
+                        [[0, "#000000"], [4, "white"]]):
+            with self.subTest(stops=invalid), self.assertRaises(ValueError):
+                waterfall_palette(invalid, 5)
 
     def test_grayscale_import_preserves_partial_byte_in_each_row(self):
         raster = Raster(0, 3, 2, "gray4")

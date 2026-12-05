@@ -67,12 +67,33 @@ Open the four `comparison/bank-*.png` sheets that omit `-layout-` in their names
 
 The final design uses the two upstream Duotone shapes for each pictogram. GPS uses a navigation crosshair, DV GW uses a cloud upload, and Scope uses an ascending bar display. The renderer fits each shared pair of alpha masks proportionally in a 43 × 43 box and tints the layers independently. Each icon and label pair forms a single rounded card with a subtle top-to-bottom gradient and a two-pixel stock matte margin along the outside edges. The selected card uses a stronger fill and a wider amber border. Both banks and states were inspected at 1×. Device rendering, selector interaction and screen elements outside the menu tiles still require hardware validation.
 
+## Operator and Band Scope
+
+The `--operator` recipe adds 52 battery, channel and mode image replacements, six scope color words, two native waterfall palettes, and 11 Russian titles for Quick and scope settings. The main screen uses compact Night Amber status badges and keeps the distinct red low-battery, blue-filled and lightning states. The scope uses amber signal bars, subdued grid lines, and distinct dark and light waterfall gradients. The plot geometry and sample mapping come from the [operator trace](reverse-engineering/operator.md).
+
+Use the verified inputs and Inter font from the earlier sections. This mode uses Pillow and the existing reversible patch workflow.
+
+```sh
+python3 examples/night-amber/artwork.py "$c1" "$c4" --operator \
+  --font "$INTER_SEMIBOLD" --out "$lab/operator-artwork"
+python3 tools/id52_ui.py build "$c1" "$c4" \
+  "$lab/operator-artwork/recipe.json" "$lab/operator-patch"
+python3 tools/id52_ui.py preview "$c1" "$c4" \
+  "$lab/operator-patch/patch.json" "$lab/operator-review"
+```
+
+The private comparison directory contains both banks of the 320 × 280 Dual Watch and Band Scope fixtures and a full-resolution comparison of the two waterfall palettes. The raster widgets and plot colors are decoded from the actual stock and modified resource bytes. The frequency cards, meters, sample frequencies and signal levels are illustrative. The Resource Explorer shows the edited rasters and color tables individually. The review also writes `labels.json`, `labels.png` and `labels-2.png` for the Russian titles.
+
+The Japanese display branch supplies the Russian scope titles. In the stock flow select **Japanese** under **System Language** and **Display Language**. Scope mode controls, the complete operating-screen layout and on-device rendering remain validation targets.
+
 ## Author a recipe
 
 - An image selector specifies a known native image ID and a `preserve` array of RGB565 words (decimal JSON integers). The image PNG must be opaque and exactly match the descriptor dimensions. The importer quantizes RGB with round-to-nearest into big-endian RGB565. It retains original occurrences of explicitly selected key words and rejects new occurrences. Use the empty array for a full replacement. Choose preserved words based on the image's use and the [observed color-key path](reverse-engineering/graphics.md).
 - A glyph selector specifies the font ID and one printable character. Supply an opaque grayscale PNG matching the verified bitmap width and height. Black represents index 0 and white represents the maximum index. Native 2 bpp or 4 bpp quantization, row padding, geometry and advance are preserved. Shared and unresolved bitmap spans are excluded.
-- A label selector accepts one of the six verified Japanese display keys and a printable Russian or ASCII `text`. The Shift-JIS encoding and terminator must fit in the original slot.
+- A label selector accepts a verified Japanese display key and a printable Russian or ASCII `text`. The Shift-JIS encoding and terminator must fit in the original slot.
 - A text ramp selector specifies a known theme index (0 or 1) and ramp index (0–34). Six-digit RGB `ink` and `paper` colors generate 16 words by interpolation and RGB565 quantization. Review the color use before modifying additional ramps.
+- A `palette-color` selector specifies a theme index and one of `scope.grid`, `scope.center`, or `scope.signal`. Its `color` field encodes one RGB565 word.
+- A `waterfall` selector specifies bank 0 or 1. Its `stops` list contains increasing pairs of a sample index and RGB color. Include indices 0 and 255. The importer interpolates and quantizes all 256 entries in native order.
 
 Paths in `png` are relative to the recipe file. See [the example recipe](../examples/night-amber/recipe.json). The artwork generator adds 66 glyph operations to the base recipe and writes their PNGs beside it.
 
@@ -80,4 +101,4 @@ Paths in `png` are relative to the recipe file. See [the example recipe](../exam
 
 A patch records its format version, exact release, SHA-256 for both original and modified components, and a list of typed edits with their derived extents and base64-encoded before and after bytes. Apply recalculates allowable ranges from the original fingerprinted component pair. Reverse reconstructs that original pair in memory, verifies the fingerprints, and revalidates all selectors against the recovered stock layout before writing either file. Both reject changed input fingerprints, invalid or overlapping spans, key mask shifts, and glyph padding changes.
 
-The allowlist covers image pixels, uniquely owned glyph pixels, text color ramps, and six independently verified Japanese display string spans. Descriptors, pointers, palette selectors, language settings and executable code are outside the edit ranges. Keep patch JSON private because its reverse data contains original pixel and ramp bytes. All commands work on local decoded components and preview files.
+The allowlist covers image pixels, uniquely owned glyph pixels, text color ramps, the traced Band Scope colors and waterfall tables, and independently verified Japanese display string spans. Descriptors, pointers, palette selectors, language settings and executable code are outside the edit ranges. Keep patch JSON private because its reverse data contains original pixel and palette bytes. All commands work on local decoded components and preview files.

@@ -141,3 +141,11 @@ Verified both official archives against the release manifests. Ghidra reproduced
 The [main-menu artwork workflow](night-amber.md#main-menu-artwork) built and previewed 120 edits per release with Pillow 13.0.0, CairoSVG 2.8.2 and Inter 4.1. Each local gallery exported 240 images. A separate comparison read the stock descriptor records directly and compared the rest of each decoded component byte-for-byte. The two modified component 4 copies were identical, with 820,254 differing bytes inside the 120 approved spans. Component 1 was identical before and after applying. Reversal restored both inputs byte-for-byte for each release.
 
 The 1× native RGB565 comparisons were used to review both theme banks, language branches and selection states. The final style uses Phosphor Duotone paths, a shallow card gradient and a stronger selected frame. The composed tiles follow the stock coordinates with explicit fixture role orders. Runtime menu population, device display behavior and the selector's on-device interaction remain unverified.
+
+## 2026-12-06 · Night Amber operator and Band Scope
+
+Both official 1.26 and 1.27 archives passed manifest verification. The [operator trace](reverse-engineering/operator.md) follows the battery, channel and mode widgets into the opaque bitmap dispatcher. It also identifies three themed rectangle colors and two independently stored waterfall palettes used by the native Band Scope. The font 5 frequency digits show shared bitmap references. A separate caller and alias trace is needed for changes to those glyphs.
+
+The [operator recipe](night-amber.md#operator-and-band-scope) produced 71 edits for each release. The independent byte comparison found 1,188 changed bytes within 19 component 1 ranges and 78,148 changed bytes within 52 component 4 ranges. Apply and reverse restored both input components byte-for-byte. The generated PNGs and recipes matched across releases. Review exported 120 before/after raster and palette images and two pages covering all 11 Russian label spans.
+
+The 1× scope fixtures use synthetic samples through the verified 31-bin waterfall geometry. The card treatments and numeric layout in the operator fixtures remain design studies. Hardware interaction and runtime font selection remain unverified.

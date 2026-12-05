@@ -24,6 +24,27 @@ def rgb565_ramp(start, end):
     )) for i in range(16))
 
 
+def waterfall_palette(stops, size):
+    if not isinstance(stops, list) or not 2 <= len(stops) <= size:
+        raise ValueError("Waterfall requires a list of RGB color stops")
+    colors = []
+    for stop in stops:
+        if (not isinstance(stop, list) or len(stop) != 2 or type(stop[0]) is not int
+                or not 0 <= stop[0] < size or (colors and stop[0] <= colors[-1][0])):
+            raise ValueError("Waterfall color stops must have strictly increasing indices")
+        colors.append((stop[0], color(stop[1])))
+    if colors[0][0] != 0 or colors[-1][0] != size - 1:
+        raise ValueError("Waterfall color stops must cover the full palette")
+    words = []
+    for (left, start), (right, end) in zip(colors, colors[1:]):
+        span = right - left
+        for step in range(span):
+            channels = ((a * (span - step) + b * step + span // 2) // span for a, b in zip(start, end))
+            words.append(rgb565(channels))
+    words.append(rgb565(colors[-1][1]))
+    return struct.pack(f">{size}H", *words)
+
+
 def pack_grayscale(values, raster, original):
     """Replace active samples in MSB-first order while preserving padding."""
     output = bytearray(original)
@@ -85,6 +106,14 @@ def compile_artwork(layout, recipe, directory):
             if set(edit) != {"selector", "ink", "paper"}:
                 raise ValueError("A text ramp requires ink and paper colors")
             yield selector, rgb565_ramp(color(edit["ink"]), color(edit["paper"]))
+        elif selector["kind"] == "palette-color":
+            if set(edit) != {"selector", "color"}:
+                raise ValueError("A palette color edit requires one RGB color")
+            yield selector, struct.pack(">H", rgb565(color(edit["color"])))
+        elif selector["kind"] == "waterfall":
+            if set(edit) != {"selector", "stops"}:
+                raise ValueError("A waterfall edit requires RGB color stops")
+            yield selector, waterfall_palette(edit["stops"], target.raster.width)
         else:
             if set(edit) != {"selector", "png"} or not isinstance(edit["png"], str):
                 raise ValueError("An image or glyph edit requires a PNG path")

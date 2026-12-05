@@ -38,7 +38,7 @@ def preview_labels(original, modified, labels):
     pixels = modified["component4"]
     title, _ = measure(font, pixels, "Русский")
     return render_menu(pixels, font, title,
-                       [measure(font, pixels, entry["after"])[0] for entry in labels[:6]],
+                       [measure(font, pixels, entry["after"])[0] for entry in labels],
                        PREVIEW_COLORS, 280)
 
 
@@ -78,7 +78,9 @@ def review(args, components):
         args.outdir.mkdir(parents=True)
     if labels:
         write_json(args.outdir / "labels.json", labels)
-        (args.outdir / "labels.png").write_bytes(preview_labels(original, modified, labels))
+        for start in range(0, len(labels), 6):
+            name = "labels.png" if start == 0 else f"labels-{start // 6 + 1}.png"
+            (args.outdir / name).write_bytes(preview_labels(original, modified, labels[start:start + 6]))
     if rasters:
         export_sheet(args.outdir / "resources", pixels, rasters)
     return {

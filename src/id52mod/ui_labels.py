@@ -15,6 +15,17 @@ LABEL_POINTERS = {
     "display.language": 0x2E714,
     "system.language": 0x2E758,
     "opening-picture": 0x20CC4,
+    "scope.quick.open": 0x1C608,
+    "scope.quick.off": 0x1C680,
+    "scope.quick.mode": 0x1C6BC,
+    "scope.quick.single": 0x1C6F8,
+    "scope.quick.continuous": 0x1C734,
+    "scope.quick.stop": 0x1C770,
+    "scope.setup.mode": 0x2B348,
+    "scope.setup.steps": 0x2B38C,
+    "scope.setup.waterfall": 0x2B3D0,
+    "scope.setup.waterfall-speed": 0x2B414,
+    "scope.setup.fix-center": 0x28100,
 }
 BASE = 0xFFE00000
 
