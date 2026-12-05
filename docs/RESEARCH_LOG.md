@@ -99,3 +99,19 @@ These commands create local contact sheets. The catalog was checked in Chromium 
 - SQ6EMM's [Icom format research at `a91231f`](https://github.com/sq6emm/ic705-ic9700-ic905-bring-your-own-firmware/tree/a91231f64e8afbe34353994786e8276a3b54f1a9) documents the per-domain Autokey anchor and Okumura LZSS ring. Those are the codec foundations preserved from the original unpacker. The MIT notice remains in the repository.
 - SQ6EMM's [IC-705 / IC-9700 custom firmware at `5adb7ef`](https://github.com/sq6emm/icom-custom-firmware/tree/5adb7ef961c25dcfc1d8ab73c032138988145660) targets other container and CPU layouts. Its packer and patch sets were not applied to ID-52.
 - The [RX Ghidra extension at `a8f8d89`](https://github.com/redballoonsecurity/rx-proc-ghidra/tree/a8f8d898aca9f2558b73ad5461bf805e96a025d1) documents word-swapped instruction fetch when RX data is big-endian. The probes use the pinned v0.2.1 release as an external analysis tool.
+
+## 2026-12-05 · Native image and glyph descriptors
+
+The two image directories contain 842 RGB565 records with exact pixel extents. A targeted Ghidra probe confirmed the two table bases, the eight-byte record stride and the ID bias in both official releases. See the [component 4 resource map](reverse-engineering/component4-resources.md) for the read-only export, corrected bounds of the earlier crops, evidence and disassembly commands.
+
+The adjacent glyph directory contains 53,915 slots. Physical pixel intervals and bitmap dimensions distinguish 2-bit and 4-bit packing for 35,783 populated slots. Later records can alias earlier pixel addresses. One populated slot remains unresolved, and media interpretation outside these asset banks remains open.
+
+The earlier log left header fields five through seven unmatched. In both releases, component 4 contains the marker `DX3867 V3.31` at file offset `0xeffff0` and `DX3867 V1.00` at `0xf9fff0` and `0xfbfff0`. These match those three fields in order. The marker positions do not independently establish the purpose or exact bounds of the associated banks.
+
+```sh
+for version in 126 127; do
+  for offset in 0xeffff0 0xf9fff0 0xfbfff0; do
+    od -An -tc -j "$((offset))" -N 16 "$lab/v$version/component4.bin"
+  done
+done
+```

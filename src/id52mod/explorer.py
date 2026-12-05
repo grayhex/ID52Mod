@@ -22,7 +22,7 @@ def export_sheet(outdir, data, rasters):
         records.append({
             **evidence, "offset": raster.offset, "width": raster.width,
             "height": raster.height, "format": raster.pixel_format,
-            "stride": raster.stride or raster.width * (1 if raster.pixel_format == "gray8" else 2),
+            "stride": raster.row_stride,
             "preview": name,
         })
         cards.append(f"""

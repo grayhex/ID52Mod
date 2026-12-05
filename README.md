@@ -13,14 +13,14 @@ diff -u manifests/52E127.json work/1.27/manifest.json
 python3 -m unittest discover -s tests -v
 ```
 
-Generate the local Resource Explorer and open `work/id52-resources/index.html` in a browser. Use a fresh output directory for each export.
+Generate the local Resource Explorer directly from the native image or glyph descriptors in either verified release. Open the generated `index.html` in a browser. Use a fresh output directory for each export.
 
 ```sh
-python3 tools/id52_research.py catalog work/1.27/component4.bin \
-  manifests/component4-1.26-1.27-resources.json work/id52-resources
+python3 tools/id52_research.py native-catalog work/1.27/component4.bin work/id52-images --count 842
+python3 tools/id52_research.py native-catalog work/1.27/component4.bin work/id52-glyphs --kind glyphs --count 17
 ```
 
-The same catalog works with official 1.26. See the [research log](docs/RESEARCH_LOG.md) for reproduction commands, the release comparison, and the evidence behind the RGB565 catalog. Run `python3 tools/id52_research.py --help` for the other analysis and offline codec checks.
+See the [component 4 resource map](docs/reverse-engineering/component4-resources.md) for descriptor fields, exact image boundaries and the original glyph indices. The [research log](docs/RESEARCH_LOG.md) gives release comparisons and earlier crop experiments. Run `python3 tools/id52_research.py --help` for the other analysis and offline codec checks.
 
 ## Repository layout
 
