@@ -25,40 +25,44 @@ IMAGE_END = FIRST_MOTIF + len(MOTIFS)
 def chrome(image_id, size):
     role = image_id % 19
     variant = image_id // 19
-    accent = AMBER if variant else MUTED
+    if variant:
+        background, panel, bar, dim, muted, accent, ink = BG, PANEL, BAR, DIM, MUTED, AMBER, INK
+    else:
+        background, panel, bar = "#f0f3f0", "#e3e9e7", "#d8e1df"
+        dim, muted, accent, ink = "#97aaa9", "#415963", "#006e80", "#112a35"
     width, height = size
-    image = Image.new("RGB", size, BG)
+    image = Image.new("RGB", size, background)
     draw = ImageDraw.Draw(image)
 
     if role < 10 or 15 <= role <= 17:
         # Divider and frame strips use flat bands at their native dimensions.
-        series = (DIM, MUTED, BAR, accent, BAR, DIM, PANEL, accent, DIM,
-                  BAR, PANEL, PANEL, PANEL, PANEL, PANEL, accent, BAR, DIM)
+        series = (dim, muted, bar, accent, bar, dim, panel, accent, dim,
+                  bar, panel, panel, panel, panel, panel, accent, bar, dim)
         draw.rectangle((0, 0, width - 1, height - 1), fill=series[role])
-        cap = accent if role in (2, 4, 7, 15, 17) else PANEL
+        cap = accent if role in (2, 4, 7, 15, 17) else panel
         draw.line((0, 0, width - 1, 0), fill=cap)
-        draw.line((0, height - 1, width - 1, height - 1), fill=BG)
+        draw.line((0, height - 1, width - 1, height - 1), fill=background)
         if width > 1:
-            draw.line((width - 1, 1, width - 1, height - 2), fill=BAR)
+            draw.line((width - 1, 1, width - 1, height - 2), fill=bar)
     elif role in (10, 11, 12):
         if role != 10:
-            draw.rectangle((0, 0, width - 1, height - 1), fill=PANEL if role == 11 else BAR)
+            draw.rectangle((0, 0, width - 1, height - 1), fill=panel if role == 11 else bar)
         mid = height // 2
         if role == 10:
             # The importer retains the separately declared black/white matte.
             draw.rectangle((0, 0, width - 1, height - 1), fill=accent)
         else:
             draw.line((3, mid - 5, width - 3, mid, 3, mid + 5),
-                      fill=accent if role == 11 else INK, width=2)
+                      fill=accent if role == 11 else ink, width=2)
     elif role in (13, 14):
         mid = width // 2
         base, tip = (6, 2) if role == 13 else (2, 6)
         draw.line((1, base, mid, tip, width - 2, base), fill=accent, width=1)
     else:
-        draw.rectangle((0, 0, width - 1, height - 1), fill=PANEL)
+        draw.rectangle((0, 0, width - 1, height - 1), fill=panel)
         draw.line([(4, 25), (4, 10), (14, 10), (18, 14), (31, 14), (31, 25), (4, 25)],
                   fill=accent, width=2, joint="curve")
-        draw.line((6, 18, 28, 18), fill=INK if variant else MUTED)
+        draw.line((6, 18, 28, 18), fill=ink if variant else muted)
     return image
 
 

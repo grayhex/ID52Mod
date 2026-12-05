@@ -14,7 +14,7 @@ Each widget record contains a 32-bit role and two 16-bit origin adjustments. The
 
 The band chip code at `0xfff1a8e9` loads the rectangle at `0xffe159a8 + 0x178` with bounds `(2, 26, 50, 41)` before translating its Y coordinates through `0xfff319a4` for the secondary slot. The role table contains five highlighted entries, four neutral entries and one empty marker. The mode chip at `0xfff1b9c2` indexes two six-entry groups, each with five raster modes and one empty marker. The group stride is 48 bytes.
 
-All three calls pass opaque mode to `0xfff11a61`. It resolves the active theme and descriptor, fills any surrounding rectangle, and calls the opaque RGB565 copy. The palette and the renderer's state inputs determine contrast and placement. The patch keeps the original raster dimensions and outer matte. Shared frequency-digit bitmaps remain a separate trace. For example, font 5 digit zero has two descriptor references to the same bitmap, which is outside the unique-glyph allowlist.
+All three calls pass opaque mode to `0xfff11a61`. It resolves the active theme and descriptor, fills any surrounding rectangle, and calls the opaque RGB565 copy. The palette and the renderer's state inputs determine contrast and placement. The patch keeps the original raster dimensions and outer matte. See the [follow-up trace](themes-and-typography.md) for Bluetooth, GPS, SD, shared frequency-digit bitmaps and the S-meter.
 
 ## Band Scope and waterfall
 

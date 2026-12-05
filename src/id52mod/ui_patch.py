@@ -9,6 +9,7 @@ import struct
 
 from .component4 import glyph_entries, native_images
 from .container import digest
+from .frequency import read_frequency_glyphs
 from .localization import read_fonts
 from .resources import Raster
 from .ui_labels import resolve_label
@@ -18,12 +19,16 @@ FORMAT = "id52mod-offline-ui-v1"
 COMPONENTS = ("component1", "component4")
 THEME_BASE, THEME_STRIDE = 0x41790, 0xBBC
 RAMP_START, RAMP_LENGTH, RAMP_COUNT = 0x6A, 32, 35
-# RGB565 word indices used by the themed Band Scope rectangle fills.
-PALETTE_COLORS = {"scope.grid": 8, "scope.center": 9, "scope.signal": 10}
+# RGB565 word indices used by the operator meter and Band Scope.
+PALETTE_COLORS = {
+    "operator.meter-idle": 6, "operator.meter-active": 7,
+    "scope.grid": 8, "scope.center": 9, "scope.signal": 10,
+}
 WATERFALL_BASE, WATERFALL_COLORS = 0x154F2, 256
 FIELDS = {
     "image": {"kind", "id", "preserve"},
     "glyph": {"kind", "font", "character"},
+    "frequency-glyph": {"kind", "size", "character"},
     "label": {"kind", "id"},
     "ramp": {"kind", "theme", "ramp"},
     "palette-color": {"kind", "theme", "id"},
@@ -85,6 +90,10 @@ class Layout:
         return [raster for raster, _ in native_images(self.originals["component4"])]
 
     @cached_property
+    def frequency_glyphs(self):
+        return read_frequency_glyphs(self.originals["component1"], self.originals["component4"])
+
+    @cached_property
     def glyph_extents(self):
         # Include every nonzero pointer in the directory in the alias check,
         # even when its packing could not be inferred.
@@ -121,6 +130,14 @@ class Layout:
             if raster is None or self.glyph_extents.get(raster.offset) != raster:
                 raise ValueError("Glyph must have a unique, confirmed bitmap extent and packing")
             return Target("component4", raster, f"Font {font} glyph {char}")
+
+        if kind == "frequency-glyph":
+            fonts = self.frequency_glyphs
+            size = index(selector["size"], len(fonts), "Frequency font size")
+            character = selector["character"]
+            if not isinstance(character, str) or character not in fonts[size]:
+                raise ValueError("Frequency glyph must be a digit or decimal point")
+            return Target("component4", fonts[size][character].raster, f"Frequency size {size} glyph {character}")
 
         if kind == "label":
             return resolve_label(self.originals["component1"], selector["id"])

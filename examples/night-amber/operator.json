@@ -13,11 +13,89 @@
     "scope.setup.fix-center": "Центр FIX"
   },
   "scope_palettes": [
-    {"scope.grid": "#c9b18c", "scope.center": "#946029", "scope.signal": "#a95b22"},
-    {"scope.grid": "#5e4930", "scope.center": "#a8753a", "scope.signal": "#ffba55"}
+    {
+      "scope.grid": "#9caeae",
+      "scope.center": "#075667",
+      "scope.signal": "#007085",
+      "operator.meter-idle": "#97aaa9",
+      "operator.meter-active": "#006e80"
+    },
+    {
+      "scope.grid": "#5e4930",
+      "scope.center": "#a8753a",
+      "scope.signal": "#ffba55",
+      "operator.meter-idle": "#493921",
+      "operator.meter-active": "#ffba55"
+    }
   ],
   "waterfall_palettes": [
-    [[0, "#000000"], [38, "#22140c"], [75, "#442613"], [116, "#773c18"], [155, "#b16624"], [193, "#e99c47"], [228, "#ffcb79"], [255, "#fff2ce"]],
-    [[0, "#ffffff"], [38, "#f7edda"], [75, "#e7c99c"], [116, "#c89052"], [155, "#ab632a"], [193, "#8a431e"], [228, "#692818"], [255, "#40140d"]]
+    [
+      [
+        0,
+        "#000000"
+      ],
+      [
+        38,
+        "#22140c"
+      ],
+      [
+        75,
+        "#442613"
+      ],
+      [
+        116,
+        "#773c18"
+      ],
+      [
+        155,
+        "#b16624"
+      ],
+      [
+        193,
+        "#e99c47"
+      ],
+      [
+        228,
+        "#ffcb79"
+      ],
+      [
+        255,
+        "#fff2ce"
+      ]
+    ],
+    [
+      [
+        0,
+        "#ffffff"
+      ],
+      [
+        38,
+        "#e6f0ee"
+      ],
+      [
+        75,
+        "#c4dcdb"
+      ],
+      [
+        116,
+        "#96c3c6"
+      ],
+      [
+        155,
+        "#68a9b0"
+      ],
+      [
+        193,
+        "#3c8b94"
+      ],
+      [
+        228,
+        "#176874"
+      ],
+      [
+        255,
+        "#0f3844"
+      ]
+    ]
   ]
 }

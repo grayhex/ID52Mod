@@ -1,6 +1,21 @@
 # Night Amber offline UI patches
 
-The [design concepts](../design/ui-concepts/README.md) provide the palette, line-icon style and Inter typography. This example applies them to bounded resources in original ID-52A/E releases 1.26 and 1.27.
+The [design concepts](../design/ui-concepts/README.md) provide the palettes, line-icon style and Inter typography for original ID-52A/E releases 1.26 and 1.27. **White** selects Daylight / Teal and **Black** selects Night / Amber in the native Background Color setting. See the [selector trace](reverse-engineering/themes-and-typography.md#two-native-choices).
+
+## Current combined recipe
+
+Use the original archive verification and unpacking steps below. Install Pillow and CairoSVG 2.8.2, and set `INTER_SEMIBOLD` to the static Inter 4.1 SemiBold OTF. With the verified decoded files in `c1` and `c4`, run:
+
+```sh
+python3 examples/night-amber/artwork.py "$c1" "$c4" --current \
+  --font "$INTER_SEMIBOLD" --out "$lab/current-ui"
+python3 tools/id52_ui.py build "$c1" "$c4" "$lab/current-ui/recipe.json" "$lab/current-patch"
+python3 tools/id52_ui.py preview "$c1" "$c4" "$lab/current-patch/patch.json" "$lab/current-review"
+```
+
+The combined recipe contains 415 edits. `current-ui/coverage.json` lists the geometry and coverage of all 842 stock raster IDs. It records 241 patched and 601 stock rasters. The menu and operator comparison directories contain local 1× fixtures from the compiled image, color and font data. The generic review shows the edited extents and all Russian titles. The apply and reverse commands below work with the combined patch as well.
+
+## Chrome and Cyrillic subset
 
 | Edit | Prepared replacement |
 |---|---|
@@ -65,11 +80,11 @@ Use the verified official inputs from the previous section. Use the same apply, 
 
 Open the four `comparison/bank-*.png` sheets that omit `-layout-` in their names at 100% zoom. Each sheet shows Original and Modern normal/selected pairs for every concept, with the SVG name and mapping status. Modern tiles are decoded from the quantized RGB565 bytes. The `-layout-1` and `-layout-2` images use the reported native 3 × 3 coordinates with explicit fixture role IDs and an illustrative selection. They cover all ten concepts across the two fixture orders. `comparison/coverage.json` records the source manifest, all slot rectangles and fixture inputs. Coverage is ten reused Phosphor icons, zero custom icons and zero unresolved concepts. The existing Resource Explorer under `main-menu-review/resources` also exports all 120 image pairs.
 
-The final design uses the two upstream Duotone shapes for each pictogram. GPS uses a navigation crosshair, DV GW uses a cloud upload, and Scope uses an ascending bar display. The renderer fits each shared pair of alpha masks proportionally in a 43 × 43 box and tints the layers independently. Each icon and label pair forms a single rounded card with a subtle top-to-bottom gradient and a two-pixel stock matte margin along the outside edges. The selected card uses a stronger fill and a wider amber border. Both banks and states were inspected at 1×. Device rendering, selector interaction and screen elements outside the menu tiles still require hardware validation.
+The design uses the two upstream Duotone shapes for each pictogram. GPS uses a navigation crosshair, DV GW uses a cloud upload, and Scope uses an ascending bar display. The renderer fits the shared alpha masks proportionally in a 42 × 42 box and tints the layers independently. Each icon and label pair forms one card with a two-pixel stock matte margin. Selection uses a stronger fill and a wider teal or amber border. Both banks and states were inspected at 1×. Device rendering and selector interaction still require hardware validation.
 
 ## Operator and Band Scope
 
-The `--operator` recipe adds 52 battery, channel and mode image replacements, six scope color words, two native waterfall palettes, and 11 Russian titles for Quick and scope settings. The main screen uses compact Night Amber status badges and keeps the distinct red low-battery, blue-filled and lightning states. The scope uses amber signal bars, subdued grid lines, and distinct dark and light waterfall gradients. The plot geometry and sample mapping come from the [operator trace](reverse-engineering/operator.md).
+The `--operator` recipe adds 64 status and mode rasters, 77 frequency masks, ten S-meter and scope color words, two waterfall palettes and 11 Russian Quick and scope titles. It retains the distinctive red low-battery, blue-filled and lightning states. Both themes style the S-meter and scope, with subdued grid lines and separate dark and light waterfall gradients. See the [operator trace](reverse-engineering/operator.md) and [typography trace](reverse-engineering/themes-and-typography.md).
 
 Use the verified inputs and Inter font from the earlier sections. This mode uses Pillow and the existing reversible patch workflow.
 
@@ -82,7 +97,7 @@ python3 tools/id52_ui.py preview "$c1" "$c4" \
   "$lab/operator-patch/patch.json" "$lab/operator-review"
 ```
 
-The private comparison directory contains both banks of the 320 × 280 Dual Watch and Band Scope fixtures and a full-resolution comparison of the two waterfall palettes. The raster widgets and plot colors are decoded from the actual stock and modified resource bytes. The frequency cards, meters, sample frequencies and signal levels are illustrative. The Resource Explorer shows the edited rasters and color tables individually. The review also writes `labels.json`, `labels.png` and `labels-2.png` for the Russian titles.
+The private comparison directory contains both banks of the 320 × 280 Dual Watch and Band Scope fixtures and a full-resolution comparison of the two waterfall palettes. The widgets, numeral masks and plot colors are decoded from the stock and modified bytes. The card containers, sample frequencies and signal levels are illustrative. The Resource Explorer shows the edited rasters and color tables individually. The review writes `labels.json` and numbered PNG pages for the Russian titles.
 
 The Japanese display branch supplies the Russian scope titles. In the stock flow select **Japanese** under **System Language** and **Display Language**. Scope mode controls, the complete operating-screen layout and on-device rendering remain validation targets.
 
@@ -90,9 +105,10 @@ The Japanese display branch supplies the Russian scope titles. In the stock flow
 
 - An image selector specifies a known native image ID and a `preserve` array of RGB565 words (decimal JSON integers). The image PNG must be opaque and exactly match the descriptor dimensions. The importer quantizes RGB with round-to-nearest into big-endian RGB565. It retains original occurrences of explicitly selected key words and rejects new occurrences. Use the empty array for a full replacement. Choose preserved words based on the image's use and the [observed color-key path](reverse-engineering/graphics.md).
 - A glyph selector specifies the font ID and one printable character. Supply an opaque grayscale PNG matching the verified bitmap width and height. Black represents index 0 and white represents the maximum index. Native 2 bpp or 4 bpp quantization, row padding, geometry and advance are preserved. Shared and unresolved bitmap spans are excluded.
+- A `frequency-glyph` selector specifies a native size index (0–6) and a digit or decimal point. The grayscale PNG uses the same import rules. The resolver checks the native packed bank and the explicitly expected font 5 aliases.
 - A label selector accepts a verified Japanese display key and a printable Russian or ASCII `text`. The Shift-JIS encoding and terminator must fit in the original slot.
 - A text ramp selector specifies a known theme index (0 or 1) and ramp index (0–34). Six-digit RGB `ink` and `paper` colors generate 16 words by interpolation and RGB565 quantization. Review the color use before modifying additional ramps.
-- A `palette-color` selector specifies a theme index and one of `scope.grid`, `scope.center`, or `scope.signal`. Its `color` field encodes one RGB565 word.
+- A `palette-color` selector specifies a theme index and a traced scope or S-meter color ID. Its `color` field encodes one RGB565 word.
 - A `waterfall` selector specifies bank 0 or 1. Its `stops` list contains increasing pairs of a sample index and RGB color. Include indices 0 and 255. The importer interpolates and quantizes all 256 entries in native order.
 
 Paths in `png` are relative to the recipe file. See [the example recipe](../examples/night-amber/recipe.json). The artwork generator adds 66 glyph operations to the base recipe and writes their PNGs beside it.

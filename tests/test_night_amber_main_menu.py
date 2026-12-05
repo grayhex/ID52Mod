@@ -51,10 +51,10 @@ class RenderTests(unittest.TestCase):
         masks = fit_icon(svg, settings)
         self.assertEqual(masks[0].size, masks[1].size)
         self.assertLess(masks[0].width, masks[0].height)
-        self.assertEqual(masks[0].height, 43 * 4)
+        self.assertEqual(masks[0].height, 42 * 4)
         with tempfile.TemporaryDirectory() as temp:
             output = Path(temp) / "icon.png"
-            variants = ((0xFFFF, 0x5962, 0xC406, 0x9AA3), (0, 0xFEF4, 0xC407, 0xFDCA))
+            variants = ((0xFFFF, 0x02AC, 0x5D15, 0x0370), (0, 0xFEF4, 0xC407, 0xFDCA))
             for bank, (matte_word, ink, fill, edge) in zip(manifest["banks"], variants):
                 matte = struct.pack(">H", matte_word)
                 normal = render(masks, "icon_normal", bank, geometry, settings)

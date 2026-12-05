@@ -7,10 +7,12 @@ import struct
 from PIL import Image, ImageDraw, ImageFont
 
 from id52mod.localization import measure
+from id52mod.resources import rgb_row
 from id52mod.ui_artwork import compile_artwork
 from id52mod.ui_patch import Layout, THEME_BASE, THEME_STRIDE, create_patch, checked_patch
 
 from operator_preview import comparisons
+from typography import frequency_edits
 
 
 GEOMETRY_TABLE = 0x159A8
@@ -19,10 +21,18 @@ BATTERIES = ((121, "empty"), (122, "one"), (123, "two"), (124, "three"),
              (126, "blue"), (127, "bolt"), (125, "low"))
 CHANNELS = ("MAIN", "A", "B", "AP", "TM", None, "MAIN", "A", "B", "TM")
 MODES = ("DR", "VFO", "MR", "CALL", "WX")
+STATUS = (
+    (0x3D9B4, 128, "bt", (17, 22)),
+    (0x3D9E4, 236, "gps-search", (21, 22)),
+    (0x3D9EC, 237, "gps-receive", (21, 22)),
+    (0x3D9F4, 238, "gps-fix", (21, 22)),
+    (0x3DA14, 419, "sd", (18, 22)),
+    (0x3DA1C, 420, "sd-idle", (18, 22)),
+)
 STYLES = (
-    {"matte": "#ffffff", "rim": "#997d57", "case": "#fcf3e4", "well": "#e6d5b9",
-     "active": "#edc284", "active_edge": "#9b571b", "idle": "#f7ead5", "ink": "#49331c",
-     "bars": "#926018", "low": "#b5362a", "blue": "#307699"},
+    {"matte": "#ffffff", "rim": "#547175", "case": "#edf2ef", "well": "#d1dfdc",
+     "active": "#c5e1e3", "active_edge": "#006e80", "idle": "#e3e9e7", "ink": "#112a35",
+     "bars": "#16753d", "low": "#a52525", "blue": "#006e80"},
     {"matte": "#000000", "rim": "#947752", "case": "#2b2017", "well": "#0b0907",
      "active": "#533319", "active_edge": "#ffba55", "idle": "#281f17", "ink": "#ffebc5",
      "bars": "#ffba55", "low": "#ff6959", "blue": "#63bfeb"},
@@ -61,11 +71,15 @@ def native_widgets(component):
             if (role, x, y) != (expected, 0, 0):
                 raise ValueError("Unexpected mode widget record")
             result.append((role, label, size, "mode"))
+    for offset, expected, label, size in STATUS:
+        if struct.unpack_from(">I2H", component, offset) != (expected, 0, 0):
+            raise ValueError("Unexpected status-strip widget record")
+        result.append((expected, label, size, "status"))
     return result
 
 
 def battery(state, style, size):
-    image = Image.new("RGB", size, style["matte"])
+    image = Image.new("RGB", size, style["status_matte"])
     draw = ImageDraw.Draw(image)
     draw.rounded_rectangle((1, 4, 29, 17), radius=3, fill=style["case"], outline=style["rim"])
     draw.rounded_rectangle((30, 8, 32, 13), radius=1, fill=style["rim"])
@@ -82,6 +96,31 @@ def battery(state, style, size):
         for segment in range(count):
             right = 25 - segment * 7
             draw.rounded_rectangle((right - 5, 7, right, 14), radius=1, fill=style["bars"])
+    return image
+
+
+def status_icon(label, style, size):
+    image = Image.new("RGB", size, style["status_matte"])
+    draw = ImageDraw.Draw(image)
+    ink, accent = style["ink"], style["active_edge"]
+    if label == "bt":
+        draw.line(((8, 2), (8, 19), (13, 15), (4, 6)), fill=accent, width=2)
+        draw.line(((8, 2), (13, 7), (4, 16)), fill=accent, width=2)
+    elif label.startswith("gps"):
+        draw.line(((3, 4), (15, 16)), fill=ink, width=2)
+        draw.polygon(((6, 2), (10, 6), (6, 10), (2, 6)), outline=ink)
+        draw.polygon(((13, 9), (17, 13), (13, 17), (9, 13)), outline=ink)
+        if label != "gps-search":
+            draw.arc((7, 7, 15, 17), 30, 150, fill=accent, width=2)
+        if label == "gps-fix":
+            draw.arc((5, 8, 17, 20), 30, 150, fill=accent, width=2)
+    else:
+        stroke = style["rim"] if label == "sd-idle" else ink
+        draw.polygon(((4, 3), (11, 3), (14, 6), (14, 18), (4, 18)), outline=stroke, width=2)
+        for x in (6, 8, 10):
+            draw.line((x, 6, x, 9), fill=stroke)
+        if label == "sd":
+            draw.line((7, 14, 11, 14), fill=accent, width=2)
     return image
 
 
@@ -106,17 +145,23 @@ def generate(outdir, font_path, component1, component4):
     c1, c4 = originals["component1"], originals["component4"]
     widgets = native_widgets(c1)
     small = ImageFont.truetype(str(font_path), 11)
-    large = ImageFont.truetype(str(font_path), 31)
     outdir.mkdir(parents=True)
 
     edits = []
-    for bank, style in enumerate(STYLES):
+    for bank, colors in enumerate(STYLES):
+        offset = THEME_BASE + bank * THEME_STRIDE
+        style = colors | {"status_matte": tuple(rgb_row(c1[offset:offset + 2], "rgb565be"))}
         for role, label, size, state in widgets:
             selector = {"kind": "image", "id": image_id(c1, bank, role), "preserve": []}
             target = layout.resolve(selector)
             if (target.raster.width, target.raster.height) != size:
                 raise ValueError(f"Unexpected geometry for {target.label}")
-            image = battery(label, style, size) if state == "battery" else chip(label, state, style, size, small)
+            if state == "battery":
+                image = battery(label, style, size)
+            elif state == "status":
+                image = status_icon(label, style, size)
+            else:
+                image = chip(label, state, style, size, small)
             name = f'image-{selector["id"]:03d}.png'
             image.save(outdir / name)
             edits.append({"selector": selector, "png": name})
@@ -132,14 +177,17 @@ def generate(outdir, font_path, component1, component4):
             if None in glyphs:
                 raise ValueError(f"Font {font_id} has missing glyphs for {key}")
         edits.append({"selector": {"kind": "label", "id": key}, "text": russian})
+    edits.extend(frequency_edits(outdir, layout, font_path))
 
     recipe = {"edits": edits}
     patch = create_patch(layout, compile_artwork(layout, recipe, outdir))
     _, modified, _ = checked_patch(originals, patch)
     (outdir / "recipe.json").write_text(json.dumps(recipe, ensure_ascii=False, indent=2) + "\n",
                                        encoding="utf-8")
-    cells = [rect(c1, offset) for offset in (0x120, 0x178, 0x398)]
+    cells = [rect(c1, offset) for offset in (0x120, 0x178, 0x370, 0x978, 0x138, 0x150, 0x160)]
     ids = [{name: image_id(c1, bank, role) for name, role in (
-        ("battery", 124), ("active", 248), ("idle", 254), ("vfo", 425),
+        ("battery", 124), ("active", 248), ("idle", 254), ("vfo", 424),
+        ("bt", 128), ("gps", 238), ("sd", 419),
     )} for bank in range(2)]
-    comparisons(outdir / "comparison", layout, modified, ids, cells, small, large)
+    frequencies = [(rect(c1, 0x570), 6, 0), (rect(c1, 0x540), 3, 162)]
+    comparisons(outdir / "comparison", layout, modified, ids, cells, frequencies, small)
