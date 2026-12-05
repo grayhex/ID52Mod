@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""Build, review, apply, and reverse patches to decoded ID-52 UI components."""
+
+import argparse
+from dataclasses import replace
+import json
+from pathlib import Path
+
+import _id52_bootstrap
+from id52mod.explorer import export_sheet
+from id52mod.menu_proof import menu_proof
+from id52mod.ui_artwork import compile_artwork
+from id52mod.ui_patch import COMPONENTS, Layout, checked_patch, create_patch
+
+
+def read_json(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def write_json(path, data):
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def build(args, components):
+    layout = Layout(components)
+    patch = create_patch(layout, compile_artwork(layout, read_json(args.recipe), args.recipe.parent))
+    args.outdir.mkdir(parents=True)
+    write_json(args.outdir / "patch.json", patch)
+    return {"release": patch["release"], "patch": str(args.outdir / "patch.json"), "edits": len(patch["edits"])}
+
+
+def review(args, components):
+    patch = read_json(args.patch)
+    original, modified, targets = checked_patch(components, patch)
+    # Pack the reviewed spans for the existing explorer without mixing address spaces in the patch.
+    pixels = bytearray()
+    rasters = []
+    for target in targets:
+        for label, inputs in (("Before", original), ("After", modified)):
+            raster = replace(target.raster, offset=len(pixels))
+            pixels.extend(inputs[target.component][target.offset:target.offset + target.size])
+            rasters.append((raster, {
+                "label": f"{target.label} · {label}",
+                "confidence": "verified UI extent",
+                "component": target.component,
+                "component_offset": target.offset,
+                "evidence": f"Decoded {target.component} offset 0x{target.offset:x}, {target.size} bytes.",
+            }))
+    if args.menu:
+        menu_proof(original["component1"], original["component4"], read_json(args.menu),
+                   args.outdir / "menu", preview_pixels=modified["component4"])
+    else:
+        args.outdir.mkdir(parents=True)
+    export_sheet(args.outdir / "resources", pixels, rasters)
+    return {"release": patch["release"], "review": str(args.outdir / "resources/index.html"),
+            "edits": len(targets)}
+
+
+def transfer(args, components):
+    reverse = args.command == "reverse"
+    patch = read_json(args.patch)
+    original, modified, targets = checked_patch(components, patch, reverse=reverse)
+    result = original if reverse else modified
+    args.outdir.mkdir(parents=True)
+    for name in COMPONENTS:
+        (args.outdir / f"{name}.bin").write_bytes(result[name])
+    return {"release": patch["release"], "edits": len(targets), "output": str(args.outdir)}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    for name, run in (("build", build), ("preview", review), ("apply", transfer), ("reverse", transfer)):
+        command = commands.add_parser(name)
+        for component in COMPONENTS:
+            command.add_argument(component, type=Path)
+        command.add_argument("recipe" if name == "build" else "patch", type=Path)
+        command.add_argument("outdir", type=Path)
+        if name == "preview":
+            command.add_argument("--menu", type=Path, help="preview a menu proof with patched glyph masks")
+        command.set_defaults(run=run)
+
+    args = parser.parse_args()
+    try:
+        components = {name: getattr(args, name).read_bytes() for name in COMPONENTS}
+        print(json.dumps(args.run(args, components), ensure_ascii=False, indent=2))
+    except (ValueError, OSError) as error:
+        parser.exit(1, f"{parser.prog}: {error}\n")
+
+
+if __name__ == "__main__":
+    main()

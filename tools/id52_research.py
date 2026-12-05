@@ -3,7 +3,6 @@
 
 import argparse
 import difflib
-from itertools import chain
 import json
 from pathlib import Path
 import sys
@@ -13,8 +12,7 @@ import _id52_bootstrap
 from id52mod.analysis import compare, inspect_component
 from id52mod.codecs import autokey_encode, compress, deobfuscate, decompress
 from id52mod.component4 import (
-    GLYPH_TABLE, IMAGE_COUNT, IMAGE_PIXELS, IMAGE_TABLE, SMALL_IMAGE_PIXELS, SMALL_IMAGE_TABLE,
-    glyph_entries, image_entries, verify_component,
+    GLYPH_TABLE, IMAGE_COUNT, glyph_entries, native_images, verify_component,
 )
 from id52mod.container import digest, read_source, unpack
 from id52mod.explorer import export_sheet
@@ -82,11 +80,7 @@ def native_catalog(args):
     data = args.component.read_bytes()
     verify_component(data)
     if args.kind == "images":
-        entries = chain(
-            image_entries(data, directory=SMALL_IMAGE_TABLE, pixels=SMALL_IMAGE_PIXELS),
-            image_entries(data, directory=IMAGE_TABLE, pixels=IMAGE_PIXELS, first_index=len(SMALL_IMAGE_TABLE)),
-        )
-        total = IMAGE_COUNT
+        entries, total = native_images(data), IMAGE_COUNT
     else:
         entries, total = glyph_entries(data), len(GLYPH_TABLE)
     stop = args.first + args.count

@@ -121,3 +121,9 @@ done
 The native font directory maps single- and double-byte character ranges to component 4 glyph descriptors. The 1.26 and 1.27 RX probes confirm descriptor indexing, packed row stride, vertical padding, horizontal advance and a path from the encoded string to RGB565 text ramps.
 
 Five native fonts render all 66 modern Russian letters, including Ё and ё. The local 21-pixel menu proof uses these glyph masks with a custom preview palette. Its four sample translations fit the study's width, and all four exceed the original English byte spans. Both releases produced identical preview PNGs and reports that differ only by release identification. See the [localization notes](reverse-engineering/localization.md) for measurements and unresolved menu call-site questions.
+
+## 2026-12-05 · Night Amber and native draw paths
+
+Targeted Ghidra traces identified the opaque RGB565 row copy, a caller-supplied color-key writer, inclusive image rectangles, and theme-relative image IDs. The row copy advances by 640 bytes and clips its height to 280 at the bottom edge. The themed indicator role 11 uses images 10 and 29 in the two theme records. See [graphics trace and reproduction](reverse-engineering/graphics.md).
+
+The Night Amber example builds reversible offline replacement spans for three images, 66 Cyrillic glyphs, and two RGB565 text ramps. The examples generated the same 142 before/after rasters and Russian menu PNG for official 1.26 and 1.27. Each release needs its own patch fingerprints. Apply/reverse reproduced the original component files byte-for-byte, and an independent diff confined the changes to the verified extents. See [the offline workflow](night-amber.md).

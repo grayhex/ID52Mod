@@ -32,6 +32,8 @@ python3 tools/id52_research.py menu-proof work/1.27/component1.bin work/1.27/com
 
 See the [localization notes](docs/reverse-engineering/localization.md) for the font directory, identified text color ramps and reproducible Ghidra traces.
 
+The [Night Amber workflow](docs/night-amber.md) creates and previews reversible offline replacements for native image pixels, glyph bitmaps and RGB565 text ramps. The example uses original line artwork and an Inter Cyrillic subset within the existing resource sizes.
+
 ## Repository layout
 
 | Path | Contents |

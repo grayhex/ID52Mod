@@ -16,7 +16,8 @@
 - [ ] Follow individual menu call sites to determine their font IDs, decoder modes, text ownership and clipping constraints.
 - [ ] Confirm the application entry transfer, component 3 architecture and exact hardware identities.
 - [x] Trace the component 1 image-ID lookup into both component 4 image tables and verify the image record boundaries.
-- [ ] Follow the descriptor lookup through to the drawing and color-compositing routines.
+- [x] Trace native image descriptors into opaque and color-keyed draws, the 320 × 280 framebuffer geometry, and theme-dependent image selection.
+- [ ] Trace individual screens and callers for image roles, keys and horizontal clipping.
 
 ## P1 · Graphics and Resource Explorer
 
@@ -29,5 +30,7 @@
 ## P2 · UI modding
 
 - [x] Add an offline Russian menu study with byte-budget and pixel-width checks.
-- [ ] Establish safe UI string storage and relocation boundaries, then prototype an offline reversible patch format.
-- [ ] Build a palette, font and graphics editor with explicit checks of allowed UI byte ranges. Hardware validation is a separate milestone.
+- [x] Build a reversible offline patch format and before/after preview for fixed-size RGB565 images, uniquely owned glyphs, and text ramps.
+- [x] Generate the initial Night Amber artwork, palette and Inter Cyrillic subset within native resource bounds.
+- [ ] Establish safe UI string storage and relocation boundaries for Russian labels.
+- [ ] Expand Night Amber coverage as individual element roles, color selectors, clipping, and screen layout ownership are verified. Hardware validation is a separate milestone.

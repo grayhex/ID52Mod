@@ -16,11 +16,12 @@ def export_sheet(outdir, data, rasters):
         (outdir / name).write_bytes(raster.png(data))
         label = evidence["label"]
         status = evidence["confidence"]
-        offset = f"0x{raster.offset:x}"
+        component_offset = evidence.get("component_offset", raster.offset)
+        offset = f"0x{component_offset:x}"
         geometry = f"{raster.width} × {raster.height} · {raster.pixel_format}"
         details = f"{offset} · {geometry} · {status}"
         records.append({
-            **evidence, "offset": raster.offset, "width": raster.width,
+            **evidence, "offset": component_offset, "width": raster.width,
             "height": raster.height, "format": raster.pixel_format,
             "stride": raster.row_stride,
             "preview": name,
