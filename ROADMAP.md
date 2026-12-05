@@ -12,7 +12,9 @@
 
 - [x] Reproduce the RX big-endian headless import with a pinned Ghidra and processor extension.
 - [x] Corroborate the component 1 base and vector locations with boot disassembly and literal references. Record component 2 Thumb evidence.
-- [ ] Follow code references from the component 1 menu tables into text, palette and image drawing functions. Confirm the application entry transfer, component 3 architecture and exact hardware identities.
+- [x] Trace the generic text decoder, font lookup and measurement code, plus a 4 bpp text compositing path.
+- [ ] Follow individual menu call sites to determine their font IDs, decoder modes, text ownership and clipping constraints.
+- [ ] Confirm the application entry transfer, component 3 architecture and exact hardware identities.
 - [x] Trace the component 1 image-ID lookup into both component 4 image tables and verify the image record boundaries.
 - [ ] Follow the descriptor lookup through to the drawing and color-compositing routines.
 
@@ -21,8 +23,11 @@
 - [x] Survey 16-bit pixel row periods and validate 55- and 36-pixel RGB565 raster regions with byte-level and visual evidence.
 - [x] Generate a local searchable contact sheet with offsets, dimensions, format and confidence. Include raw stride and pixel format controls in the CLI.
 - [x] Export the 842 native RGB565 images and identify the component 4 glyph table and its 2-bit and 4-bit packed formats.
-- [ ] Resolve glyph metrics, code-point mapping and compositing. Locate palettes and any compressed graphics.
+- [x] Resolve native glyph metrics, determine Shift-JIS coverage for Russian and identify RGB565 text color ramps.
+- [ ] Map menu and image palettes to individual elements. Locate any compressed graphics.
 
 ## P2 · UI modding
 
-Begin after format, boundaries and consumers are established. Prototype an offline reversible patch format and UI preview, then a palette and graphics editor with explicit checks of allowed UI byte ranges. Hardware validation is a separate milestone.
+- [x] Add an offline Russian menu study with byte-budget and pixel-width checks.
+- [ ] Establish safe UI string storage and relocation boundaries, then prototype an offline reversible patch format.
+- [ ] Build a palette, font and graphics editor with explicit checks of allowed UI byte ranges. Hardware validation is a separate milestone.
