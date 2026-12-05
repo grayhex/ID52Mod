@@ -8,8 +8,11 @@ from pathlib import Path
 
 import _id52_bootstrap
 from id52mod.explorer import export_sheet
-from id52mod.menu_proof import menu_proof
+from id52mod.language_menu import PREVIEW_COLORS
+from id52mod.localization import measure, read_fonts
+from id52mod.menu_proof import menu_proof, render_menu
 from id52mod.ui_artwork import compile_artwork
+from id52mod.ui_labels import LabelTarget, label_text
 from id52mod.ui_patch import COMPONENTS, Layout, checked_patch, create_patch
 
 
@@ -29,16 +32,38 @@ def build(args, components):
     return {"release": patch["release"], "patch": str(args.outdir / "patch.json"), "edits": len(patch["edits"])}
 
 
+def preview_labels(original, modified, labels):
+    _, fonts = read_fonts(original["component1"], original["component4"])
+    font = fonts[3]
+    pixels = modified["component4"]
+    title, _ = measure(font, pixels, "Русский")
+    return render_menu(pixels, font, title,
+                       [measure(font, pixels, entry["after"])[0] for entry in labels[:6]],
+                       PREVIEW_COLORS, 280)
+
+
 def review(args, components):
     patch = read_json(args.patch)
     original, modified, targets = checked_patch(components, patch)
     # Pack the reviewed spans for the existing explorer without mixing address spaces in the patch.
     pixels = bytearray()
     rasters = []
+    labels = []
     for target in targets:
-        for label, inputs in (("Before", original), ("After", modified)):
+        before, after = [
+            inputs[target.component][target.offset:target.offset + target.size]
+            for inputs in (original, modified)
+        ]
+        if isinstance(target, LabelTarget):
+            labels.append({
+                **target.audit(), "id": target.label,
+                "before": label_text(before), "after": label_text(after),
+            })
+            continue
+
+        for label, data in (("Before", before), ("After", after)):
             raster = replace(target.raster, offset=len(pixels))
-            pixels.extend(inputs[target.component][target.offset:target.offset + target.size])
+            pixels.extend(data)
             rasters.append((raster, {
                 "label": f"{target.label} · {label}",
                 "confidence": "verified UI extent",
@@ -51,9 +76,16 @@ def review(args, components):
                    args.outdir / "menu", preview_pixels=modified["component4"])
     else:
         args.outdir.mkdir(parents=True)
-    export_sheet(args.outdir / "resources", pixels, rasters)
-    return {"release": patch["release"], "review": str(args.outdir / "resources/index.html"),
-            "edits": len(targets)}
+    if labels:
+        write_json(args.outdir / "labels.json", labels)
+        (args.outdir / "labels.png").write_bytes(preview_labels(original, modified, labels))
+    if rasters:
+        export_sheet(args.outdir / "resources", pixels, rasters)
+    return {
+        "release": patch["release"], "edits": len(targets),
+        "review": str(args.outdir / "resources/index.html") if rasters else None,
+        "labels": str(args.outdir / "labels.json") if labels else None,
+    }
 
 
 def transfer(args, components):

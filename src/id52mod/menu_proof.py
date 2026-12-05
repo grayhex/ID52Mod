@@ -58,6 +58,24 @@ def draw_text(canvas, data, glyphs, left, top, ink, background, bottom):
         left += glyph.advance
 
 
+def render_menu(pixels, font, title_glyphs, lines, colors, canvas_height, *, selected=0):
+    canvas = bytearray(colors["background"] * (WIDTH * canvas_height))
+    fill_rect(canvas, 20, 19, 3, 26, colors["accent"])
+    draw_text(canvas, pixels, title_glyphs, LABEL_X, 18, colors["text"], colors["background"], 50)
+    for index, glyphs in enumerate(lines):
+        top = 56 + 34 * index
+        background = colors["selected"] if index == selected else colors["row"]
+        fill_rect(canvas, 20, top, 280, 30, background)
+        if index == selected:
+            fill_rect(canvas, 20, top, 3, 30, colors["accent"])
+        draw_text(canvas, pixels, glyphs, LABEL_X, top + max(0, (30 - font.line_height) // 2),
+                  colors["text"], background, top + 30)
+
+    stride = WIDTH * 3
+    rows = (canvas[i:i + stride] for i in range(0, len(canvas), stride))
+    return rgb_png(WIDTH, canvas_height, rows)
+
+
 def checked_text(value, field):
     if not isinstance(value, str) or not 1 <= len(value) <= 128 or not value.isprintable():
         raise ValueError(f"{field} must have 1–128 printable characters")
@@ -113,20 +131,7 @@ def menu_proof(component1, component4, config, outdir, *, preview_pixels=None):
         lines.append(glyphs)
 
     title_glyphs, title_measure = measure(font, component4, title)
-    canvas = bytearray(colors["background"] * (WIDTH * canvas_height))
-    fill_rect(canvas, 20, 19, 3, 26, colors["accent"])
-    draw_text(canvas, pixels, title_glyphs, LABEL_X, 18, colors["text"], colors["background"], 50)
-    for index, glyphs in enumerate(lines):
-        top = 56 + 34 * index
-        background = colors["selected"] if index == 0 else colors["row"]
-        fill_rect(canvas, 20, top, 280, 30, background)
-        if index == 0:
-            fill_rect(canvas, 20, top, 3, 30, colors["accent"])
-        draw_text(canvas, pixels, glyphs, LABEL_X, top + max(0, (30 - font.line_height) // 2),
-                  colors["text"], background, top + 30)
-
-    stride = WIDTH * 3
-    rows = (canvas[i:i + stride] for i in range(0, len(canvas), stride))
+    preview = render_menu(pixels, font, title_glyphs, lines, colors, canvas_height)
     report = {
         "release": release,
         "font": font_index,
@@ -140,7 +145,7 @@ def menu_proof(component1, component4, config, outdir, *, preview_pixels=None):
         "entries": reports,
     }
     outdir.mkdir(parents=True)
-    (outdir / "menu.png").write_bytes(rgb_png(WIDTH, canvas_height, rows))
+    (outdir / "menu.png").write_bytes(preview)
     (outdir / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n",
                                        encoding="utf-8")
     return report

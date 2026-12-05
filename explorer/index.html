@@ -30,12 +30,20 @@
 document.addEventListener("DOMContentLoaded", () => {
   const filter = document.querySelector("#filter");
   const count = document.querySelector("#count");
-  const cards = [...document.querySelectorAll("article")];
+  const cards = [...document.querySelectorAll("article")].map(card => {
+    const search = card.dataset.search.toLowerCase();
+    const imageId = search.match(/^image\s+(\d+)(?:\s|$)/);
+    return { card, search, imageId: imageId ? Number(imageId[1]) : null };
+  });
   const applyFilter = () => {
-    const terms = filter.value.toLowerCase().trim().split(/\s+/);
+    const query = filter.value.toLowerCase().trim();
+    const requestedImage = query.match(/^image\s+(\d+)(?:\s+|$)/);
+    const rest = requestedImage ? query.slice(requestedImage[0].length) : query;
+    const terms = rest.split(/\s+/);
     let shown = 0;
-    for (const card of cards) {
-      card.hidden = !terms.every(term => card.dataset.search.toLowerCase().includes(term));
+    for (const { card, search, imageId } of cards) {
+      const matchesId = !requestedImage || imageId === Number(requestedImage[1]);
+      card.hidden = !matchesId || !terms.every(term => search.includes(term));
       shown += Number(!card.hidden);
     }
     count.textContent = `${shown} of ${cards.length} previews`;

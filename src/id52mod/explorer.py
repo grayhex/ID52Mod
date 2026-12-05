@@ -29,7 +29,7 @@ def export_sheet(outdir, data, rasters):
         cards.append(f"""
 <article data-search="{html.escape(f'{label} {details}', quote=True)}">
   <a href="{name}" aria-label="Open full-size preview of {html.escape(label, quote=True)}">
-    <img src="{name}" loading="lazy" alt="{html.escape(label, quote=True)}">
+    <img src="{name}" width="{raster.width}" height="{raster.height}" loading="lazy" alt="{html.escape(label, quote=True)}">
   </a>
   <h2>{html.escape(label)}</h2>
   <p>{html.escape(details)}</p>

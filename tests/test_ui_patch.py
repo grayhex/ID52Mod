@@ -75,6 +75,23 @@ class PatchTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "color-key mask"):
                     create_patch(Layout(self.base), [(self.selector, after)])
 
+    def test_label_roundtrip_leaves_pointer_and_neighboring_bytes(self):
+        before = bytearray(self.base["component1"])
+        struct.pack_into(">I", before, 0, 0xFFE00010)
+        before[16:25] = "表示言語".encode("shift_jis") + b"\0"
+        self.base["component1"] = bytes(before)
+        selector = {"kind": "label", "id": "test.label"}
+        with patch("id52mod.ui_labels.LABEL_POINTERS", {"test.label": 0}):
+            layout = Layout(self.base)
+            target = layout.resolve(selector)
+            patch_data = create_patch(layout, [(selector, target.encode("Фон"))])
+            _, modified, _ = checked_patch(self.base, patch_data)
+            self.assertEqual(modified["component1"][:16], before[:16])
+            self.assertEqual(modified["component1"][25:], before[25:])
+            self.assertEqual(checked_patch(modified, patch_data, reverse=True)[0], self.base)
+            with self.assertRaisesRegex(ValueError, "Unknown Japanese"):
+                layout.resolve({"kind": "label", "id": "speech.language"})
+
     def test_ramp_range_excludes_data_after_color_ramps(self):
         layout = Layout(self.base)
         self.assertEqual(layout.resolve({"kind": "ramp", "theme": 1, "ramp": 34}).offset, 0x427F6)

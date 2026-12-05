@@ -13,6 +13,7 @@
 - [x] Reproduce the RX big-endian headless import with a pinned Ghidra and processor extension.
 - [x] Corroborate the component 1 base and vector locations with boot disassembly and literal references. Record component 2 Thumb evidence.
 - [x] Trace the generic text decoder, font lookup and measurement code, plus a 4 bpp text compositing path.
+- [x] Identify the separate speech, display and system language records and their shared option directory.
 - [ ] Follow individual menu call sites to determine their font IDs, decoder modes, text ownership and clipping constraints.
 - [ ] Confirm the application entry transfer, component 3 architecture and exact hardware identities.
 - [x] Trace the component 1 image-ID lookup into both component 4 image tables and verify the image record boundaries.
@@ -32,5 +33,8 @@
 - [x] Add an offline Russian menu study with byte-budget and pixel-width checks.
 - [x] Build a reversible offline patch format and before/after preview for fixed-size RGB565 images, uniquely owned glyphs, and text ramps.
 - [x] Generate the initial Night Amber artwork, palette and Inter Cyrillic subset within native resource bounds.
-- [ ] Establish safe UI string storage and relocation boundaries for Russian labels.
-- [ ] Expand Night Amber coverage as individual element roles, color selectors, clipping, and screen layout ownership are verified. Hardware validation is a separate milestone.
+- [x] Patch six bounded Japanese display labels with Russian text while preserving the original settings and speech options. Preview the intended two-choice UI offline.
+- [ ] Isolate the display option table from speech and verify storage and validation for the native selector name.
+- [ ] Expand Russian label coverage and establish safe relocation for longer strings.
+- [x] Redraw the 38-image chrome bank and all 19 motifs in the first native image group.
+- [ ] Expand Night Amber beyond the first 57 of 842 native images as individual element roles, color selectors, clipping, and screen layout ownership are verified. Hardware validation is a separate milestone.

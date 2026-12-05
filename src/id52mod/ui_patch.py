@@ -11,6 +11,7 @@ from .component4 import glyph_entries, native_images
 from .container import digest
 from .localization import read_fonts
 from .resources import Raster
+from .ui_labels import resolve_label
 
 
 FORMAT = "id52mod-offline-ui-v1"
@@ -20,6 +21,7 @@ RAMP_START, RAMP_LENGTH, RAMP_COUNT = 0x6A, 32, 35
 FIELDS = {
     "image": {"kind", "id", "preserve"},
     "glyph": {"kind", "font", "character"},
+    "label": {"kind", "id"},
     "ramp": {"kind", "theme", "ramp"},
 }
 
@@ -94,7 +96,7 @@ class Layout:
             raise ValueError("A UI selector must be an object")
         kind = selector.get("kind")
         if not isinstance(kind, str) or kind not in FIELDS or set(selector) != FIELDS[kind]:
-            raise ValueError("Selector must identify an image, glyph, or text ramp")
+            raise ValueError("Selector must identify an image, glyph, Japanese label, or text ramp")
 
         if kind == "image":
             image_id = index(selector["id"], len(self.images), "Image ID")
@@ -114,6 +116,9 @@ class Layout:
             if raster is None or self.glyph_extents.get(raster.offset) != raster:
                 raise ValueError("Glyph must have a unique, confirmed bitmap extent and packing")
             return Target("component4", raster, f"Font {font} glyph {char}")
+
+        if kind == "label":
+            return resolve_label(self.originals["component1"], selector["id"])
 
         theme = index(selector["theme"], 2, "Theme index")
         ramp = index(selector["ramp"], RAMP_COUNT, "Text ramp")

@@ -16,6 +16,7 @@ from id52mod.component4 import (
 )
 from id52mod.container import digest, read_source, unpack
 from id52mod.explorer import export_sheet
+from id52mod.language_menu import language_preview
 from id52mod.localization import font_inventory
 from id52mod.menu_proof import menu_proof
 from id52mod.resources import COLOR_FORMATS, PIXEL_FORMATS, Raster, catalog_rasters, rank_row_widths, signature_hits
@@ -146,6 +147,10 @@ def preview_menu(args):
     return menu_proof(args.component1.read_bytes(), args.component4.read_bytes(), config, args.outdir)
 
 
+def preview_language(args):
+    return language_preview(args.component1.read_bytes(), args.component4.read_bytes(), args.outdir)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -218,6 +223,12 @@ def main():
     command.add_argument("config", type=Path)
     command.add_argument("outdir", type=Path)
     command.set_defaults(run=preview_menu)
+
+    command = commands.add_parser("language-menu", help="inspect and preview the language selector offline")
+    command.add_argument("component1", type=Path)
+    command.add_argument("component4", type=Path)
+    command.add_argument("outdir", type=Path)
+    command.set_defaults(run=preview_language)
 
     args = parser.parse_args()
     try:
