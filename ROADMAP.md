@@ -37,4 +37,6 @@
 - [ ] Isolate the display option table from speech and verify storage and validation for the native selector name.
 - [ ] Expand Russian label coverage and establish safe relocation for longer strings.
 - [x] Redraw the 38-image chrome bank and all 19 motifs in the first native image group.
-- [ ] Expand Night Amber beyond the first 57 of 842 native images as individual element roles, color selectors, clipping, and screen layout ownership are verified. Hardware validation is a separate milestone.
+- [x] Trace the native main-menu layout and replace all 120 icon and label rasters across both banks. Provide Russian rasters through the Japanese display branch and local 1× comparisons.
+- [ ] Expand Night Amber beyond the 177 covered native images as additional roles, color selectors, clipping and screen layout ownership are verified.
+- [ ] Validate the Night Amber menu appearance and display-language behavior on hardware when an authorized test path is available.

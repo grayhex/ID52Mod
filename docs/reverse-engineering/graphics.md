@@ -21,6 +21,8 @@ The text writer uses 16-word RGB565 gradients at record-relative offset `0x6a + 
 
 An image can change inside its existing descriptor rectangle while keeping the consumer's geometry intact. The descriptor contains geometry and a pixel pointer. Its screen origin is supplied independently by code at the call site. Screen-level changes in the Night Amber concepts, including the scope waterfall, menu grid placement, and redistribution of controls, require tracing and verifying separate screen-specific routes.
 
+The [main-menu trace](main-menu.md) resolves the nine native icon/label positions, the two language branches and both banks. It establishes that all 120 main-menu rasters use the opaque row copy and fit the horizontal and vertical bounds.
+
 The Russian display proof uses retained native metrics and verified Shift-JIS glyphs. Its four labels fit its proof layout, and all four exceed the original English byte spans. The display paths still need per-screen validation of text pointer ownership, decoder mode and clipping before relocating strings. See [the existing localization measurements](localization.md#text-colors-and-an-offline-menu-study).
 
 ## Reproduce the trace

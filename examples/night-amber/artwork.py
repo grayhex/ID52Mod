@@ -59,5 +59,14 @@ if __name__ == "__main__":
     parser.add_argument("component4", type=Path)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--font", type=Path, required=True, help="Inter-SemiBold.otf from the Inter distribution")
+    parser.add_argument("--main-menu", action="store_true", help="generate the verified main-menu images")
     args = parser.parse_args()
-    generate(args.out, args.font, args.component1, args.component4)
+    if args.main_menu:
+        from main_menu import generate as generate_main_menu
+
+        try:
+            generate_main_menu(args.out, args.font, args.component1, args.component4)
+        except (OSError, ValueError) as error:
+            parser.exit(1, f"{parser.prog}: {error}\n")
+    else:
+        generate(args.out, args.font, args.component1, args.component4)

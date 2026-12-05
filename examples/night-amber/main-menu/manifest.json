@@ -1,0 +1,438 @@
+{
+  "schema": 1,
+  "surface": "main-menu",
+  "sources": {
+    "phosphor": {
+      "name": "Phosphor Icons",
+      "tag": "v2.0.8",
+      "revision": "d42782b2abe747d904b971ccab48b182a1455f86",
+      "url": "https://github.com/phosphor-icons/core",
+      "license": "MIT",
+      "notice": "phosphor/LICENSE"
+    }
+  },
+  "geometry": {
+    "icon": [
+      106,
+      55
+    ],
+    "english": [
+      106,
+      24
+    ],
+    "japanese": [
+      106,
+      24
+    ]
+  },
+  "rasterization": {
+    "renderer": "CairoSVG 2.8.2",
+    "supersample": 4,
+    "icon_fit": [
+      43,
+      43
+    ],
+    "icon_center": [
+      53,
+      28
+    ],
+    "label_font": "Inter SemiBold 4.1 static OTF",
+    "label_font_sha256": "0a4d30778fa2dc239368d90fd854b88b27e7ede737450da72686a90eca66f02c",
+    "label_font_size": 16,
+    "label_fit": [
+      90,
+      18
+    ],
+    "label_center": [
+      53,
+      10
+    ],
+    "color_keys": [],
+    "card_inset": 2,
+    "card_radius": 7
+  },
+  "banks": [
+    {
+      "matte": "#ffffff",
+      "normal": {
+        "card_top": "#faf0de",
+        "card_bottom": "#eddbbd",
+        "edge": "#cbb18c",
+        "edge_width": 1,
+        "ink": "#5e371b",
+        "fill": "#d09755",
+        "text": "#49331c"
+      },
+      "selected": {
+        "card_top": "#ffe8be",
+        "card_bottom": "#e8b978",
+        "edge": "#9b571b",
+        "edge_width": 2,
+        "ink": "#5b2b0e",
+        "fill": "#c78035",
+        "text": "#49331c"
+      }
+    },
+    {
+      "matte": "#000000",
+      "normal": {
+        "card_top": "#302318",
+        "card_bottom": "#17120d",
+        "edge": "#5e4930",
+        "edge_width": 1,
+        "ink": "#edc18a",
+        "fill": "#93643a",
+        "text": "#ffebc5"
+      },
+      "selected": {
+        "card_top": "#5b381b",
+        "card_bottom": "#2e1e11",
+        "edge": "#ffba55",
+        "edge_width": 2,
+        "ink": "#ffdfa8",
+        "fill": "#c58236",
+        "text": "#ffebc5"
+      }
+    }
+  ],
+  "role_order": [
+    "icon_normal",
+    "icon_selected",
+    "english_normal",
+    "english_selected",
+    "japanese_normal",
+    "japanese_selected"
+  ],
+  "concepts": [
+    {
+      "concept": "voice",
+      "labels": {
+        "english": "VOICE",
+        "japanese": "Голос"
+      },
+      "status": "reused",
+      "icon": {
+        "source": "phosphor",
+        "name": "microphone",
+        "variant": "duotone",
+        "file": "phosphor/microphone-duotone.svg",
+        "sha256": "c143cf146810a593b8900725cebfbdc11ef2246589b9ab0bbdf6b6f7e8951a5a"
+      },
+      "ids": [
+        [
+          367,
+          377,
+          327,
+          337,
+          347,
+          357
+        ],
+        [
+          755,
+          765,
+          715,
+          725,
+          735,
+          745
+        ]
+      ]
+    },
+    {
+      "concept": "record",
+      "labels": {
+        "english": "RECORD",
+        "japanese": "Запись"
+      },
+      "status": "reused",
+      "icon": {
+        "source": "phosphor",
+        "name": "record",
+        "variant": "duotone",
+        "file": "phosphor/record-duotone.svg",
+        "sha256": "1d427e9511c62cdce35d6cf75d4664a99eb1b724063cc2894bca19d701e1c63e"
+      },
+      "ids": [
+        [
+          368,
+          378,
+          328,
+          338,
+          348,
+          358
+        ],
+        [
+          756,
+          766,
+          716,
+          726,
+          736,
+          746
+        ]
+      ]
+    },
+    {
+      "concept": "fm-radio",
+      "labels": {
+        "english": "FM RADIO",
+        "japanese": "FM-радио"
+      },
+      "status": "reused",
+      "icon": {
+        "source": "phosphor",
+        "name": "radio",
+        "variant": "duotone",
+        "file": "phosphor/radio-duotone.svg",
+        "sha256": "fcc7453a6078db4f662887ccc629501fd043941c9ae32fddb7523a71e1b3e44c"
+      },
+      "ids": [
+        [
+          369,
+          379,
+          329,
+          339,
+          349,
+          359
+        ],
+        [
+          757,
+          767,
+          717,
+          727,
+          737,
+          747
+        ]
+      ]
+    },
+    {
+      "concept": "memory",
+      "labels": {
+        "english": "MEMORY",
+        "japanese": "Память"
+      },
+      "status": "reused",
+      "icon": {
+        "source": "phosphor",
+        "name": "notebook",
+        "variant": "duotone",
+        "file": "phosphor/notebook-duotone.svg",
+        "sha256": "909853345ec23bad2a2266140eb18666dac70824651a350a8af38fefe46367e2"
+      },
+      "ids": [
+        [
+          370,
+          380,
+          330,
+          340,
+          350,
+          360
+        ],
+        [
+          758,
+          768,
+          718,
+          728,
+          738,
+          748
+        ]
+      ]
+    },
+    {
+      "concept": "receive-history",
+      "labels": {
+        "english": "CD",
+        "japanese": "История"
+      },
+      "status": "reused",
+      "icon": {
+        "source": "phosphor",
+        "name": "clock-counter-clockwise",
+        "variant": "duotone",
+        "file": "phosphor/clock-counter-clockwise-duotone.svg",
+        "sha256": "4de8888a05bd3b4cabcce6135f48d89f8606c3b237ac1b2e9fbcc90cc17fd855"
+      },
+      "ids": [
+        [
+          371,
+          381,
+          331,
+          341,
+          351,
+          361
+        ],
+        [
+          759,
+          769,
+          719,
+          729,
+          739,
+          749
+        ]
+      ]
+    },
+    {
+      "concept": "dv-gateway",
+      "labels": {
+        "english": "DV GW",
+        "japanese": "DV-шлюз"
+      },
+      "status": "reused",
+      "icon": {
+        "source": "phosphor",
+        "name": "cloud-arrow-up",
+        "variant": "duotone",
+        "file": "phosphor/cloud-arrow-up-duotone.svg",
+        "sha256": "c19805679056e4c3859a5781fec3ceddbd6c2b8b05f292ce90a1f80f382e9821"
+      },
+      "ids": [
+        [
+          372,
+          382,
+          332,
+          342,
+          352,
+          362
+        ],
+        [
+          760,
+          770,
+          720,
+          730,
+          740,
+          750
+        ]
+      ]
+    },
+    {
+      "concept": "gps",
+      "labels": {
+        "english": "GPS",
+        "japanese": "GPS"
+      },
+      "status": "reused",
+      "icon": {
+        "source": "phosphor",
+        "name": "crosshair",
+        "variant": "duotone",
+        "file": "phosphor/crosshair-duotone.svg",
+        "sha256": "0ec929c7d60c416ccdbf7956f817123567ebd4554bcf52cff5acb3e35fbb7623"
+      },
+      "ids": [
+        [
+          373,
+          383,
+          333,
+          343,
+          353,
+          363
+        ],
+        [
+          761,
+          771,
+          721,
+          731,
+          741,
+          751
+        ]
+      ]
+    },
+    {
+      "concept": "settings",
+      "labels": {
+        "english": "SET",
+        "japanese": "Настройки"
+      },
+      "status": "reused",
+      "icon": {
+        "source": "phosphor",
+        "name": "gear",
+        "variant": "duotone",
+        "file": "phosphor/gear-duotone.svg",
+        "sha256": "844f6e041e4622283f651e76882c784af0627f950a6a2536e923b12e4ae5e590"
+      },
+      "ids": [
+        [
+          374,
+          384,
+          334,
+          344,
+          354,
+          364
+        ],
+        [
+          762,
+          772,
+          722,
+          732,
+          742,
+          752
+        ]
+      ]
+    },
+    {
+      "concept": "picture",
+      "labels": {
+        "english": "PICTURE",
+        "japanese": "Фото"
+      },
+      "status": "reused",
+      "icon": {
+        "source": "phosphor",
+        "name": "image",
+        "variant": "duotone",
+        "file": "phosphor/image-duotone.svg",
+        "sha256": "32c9e73a6a35d9a34649c21549737b7d129dc191836d93975d921f41184edb14"
+      },
+      "ids": [
+        [
+          375,
+          385,
+          335,
+          345,
+          355,
+          365
+        ],
+        [
+          763,
+          773,
+          723,
+          733,
+          743,
+          753
+        ]
+      ]
+    },
+    {
+      "concept": "scope",
+      "labels": {
+        "english": "SCOPE",
+        "japanese": "Спектр"
+      },
+      "status": "reused",
+      "icon": {
+        "source": "phosphor",
+        "name": "chart-bar",
+        "variant": "duotone",
+        "file": "phosphor/chart-bar-duotone.svg",
+        "sha256": "7c53ca5599782f50da2591abafd76d04d9fc9388877041911cb97ea585373d2f"
+      },
+      "ids": [
+        [
+          376,
+          386,
+          336,
+          346,
+          356,
+          366
+        ],
+        [
+          764,
+          774,
+          724,
+          734,
+          744,
+          754
+        ]
+      ]
+    }
+  ]
+}
