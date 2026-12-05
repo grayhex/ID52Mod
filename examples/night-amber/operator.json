@@ -1,0 +1,23 @@
+{
+  "labels": {
+    "scope.quick.open": "Спектр",
+    "scope.quick.off": "Выкл.",
+    "scope.quick.mode": "Режим",
+    "scope.quick.single": "Разово",
+    "scope.quick.continuous": "Циклом",
+    "scope.quick.stop": "Стоп",
+    "scope.setup.mode": "Режим",
+    "scope.setup.steps": "Шаги",
+    "scope.setup.waterfall": "Водопад",
+    "scope.setup.waterfall-speed": "Темп строк",
+    "scope.setup.fix-center": "Центр FIX"
+  },
+  "scope_palettes": [
+    {"scope.grid": "#c9b18c", "scope.center": "#946029", "scope.signal": "#a95b22"},
+    {"scope.grid": "#5e4930", "scope.center": "#a8753a", "scope.signal": "#ffba55"}
+  ],
+  "waterfall_palettes": [
+    [[0, "#000000"], [38, "#22140c"], [75, "#442613"], [116, "#773c18"], [155, "#b16624"], [193, "#e99c47"], [228, "#ffcb79"], [255, "#fff2ce"]],
+    [[0, "#ffffff"], [38, "#f7edda"], [75, "#e7c99c"], [116, "#c89052"], [155, "#ab632a"], [193, "#8a431e"], [228, "#692818"], [255, "#40140d"]]
+  ]
+}

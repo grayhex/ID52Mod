@@ -59,14 +59,18 @@ if __name__ == "__main__":
     parser.add_argument("component4", type=Path)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--font", type=Path, required=True, help="Inter-SemiBold.otf from the Inter distribution")
-    parser.add_argument("--main-menu", action="store_true", help="generate the verified main-menu images")
+    surfaces = parser.add_mutually_exclusive_group()
+    surfaces.add_argument("--main-menu", action="store_true", help="generate the verified main-menu images")
+    surfaces.add_argument("--operator", action="store_true", help="generate operator and Band Scope resources")
     args = parser.parse_args()
     if args.main_menu:
-        from main_menu import generate as generate_main_menu
-
-        try:
-            generate_main_menu(args.out, args.font, args.component1, args.component4)
-        except (OSError, ValueError) as error:
-            parser.exit(1, f"{parser.prog}: {error}\n")
+        from main_menu import generate as render
+    elif args.operator:
+        from operator_ui import generate as render
     else:
-        generate(args.out, args.font, args.component1, args.component4)
+        render = generate
+
+    try:
+        render(args.out, args.font, args.component1, args.component4)
+    except (OSError, ValueError) as error:
+        parser.exit(1, f"{parser.prog}: {error}\n")

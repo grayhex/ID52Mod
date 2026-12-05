@@ -32,7 +32,7 @@ python3 tools/id52_research.py menu-proof work/1.27/component1.bin work/1.27/com
 
 See the [localization notes](docs/reverse-engineering/localization.md) for the font directory, identified text color ramps and reproducible Ghidra traces.
 
-The [Night Amber workflow](docs/night-amber.md) creates and previews reversible offline replacements for native image pixels, glyph bitmaps, RGB565 text ramps and selected Japanese display titles. It has a 57-image artwork recipe and a 120-image native main-menu recipe with English and Russian raster labels. See the [language selector notes](docs/reverse-engineering/language-selector.md) for the offline English/Russian picker and the shared speech menu constraint.
+The [Night Amber workflow](docs/night-amber.md) creates and previews reversible offline replacements for native interface resources. It covers the 57-image chrome and glyph study, the 120-image main menu with English and Russian raster labels, and 52 operator widgets plus the Band Scope and waterfall palettes. See the [language selector notes](docs/reverse-engineering/language-selector.md) for the offline English/Russian picker and the shared speech menu constraint.
 
 ## Repository layout
 
