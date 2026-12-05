@@ -133,3 +133,11 @@ The Night Amber example builds reversible offline replacement spans for three im
 Both native chrome banks and the first motif group now have authored Night Amber replacements. The recipe covers image IDs 0–56, 66 Cyrillic masks, two text ramps, and six bounded Japanese display labels. The matte words for the two themed arrow variants are preserved.
 
 The stock speech, display, and system language descriptors share one option directory. Its adjacent words reference separate Date/GPS options. The English/Russian offline picker previews reusing the Japanese display choice. The actual data patch covers six uniquely referenced Japanese UI label spans in that path. The native option names, speech selection, and language setting fields retain their stock behavior. See [the language selector study](reverse-engineering/language-selector.md).
+
+## 2026-12-06 · Night Amber main-menu tiles
+
+Verified both official archives against the release manifests. Ghidra reproduced the nine stock slot rectangles, both language and render-state branches, and the ten role records in both themes. The main-menu callers reach the opaque RGB565 row copy. The stock slot rectangles fit the framebuffer and use the entire 106 × 55 icon and 106 × 24 label. Details and reproduction are in the [main-menu trace](reverse-engineering/main-menu.md).
+
+The [main-menu artwork workflow](night-amber.md#main-menu-artwork) built and previewed 120 edits per release with Pillow 13.0.0, CairoSVG 2.8.2 and Inter 4.1. Each local gallery exported 240 images. A separate comparison read the stock descriptor records directly and compared the rest of each decoded component byte-for-byte. The two modified component 4 copies were identical, with 820,254 differing bytes inside the 120 approved spans. Component 1 was identical before and after applying. Reversal restored both inputs byte-for-byte for each release.
+
+The 1× native RGB565 comparisons were used to review both theme banks, language branches and selection states. The final style uses Phosphor Duotone paths, a shallow card gradient and a stronger selected frame. The composed tiles follow the stock coordinates with explicit fixture role orders. Runtime menu population, device display behavior and the selector's on-device interaction remain unverified.

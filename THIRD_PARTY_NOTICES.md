@@ -23,3 +23,7 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## Phosphor Icons
+
+Copyright (c) 2023 Phosphor Icons. The ten vendored Duotone SVGs are byte-for-byte copies from [Phosphor Icons core v2.0.8](https://github.com/phosphor-icons/core/tree/d42782b2abe747d904b971ccab48b182a1455f86/assets/duotone). The [MIT license](examples/night-amber/main-menu/phosphor/LICENSE) accompanies the assets. The artwork generator produces derived bitmaps by scaling, positioning and independently tinting the original paths. The vendored SVGs are unmodified.

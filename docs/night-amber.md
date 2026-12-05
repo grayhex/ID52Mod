@@ -37,6 +37,36 @@ cmp "$c4" "$lab/restored/component4.bin"
 
 Open `review/resources/index.html` for before and after previews and `review/menu/menu.png` for the Russian menu study. The menu JSON report records missing glyphs, pixel widths and Shift-JIS byte counts. See `review/labels.json` and `review/labels.png` for the actual six bounded substitutions. The [language selector study](reverse-engineering/language-selector.md) documents how the Japanese display branch and shared option table are wired. Apply and reverse write copies of the two decoded components. The stock update archive remains usable as the baseline for independent verification.
 
+## Main-menu artwork
+
+The `--main-menu` recipe replaces 120 native RGB565 rasters for ten concepts across both banks. The 40 icon rasters use ten Phosphor Duotone SVGs. The 80 label rasters cover English and Russian with normal and selected versions. Russian appears in the existing Japanese display branch. The radio's selector continues to show **Japanese**. The stock flow requires Japanese under both **System Language** and **Display Language**. The recipe edits only these component 4 image spans.
+
+| Role | Bank 0 | Bank 1 | Geometry |
+|---|---|---|---|
+| English label | 327–346 | 715–734 | 106 × 24 |
+| Japanese branch label | 347–366 | 735–754 | 106 × 24 |
+| Icon | 367–386 | 755–774 | 106 × 55 |
+
+Each range contains ten normal rasters followed by the ten selected rasters. The [main-menu trace](reverse-engineering/main-menu.md) records the callers, exact stock positions, and opaque draw path. The [semantic manifest](../examples/night-amber/main-menu/manifest.json) pins the source revision, SVG hashes, role IDs per concept and bank, and rasterization settings.
+
+Install CairoSVG 2.8.2 and Pillow before working offline. CairoSVG needs the system Cairo library. Use the static `extras/otf/Inter-SemiBold.otf` from the [Inter 4.1 release](https://github.com/rsms/inter/releases/tag/v4.1). The generator checks the pinned font and SVG hashes before rendering. The selected SVGs are already in the repository.
+
+```sh
+python3 -m pip install Pillow CairoSVG==2.8.2
+python3 examples/night-amber/artwork.py "$c1" "$c4" --main-menu \
+  --font "$INTER_SEMIBOLD" --out "$lab/main-menu-artwork"
+python3 tools/id52_ui.py build "$c1" "$c4" \
+  "$lab/main-menu-artwork/recipe.json" "$lab/main-menu-patch"
+python3 tools/id52_ui.py preview "$c1" "$c4" \
+  "$lab/main-menu-patch/patch.json" "$lab/main-menu-review"
+```
+
+Use the verified official inputs from the previous section. Use the same apply, reverse and `cmp` steps with the main-menu patch. Keep the artwork directory, catalog, patch JSON and decoded copies in private storage.
+
+Open the four `comparison/bank-*.png` sheets that omit `-layout-` in their names at 100% zoom. Each sheet shows Original and Modern normal/selected pairs for every concept, with the SVG name and mapping status. Modern tiles are decoded from the quantized RGB565 bytes. The `-layout-1` and `-layout-2` images use the reported native 3 × 3 coordinates with explicit fixture role IDs and an illustrative selection. They cover all ten concepts across the two fixture orders. `comparison/coverage.json` records the source manifest, all slot rectangles and fixture inputs. Coverage is ten reused Phosphor icons, zero custom icons and zero unresolved concepts. The existing Resource Explorer under `main-menu-review/resources` also exports all 120 image pairs.
+
+The final design uses the two upstream Duotone shapes for each pictogram. GPS uses a navigation crosshair, DV GW uses a cloud upload, and Scope uses an ascending bar display. The renderer fits each shared pair of alpha masks proportionally in a 43 × 43 box and tints the layers independently. Each icon and label pair forms a single rounded card with a subtle top-to-bottom gradient and a two-pixel stock matte margin along the outside edges. The selected card uses a stronger fill and a wider amber border. Both banks and states were inspected at 1×. Device rendering, selector interaction and screen elements outside the menu tiles still require hardware validation.
+
 ## Author a recipe
 
 - An image selector specifies a known native image ID and a `preserve` array of RGB565 words (decimal JSON integers). The image PNG must be opaque and exactly match the descriptor dimensions. The importer quantizes RGB with round-to-nearest into big-endian RGB565. It retains original occurrences of explicitly selected key words and rejects new occurrences. Use the empty array for a full replacement. Choose preserved words based on the image's use and the [observed color-key path](reverse-engineering/graphics.md).
