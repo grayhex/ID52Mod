@@ -44,3 +44,7 @@ The OS banner strongly suggests Renesas RX600 big-endian code in component 1; lo
 ## Next steps
 
 P0: reproduce baseline, add synthetic test vectors and robust bounded parsing, map the container precisely, compare official firmware revisions if available. Investigate internal structures and recovery from official documentation. Implement only offline codec/round-trip experiments initially; no installable modified firmware or signing/authentication bypass. P1: map code and resource tables, validate image dimensions, stride, byte order, RGB565 hypothesis, fonts, palettes, and generate local previews and a read-only resource explorer. P2: design a reversible UI-only patch representation and validate changes offline before any future hardware work. Never change RF limits, calibration, transmit or safety behavior. Keep claims and hypotheses separate, document exact commands and tests.
+
+## Follow-up
+
+This page records the initial baseline. See [the research log](RESEARCH_LOG.md) for the later 1.26 comparison, runtime address evidence and component 4 raster findings.
