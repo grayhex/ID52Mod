@@ -1,6 +1,7 @@
 """Locate and render candidate graphics in decoded component bytes."""
 
 from dataclasses import dataclass
+from itertools import islice
 import binascii
 import re
 import struct
@@ -9,13 +10,14 @@ import zlib
 from .container import digest
 
 
-PIXEL_FORMATS = {
+COLOR_FORMATS = {
     "rgb565be": (">H", 6, False),
     "rgb565le": ("<H", 6, False),
     "bgr565be": (">H", 6, True),
     "rgb555be": (">H", 5, False),
-    "gray8": ("B", 0, False),
 }
+GRAYSCALE_BITS = {"gray2": 2, "gray4": 4, "gray8": 8}
+PIXEL_FORMATS = (*COLOR_FORMATS, *GRAYSCALE_BITS)
 SIGNATURES = {
     "PNG": rb"\x89PNG\r\n\x1a\n",
     "JFIF JPEG": rb"\xff\xd8\xff\xe0..JFIF\x00",
@@ -33,10 +35,18 @@ class Raster:
     pixel_format: str = "rgb565be"
     stride: int | None = None
 
+    @property
+    def row_size(self):
+        bits = GRAYSCALE_BITS.get(self.pixel_format, 16)
+        return (self.width * bits + 7) // 8
+
+    @property
+    def row_stride(self):
+        return self.stride if self.stride is not None else self.row_size
+
     def rows(self, data):
-        word_format, _, _ = PIXEL_FORMATS[self.pixel_format]
-        row_size = self.width * struct.calcsize(word_format)
-        stride = self.stride if self.stride is not None else row_size
+        row_size = self.row_size
+        stride = self.row_stride
         if not (1 <= self.width <= 2048 and 1 <= self.height <= 2048):
             raise ValueError("Raster dimensions must be in 1..2048")
         if stride < row_size or self.offset < 0:
@@ -52,16 +62,25 @@ class Raster:
             crc = binascii.crc32(name + content)
             return struct.pack(">I", len(content)) + name + content + struct.pack(">I", crc)
 
-        pixels = b"".join(b"\0" + rgb_row(row, self.pixel_format) for row in self.rows(data))
+        pixels = b"".join(
+            b"\0" + rgb_row(row, self.pixel_format, self.width) for row in self.rows(data)
+        )
         header = struct.pack(">IIBBBBB", self.width, self.height, 8, 2, 0, 0, 0)
         return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
                 + chunk(b"IDAT", zlib.compress(pixels)) + chunk(b"IEND", b""))
 
 
-def rgb_row(row, pixel_format):
-    word_format, green_bits, reverse = PIXEL_FORMATS[pixel_format]
-    if word_format == "B":
-        return bytes(channel for level in row for channel in (level, level, level))
+def rgb_row(row, pixel_format, width=None):
+    if pixel_format in GRAYSCALE_BITS:
+        bits = GRAYSCALE_BITS[pixel_format]
+        mask = (1 << bits) - 1
+        levels = ((byte >> shift & mask) * 255 // mask
+                  for byte in row for shift in range(8 - bits, -1, -bits))
+        if width is not None:
+            levels = islice(levels, width)
+        return bytes(channel for level in levels for channel in (level, level, level))
+
+    word_format, green_bits, reverse = COLOR_FORMATS[pixel_format]
     green_mask = (1 << green_bits) - 1
     rgb = bytearray()
     for (pixel,) in struct.iter_unpack(word_format, row):

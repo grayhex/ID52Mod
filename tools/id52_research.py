@@ -3,6 +3,7 @@
 
 import argparse
 import difflib
+from itertools import chain
 import json
 from pathlib import Path
 import sys
@@ -11,9 +12,13 @@ import zipfile
 import _id52_bootstrap
 from id52mod.analysis import compare, inspect_component
 from id52mod.codecs import autokey_encode, compress, deobfuscate, decompress
+from id52mod.component4 import (
+    GLYPH_TABLE, IMAGE_COUNT, IMAGE_PIXELS, IMAGE_TABLE, SMALL_IMAGE_PIXELS, SMALL_IMAGE_TABLE,
+    glyph_entries, image_entries, verify_component,
+)
 from id52mod.container import digest, read_source, unpack
 from id52mod.explorer import export_sheet
-from id52mod.resources import PIXEL_FORMATS, Raster, catalog_rasters, rank_row_widths, signature_hits
+from id52mod.resources import COLOR_FORMATS, PIXEL_FORMATS, Raster, catalog_rasters, rank_row_widths, signature_hits
 
 
 def integer(value):
@@ -69,6 +74,39 @@ def export_catalog(args):
     rasters = list(catalog_rasters(data, catalog))
     export_sheet(args.outdir, data, rasters)
     return {"preview_count": len(rasters), "contact_sheet": str(args.outdir / "index.html")}
+
+
+def native_catalog(args):
+    data = args.component.read_bytes()
+    verify_component(data)
+    if args.kind == "images":
+        entries = chain(
+            image_entries(data, directory=SMALL_IMAGE_TABLE, pixels=SMALL_IMAGE_PIXELS),
+            image_entries(data, directory=IMAGE_TABLE, pixels=IMAGE_PIXELS, first_index=len(SMALL_IMAGE_TABLE)),
+        )
+        total = IMAGE_COUNT
+    else:
+        entries, total = glyph_entries(data), len(GLYPH_TABLE)
+    stop = args.first + args.count
+    if not (0 <= args.first < stop <= total and args.count <= 1024):
+        raise ValueError(f"Select 1–1024 descriptors within indices 0–{total - 1}")
+
+    # Consume the full directory so even a partial export validates its layout.
+    selected = list(entries)[args.first:stop]
+    rasters = []
+    skipped = []
+    for raster, record in selected:
+        if raster is None:
+            skipped.append(record)
+            continue
+        record["pixel_sha256"] = digest(b"".join(raster.rows(data)))
+        rasters.append((raster, record))
+
+    export_sheet(args.outdir, data, rasters)
+    return {
+        "kind": args.kind, "directory_entries": total, "preview_count": len(rasters),
+        "skipped": skipped, "contact_sheet": str(args.outdir / "index.html"),
+    }
 
 
 def scan(args):
@@ -134,6 +172,14 @@ def main():
     command.add_argument("outdir", type=Path)
     command.set_defaults(run=export_catalog)
 
+    command = commands.add_parser("native-catalog", help="export component 4 image or glyph descriptors")
+    command.add_argument("component", type=Path)
+    command.add_argument("outdir", type=Path)
+    command.add_argument("--kind", choices=("images", "glyphs"), default="images")
+    command.add_argument("--first", type=integer, default=0, help="first zero-based descriptor index")
+    command.add_argument("--count", type=int, default=32, help="number of descriptors, up to 1024")
+    command.set_defaults(run=native_catalog)
+
     command = commands.add_parser("scan", help="report signatures and rank candidate 16-bit row widths")
     command.add_argument("component", type=Path)
     command.add_argument("--offset", type=integer, required=True)
@@ -143,7 +189,7 @@ def main():
     command.add_argument("--limit", type=int, choices=range(1, 21), default=8, metavar="1..20")
     command.add_argument("--outdir", type=Path)
     command.add_argument("--height", type=int, choices=range(1, 257), default=96, metavar="1..256")
-    command.add_argument("--format", choices=[name for name in PIXEL_FORMATS if name != "gray8"], default="rgb565be")
+    command.add_argument("--format", choices=COLOR_FORMATS, default="rgb565be")
     command.set_defaults(run=scan)
 
     command = commands.add_parser("preview", help="render a raster at an explicit component file offset")
