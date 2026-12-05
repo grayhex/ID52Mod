@@ -4,7 +4,7 @@ from io import BytesIO
 import math
 import random
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageOps
 
 from id52mod.resources import Raster, rgb_row
 from id52mod.ui_patch import PALETTE_COLORS, THEME_BASE, THEME_STRIDE, WATERFALL_BASE, WATERFALL_COLORS
@@ -68,30 +68,45 @@ def plot(canvas, component, bank):
             draw.rectangle((x, y, x + 7, y + 1), fill=rgb)
 
 
-def screen(layout, data, bank, ids, cells, small, large, *, modern, scope):
+def draw_frequency(canvas, pixels, glyphs, text, position, ink):
+    rect, _, y_shift = position
+    x, y = rect[:2]
+    y += y_shift
+    for character in text:
+        glyph = glyphs[character]
+        mask = ImageOps.invert(image(pixels, glyph.raster).convert("L"))
+        canvas.paste(ink, (x, y + glyph.top), mask)
+        x += glyph.advance
+
+
+def screen(layout, data, bank, ids, cells, frequencies, small, *, modern, scope):
     c1, c4 = data["component1"], data["component4"]
     matte = theme_words(c1, bank)[2]
     canvas = Image.new("RGB", FRAME, matte)
     draw = ImageDraw.Draw(canvas)
     dark = bank == 1
-    ink, muted = ("#ffebc5", "#c5a77d") if dark else ("#49331c", "#705539")
-    panel, edge = ("#17120d", "#49331c") if dark else ("#f7ebd7", "#cfb68d")
+    ink, muted = ("#ffebc5", "#c5a77d") if dark else ("#112a35", "#415963")
+    panel, edge = ("#17120d", "#49331c") if dark else ("#e3e9e7", "#97aaa9")
     if not modern:
         ink, muted = ("#ffffff", "#bdbdbd") if dark else ("#111111", "#464646")
 
-    battery, channel, vfo = (cell[:2] for cell in cells)
-    positions = {"battery": battery, "active": channel, "vfo": vfo}
+    battery, channel, vfo, scope_vfo, bt, gps, sd = (cell[:2] for cell in cells)
+    positions = {"battery": battery, "active": channel, "vfo": scope_vfo if scope else vfo,
+                 "bt": bt, "gps": gps, "sd": sd}
     if not scope:
         positions["idle"] = (channel[0], channel[1] + 162)
+    colors = theme_words(c1, bank)
+    draw.rectangle((0, 0, 319, 23), fill=colors[0])
     if modern:
         draw.line((0, 23, 319, 23), fill=edge)
-        draw.rounded_rectangle((2, 67, 317, 143), radius=8, fill=panel, outline=edge)
+        draw.rounded_rectangle((2, 54, 317, 143), radius=8, fill=panel, outline=edge)
         if not scope:
-            draw.rounded_rectangle((2, 228, 317, 275), radius=8, fill=panel, outline=edge)
+            draw.rounded_rectangle((2, 211, 317, 275), radius=8, fill=panel, outline=edge)
     for role, origin in positions.items():
         canvas.paste(image(c4, layout.images[ids[role]]), origin)
     draw.text((315, 8), "12:34", font=small, fill=muted, anchor="ra")
-    draw.text((15, 81), "145.500", font=large, fill=ink)
+    large, compact = frequencies
+    draw_frequency(canvas, c4, layout.frequency_glyphs[large[1]], "145.500", large, ink)
     draw.text((312, 106), "FM", font=small, fill=muted, anchor="ra")
 
     if scope:
@@ -100,28 +115,26 @@ def screen(layout, data, bank, ids, cells, small, large, *, modern, scope):
         plot(canvas, c1, bank)
     else:
         for index in range(14):
-            x = 16 + index * 13
-            tone = (ink if index < 8 else muted) if modern else ink
-            if index < 8:
-                draw.rounded_rectangle((x, 124, x + 9, 129), radius=2, fill=tone)
-            elif modern:
-                draw.rounded_rectangle((x, 124, x + 9, 129), radius=2, outline=edge)
-        draw.text((15, 232), "433.500", font=large, fill=ink)
+            x = 16 + index * 10
+            tone = colors[PALETTE_COLORS["operator.meter-active" if index < 8 else "operator.meter-idle"]]
+            height = (6, 9, 12)[index // 5]
+            draw.rectangle((x, 130 - height, x + 7, 129), fill=tone)
+        draw_frequency(canvas, c4, layout.frequency_glyphs[compact[1]], "433.500", compact, ink)
         draw.text((312, 252), "FM", font=small, fill=muted, anchor="ra")
     return canvas
 
 
-def comparisons(outdir, layout, modified, ids, cells, small, large):
+def comparisons(outdir, layout, modified, ids, cells, frequencies, small):
     outdir.mkdir()
-    for bank in range(2):
+    for bank, theme in enumerate(("Daylight / Teal", "Night / Amber")):
         for scope in (False, True):
             board = Image.new("RGB", (652, 304), "#241c13")
             title = ImageDraw.Draw(board)
             for column, data in enumerate((layout.originals, modified)):
                 x = column * 332
-                title.text((x + 5, 5), ("Stock resources · fixture", "Night Amber · fixture")[column],
+                title.text((x + 5, 5), ("Stock resources · fixture", f"{theme} · fixture")[column],
                            font=small, fill="#ffebc5")
-                board.paste(screen(layout, data, bank, ids[bank], cells, small, large,
+                board.paste(screen(layout, data, bank, ids[bank], cells, frequencies, small,
                                    modern=bool(column), scope=scope), (x, 24))
             name = "scope" if scope else "dual-watch"
             board.save(outdir / f"{name}-bank-{bank}.png")

@@ -53,6 +53,37 @@ def generate(outdir, font_path, component1, component4):
     )
 
 
+def generate_current(outdir, font_path, component1, component4):
+    from main_menu import generate as main_menu
+    from operator_ui import generate as operator
+
+    layout = Layout({"component1": component1.read_bytes(), "component4": component4.read_bytes()})
+    outdir.mkdir(parents=True)
+    edits = []
+    for section, render in (("chrome", generate), ("menu", main_menu), ("operator", operator)):
+        directory = outdir / section
+        render(directory, font_path, component1, component4)
+        recipe = json.loads((directory / "recipe.json").read_text(encoding="utf-8"))
+        for edit in recipe["edits"]:
+            if "png" in edit:
+                edit["png"] = (Path(section) / edit["png"]).as_posix()
+            edits.append(edit)
+    image_ids = {edit["selector"]["id"] for edit in edits if edit["selector"]["kind"] == "image"}
+    coverage = {
+        "release": layout.release,
+        "images": len(layout.images),
+        "patched": len(image_ids),
+        "stock": len(layout.images) - len(image_ids),
+        "image_inventory": [
+            {"id": image_id, "width": raster.width, "height": raster.height,
+             "status": "patched" if image_id in image_ids else "stock"}
+            for image_id, raster in enumerate(layout.images)
+        ],
+    }
+    for name, payload in (("recipe.json", {"edits": edits}), ("coverage.json", coverage)):
+        (outdir / name).write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("component1", type=Path)
@@ -62,11 +93,14 @@ if __name__ == "__main__":
     surfaces = parser.add_mutually_exclusive_group()
     surfaces.add_argument("--main-menu", action="store_true", help="generate the verified main-menu images")
     surfaces.add_argument("--operator", action="store_true", help="generate operator and Band Scope resources")
+    surfaces.add_argument("--current", action="store_true", help="generate all current UI artwork and inventory")
     args = parser.parse_args()
     if args.main_menu:
         from main_menu import generate as render
     elif args.operator:
         from operator_ui import generate as render
+    elif args.current:
+        render = generate_current
     else:
         render = generate
 

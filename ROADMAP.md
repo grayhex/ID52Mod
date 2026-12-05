@@ -39,6 +39,8 @@
 - [x] Redraw the 38-image chrome bank and all 19 motifs in the first native image group.
 - [x] Trace the native main-menu layout and replace all 120 icon and label rasters across both banks. Provide Russian rasters through the Japanese display branch and local 1× comparisons.
 - [x] Restyle verified battery, channel and mode badges on the operating screen. Recolor the native Band Scope and waterfall and add Russian Quick and scope settings titles.
-- [ ] Trace the operator frequency digits, S-meter and remaining status widgets. Qualify font aliases and screen geometry before replacing shared glyphs.
-- [ ] Expand Night Amber beyond the 229 covered native images as additional roles, color selectors, clipping and screen layout ownership are verified.
+- [x] Confirm two native theme choices and produce Daylight / Teal and Night / Amber through one reversible recipe.
+- [x] Restyle frequency digits and decimal points across seven verified sizes, qualify the font 5 aliases, and update S-meter and Bluetooth, GPS and SD states.
+- [ ] Trace remaining status, settings and D-STAR imagery. Expand coverage beyond the current 241 of 842 native rasters using the generated stock-resource inventory.
+- [ ] Trace and validate the rest of the operating layout, including card containers and other text positions.
 - [ ] Validate the Night Amber menu appearance and display-language behavior on hardware when an authorized test path is available.

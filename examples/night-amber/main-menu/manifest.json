@@ -29,8 +29,8 @@
     "renderer": "CairoSVG 2.8.2",
     "supersample": 4,
     "icon_fit": [
-      43,
-      43
+      42,
+      42
     ],
     "icon_center": [
       53,
@@ -40,7 +40,7 @@
     "label_font_sha256": "0a4d30778fa2dc239368d90fd854b88b27e7ede737450da72686a90eca66f02c",
     "label_font_size": 16,
     "label_fit": [
-      90,
+      92,
       18
     ],
     "label_center": [
@@ -53,27 +53,29 @@
   },
   "banks": [
     {
+      "name": "Daylight / Teal",
       "matte": "#ffffff",
       "normal": {
-        "card_top": "#faf0de",
-        "card_bottom": "#eddbbd",
-        "edge": "#cbb18c",
+        "card_top": "#edf2ef",
+        "card_bottom": "#e1e9e6",
+        "edge": "#9aafad",
         "edge_width": 1,
-        "ink": "#5e371b",
-        "fill": "#d09755",
-        "text": "#49331c"
+        "ink": "#112a35",
+        "fill": "#9abec0",
+        "text": "#274550"
       },
       "selected": {
-        "card_top": "#ffe8be",
-        "card_bottom": "#e8b978",
-        "edge": "#9b571b",
+        "card_top": "#d7eaeb",
+        "card_bottom": "#b9dcdf",
+        "edge": "#006e80",
         "edge_width": 2,
-        "ink": "#5b2b0e",
-        "fill": "#c78035",
-        "text": "#49331c"
+        "ink": "#005464",
+        "fill": "#5da1a9",
+        "text": "#004c5b"
       }
     },
     {
+      "name": "Night / Amber",
       "matte": "#000000",
       "normal": {
         "card_top": "#302318",

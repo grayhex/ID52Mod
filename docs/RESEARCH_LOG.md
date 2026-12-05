@@ -149,3 +149,11 @@ Both official 1.26 and 1.27 archives passed manifest verification. The [operator
 The [operator recipe](night-amber.md#operator-and-band-scope) produced 71 edits for each release. The independent byte comparison found 1,188 changed bytes within 19 component 1 ranges and 78,148 changed bytes within 52 component 4 ranges. Apply and reverse restored both input components byte-for-byte. The generated PNGs and recipes matched across releases. Review exported 120 before/after raster and palette images and two pages covering all 11 Russian label spans.
 
 The 1× scope fixtures use synthetic samples through the verified 31-bin waterfall geometry. The card treatments and numeric layout in the operator fixtures remain design studies. Hardware interaction and runtime font selection remain unverified.
+
+## 2026-12-06 · Daylight / Teal, Night / Amber and frequency typography
+
+The [selector and typography trace](reverse-engineering/themes-and-typography.md) reproduced the two-option Background Color record and Boolean theme selector in verified 1.26 and 1.27. It also tied the operating frequency formatter to a seven-size 4 bpp glyph directory, qualified the exact size 3 font 5 aliases, and traced the meter colors and the Bluetooth, GPS and SD draw calls.
+
+The combined artwork recipe recorded 241 patched and 601 stock raster IDs. It produced 415 edits, including 77 frequency masks and the 66 existing Cyrillic masks. A byte comparison against independently decoded descriptors and palette and label addresses found 1,324 changed bytes in the 31 component 1 ranges and 1,041,644 changed bytes in the 384 component 4 ranges. Reversal restored both components for each release. Repeated generation and generation across releases matched for all 401 PNGs.
+
+The 1× comparisons validate the two color directions, the appearance of the packed numerals, and the geometry of the patched elements. Full panel layout and runtime behavior remain separate validation targets.
