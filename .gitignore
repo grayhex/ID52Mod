@@ -1,0 +1,12 @@
+*.dat
+*.DAT
+*.bin
+*.BIN
+*.zip
+*.ZIP
+/work/
+/firmware/
+/output/
+__pycache__/
+.pytest_cache/
+.venv/
