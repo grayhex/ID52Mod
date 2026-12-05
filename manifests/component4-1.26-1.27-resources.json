@@ -1,0 +1,56 @@
+{
+  "component": 4,
+  "component_sha256": "ab2e0c1535faffc23d36bc49a85c07a7a96ad037ead93fbffe2b9fb5f754ff94",
+  "resources": [
+    {
+      "label": "Green star",
+      "offset": 131952,
+      "width": 55,
+      "height": 55,
+      "format": "rgb565be",
+      "confidence": "corroborated raster crop",
+      "evidence": "Uniform white borders on both sides of all 55 rows. The star fits within these bounds and shares its row pitch with the adjacent motif.",
+      "pixel_sha256": "ec63d3a8a5148201acfeeedc55365798cb60b8282f75c4aabc25f433ea3761f1"
+    },
+    {
+      "label": "Diamond with G",
+      "offset": 138002,
+      "width": 55,
+      "height": 55,
+      "format": "rgb565be",
+      "confidence": "corroborated raster crop",
+      "evidence": "Uniform white borders on both sides of all 55 rows. Begins 6,050 bytes after the preceding 55 \u00d7 55 preview.",
+      "pixel_sha256": "14d54390f8eb6923756e50f5ce8a818250ae1a88db52446856b37daa7dfb8f70"
+    },
+    {
+      "label": "Orange sun",
+      "offset": 167800,
+      "width": 55,
+      "height": 55,
+      "format": "rgb565be",
+      "confidence": "corroborated raster crop",
+      "evidence": "Uniform white borders on both sides of all 55 rows in a second 55-pixel-wide band. The orange core uses the word 0xfc64.",
+      "pixel_sha256": "8f228bb15cda454ef3f5e08147afc28f27e8789038ea73201195aafddb193b16"
+    },
+    {
+      "label": "Headset",
+      "offset": 2752944,
+      "width": 36,
+      "height": 34,
+      "format": "rgb565be",
+      "confidence": "corroborated raster crop",
+      "evidence": "Uniform black borders on both sides of all 34 rows. The next motif begins 2,448 bytes later.",
+      "pixel_sha256": "39b206df7e1d3f530a75fb4930d58f8f81a083cd935e3a4d82a6b48d076c5ca4"
+    },
+    {
+      "label": "Headset with microphone",
+      "offset": 2755392,
+      "width": 36,
+      "height": 34,
+      "format": "rgb565be",
+      "confidence": "corroborated raster crop",
+      "evidence": "Uniform black borders on both sides of all 34 rows. Reuses structure and colors from the preceding headset motif.",
+      "pixel_sha256": "6527f6577948abba5a671419c8fca1311524898981814efdf2cb9a9c8d109556"
+    }
+  ]
+}

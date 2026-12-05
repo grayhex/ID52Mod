@@ -1,0 +1,101 @@
+# ID52Mod research log
+
+## 2026-12-05 · Official firmware 1.26 and 1.27
+
+Both samples came from Icom's original ID-52A/ID-52E download pages, [1.26](https://www.icomjapan.com/support/firmware_driver/4247/) and [1.27](https://www.icomjapan.com/support/firmware_driver/4273/). The original ZIPs, decoded images, generated previews, and Ghidra project files stayed in private scratch storage.
+
+| Release | ZIP SHA-256 | DAT SHA-256 |
+|---|---|---|
+| 1.26 | `7d5d7835f6f685bd3472dc14b901242e08d24b7a464bfc1d25eb3f4d3e319b90` | `34be0c4eeb755e3c42dc4822c1b94e566327359fe30a4704f353075ee19dc8f2` |
+| 1.27 | `f1ed829ad48a9805786eff17da965f9f89619dab0ce9f31a47f96f2cad108532` | `e89a917dc934fcb975f1021babf449006901f464fd0816d8a2c564403b67c9ce` |
+
+### Container and codecs
+
+Set `ID52_INPUT` to the directory containing the two official ZIPs and run from the repo root.
+
+```sh
+lab=$(mktemp -d)
+for version in 126 127; do
+  python3 tools/id52_research.py verify "$ID52_INPUT/52E$version.zip" "manifests/52E$version.json"
+  python3 tools/id52_unpack.py "$ID52_INPUT/52E$version.zip" "$lab/v$version" > "$lab/manifest-$version.json"
+  diff -u "manifests/52E$version.json" "$lab/v$version/manifest.json"
+  python3 tools/id52_research.py roundtrip "$ID52_INPUT/52E$version.zip"
+done
+python3 tools/id52_research.py compare "$ID52_INPUT/52E126.zip" "$ID52_INPUT/52E127.zip"
+```
+
+All four component MD5 checks passed for each DAT. The 1.27 output matched its independently recorded manifest byte-for-byte. The 1.26 manifest records the newly unpacked release and is checked by the same verifier. Components 2, 3 and 4 have identical stored MD5 values and byte-identical decoded images across the two releases. The first stored stream shrank by nine bytes, which shifts the later offsets by nine bytes. Decoded component 1 has 685,469 differing byte positions. This count compares bytes at the same offsets and includes displacement from code layout changes.
+
+The first header version changed from `3.91` to `4.01`, matching the `DX3867 V…` string at component 1 offset `0x1c`. The fourth header field `1.80` matches the component 4 text at offset `0x1fff0`. Component 2 contains exact `3.02-E00` bytes at offset `0x7ff0`, matching the second field. Its adjacent `1.01-E00` remains unexplained. Component 3 ends with the UTF-16BE string `3.61-000`, matching the third field. The meanings of fields five through seven have yet to be established.
+
+Both trailers equal `38 67`. That is compatible with a packed-decimal encoding of the `3867` part of the observed identifier. The samples share a model, so they cannot distinguish this hypothesis from another constant. As a negative check, `sum(body) & 0xffff`, `binascii.crc_hqx(body, 0)` and `binascii.crc_hqx(body, 0xffff)` over the DAT bytes before the last two returned `2d7f/a4db/6e41` for 1.26 and `8523/2e6f/566a` for 1.27. None matched the trailer in either byte order.
+
+The experimental compressor uses a literal first group to preserve the known `0xff` Autokey anchor. Its streams decoded to byte-identical copies of all four components in both releases. It was not tuned to reproduce the vendor's match choices.
+
+| Component | 1.26 experimental bytes | 1.27 experimental bytes |
+|---|---:|---:|
+| 1 | 1,445,274 | 1,445,252 |
+| 2 | 20,051 | 20,051 |
+| 3 | 150,583 | 150,583 |
+| 4 | 7,972,836 | 7,972,836 |
+
+The vendor instructions document backing up settings and memories to microSD before updating, normal restart after the update, and restoring those settings with **Load Setting** if reset. Those steps cover settings restoration on a working radio. An interrupted-update recovery procedure and the device's update authenticity checks remain unverified. Component MD5 checks establish stored-stream integrity against the container fields.
+
+### Component 1 and 2
+
+The component 1 load-map hypothesis `0xffe00000` maps its 2 MiB to the top of the 32-bit address space. Three observations support this mapping:
+
+1. At file offset `0x1ffffc`, a big-endian word points to `0xffffe281`. The pinned RX decoder disassembles that target into coherent startup instructions. It writes `ISP = 0x404`, `INTB = 0xfffffb00` and `EXTB = 0xffffff00`. The first big-endian interrupt table word at `0xfffffb00` points to `0xffffe000`. The word at `0xffffff9c` is `1`. Its role was not tested.
+2. At file offset `0x430` a second coherent RX startup sequence clears the interrupt enable, loads `0xffe00030` and writes it to `INTB`. The preceding 256-word table at file offset `0x30` contains 232 instances of `0xffe9f3a3`. That address disassembles as `RTE`. The transfer from reset to the sequence at `0xffe00430` has yet to be traced.
+3. Aligned big-endian words in component 1 equal the mapped addresses of UI text. These are candidate data references. Callers and rendering functions have yet to be traced.
+
+| UI text | File offset | Mapped address | Example aligned word offsets |
+|---|---:|---:|---|
+| Band Scope | `0x52819` | `0xffe52819` | `0x1c604` |
+| Firmware Update | `0x535da` | `0xffe535da` | `0x20a2c` |
+| Opening Picture | `0x53741` | `0xffe53741` | `0x20cc0` |
+| RX History | `0x54cfd` | `0xffe54cfd` | `0x26fd8`, `0x271d8`, `0x27d78` |
+| Background Color | `0x57b19` | `0xffe57b19` | `0x2e130` |
+
+```sh
+python3 tools/id52_research.py inspect "$lab/v127/component1.bin" \
+  'Band Scope' 'Firmware Update' 'Opening Picture' 'RX History' 'Background Color' \
+  --base 0xffe00000
+```
+
+Component 2 begins with little-endian words `0x20002000` and `0x08001019`. In an ARM Cortex import at `0x08000000`, the Thumb target at `0x08001018` decodes to a literal load and `MSR MSP,R0`. The startup stack and odd code pointers provide independent support for the Cortex-M family hypothesis. The exact RX and ARM parts, hardware layout beyond these mapped regions, and component 3 instruction set remain open. See [the pinned Ghidra setup](reverse-engineering/ghidra.md) for reproduction.
+
+### Component 4 graphics
+
+Five crops from repeated raw 16-bit pixel bands are recorded in [the hash-bound catalog](../manifests/component4-1.26-1.27-resources.json). The offsets are within the decoded component. The catalog checks the component SHA-256 and each cropped raster's packed pixel SHA-256 before exporting a PNG. Its dimensions are reproducible crop bounds. A native asset table or exact object boundaries have yet to be established.
+
+| Offset | Crop | Byte pitch | Evidence |
+|---:|---:|---:|---|
+| `0x20370` | 55 × 55 | 110 | Green star motif, white border at both ends of all 55 rows |
+| `0x21b12` | 55 × 55 | 110 | Adjacent diamond-with-G motif, same border and exactly 6,050 bytes from the star |
+| `0x28f78` | 55 × 55 | 110 | Sun motif in a second 55-pixel band, same border structure |
+| `0x2a01b0` | 36 × 34 | 72 | Headset, black border at both ends of all 34 rows |
+| `0x2a0b40` | 36 × 34 | 72 | Headset variant, same border and exactly 2,448 bytes from the previous crop |
+
+The 16-bit words support big-endian RGB565. For example, the frequent neutral gray `a5 34` produces RGB `(164,165,164)`, whereas interpreting it as little-endian RGB565 gives `(49,149,41)` and big-endian RGB555 gives `(74,74,164)`. The dense `fc 64` color in the sun motif produces `(255,141,32)` under RGB565 and `(32,141,255)` with swapped red and blue channels. Several crops show coherent geometry, repeated row pitch, flat borders, and matching grayscale and chromatic values. This supports a raster identification for these regions. The renderer's interpretation of the full component remains unverified.
+
+Sampling 4,096 words at `0x2a01b0` ranked width 36 first in the interval 24–85 (275 exact matches over 1,578 compared nonblank pairs). Width 72 was a harmonic with 176/1,697, and widths 35 and 37 gave 54/1,678 and 35/1,687. Exact agreement is useful for ranking but can over-rank repeated motifs, their harmonics or uniform backgrounds. A naive 320-pixel rendering at `0x20000` interleaves rows and gives no coherent full-screen raster.
+
+The signature scan found no PNG, JFIF JPEG, GIF, or WebP magic in component 4. It found 15 `BM` hits, several inside repeated pixel sequences. For example, offset `0x111424` begins `42 4d 3a ae 3a 6c 42 4d 3b 0c 3b 0c`. The purported BMP file length exceeds the component, and the reserved fields would be nonzero. Component 1 has JFIF headers at `0x7402`, `0x7671` and `0x78e0` whose frame headers describe 16 × 16 images. A strict Pillow decode of each suffix failed. In the first two cases the following JFIF header immediately follows the scan header. Treat them as incomplete streams or templates. There is no confirmed standalone JPEG at these offsets.
+
+```sh
+python3 tools/id52_research.py catalog "$lab/v127/component4.bin" \
+  manifests/component4-1.26-1.27-resources.json "$lab/catalog"
+python3 tools/id52_research.py scan "$lab/v127/component4.bin" \
+  --offset 0x2a01b0 --min-width 24 --max-width 85 --outdir "$lab/survey"
+python3 tools/id52_research.py preview "$lab/v127/component4.bin" "$lab/little-endian" \
+  --offset 0x20370 --width 55 --height 55 --format rgb565le
+```
+
+These commands create local contact sheets. The catalog was checked in Chromium for decoded image dimensions, filtering by offset and format, expanded evidence and a narrow layout. The managed browser blocks direct file URLs. The same static output works when served for testing on loopback with `python3 -m http.server --bind 127.0.0.1 --directory "$lab/catalog" 8765`.
+
+### Prior work reviewed
+
+- SQ6EMM's [Icom format research at `a91231f`](https://github.com/sq6emm/ic705-ic9700-ic905-bring-your-own-firmware/tree/a91231f64e8afbe34353994786e8276a3b54f1a9) documents the per-domain Autokey anchor and Okumura LZSS ring. Those are the codec foundations preserved from the original unpacker. The MIT notice remains in the repository.
+- SQ6EMM's [IC-705 / IC-9700 custom firmware at `5adb7ef`](https://github.com/sq6emm/icom-custom-firmware/tree/5adb7ef961c25dcfc1d8ab73c032138988145660) targets other container and CPU layouts. Its packer and patch sets were not applied to ID-52.
+- The [RX Ghidra extension at `a8f8d89`](https://github.com/redballoonsecurity/rx-proc-ghidra/tree/a8f8d898aca9f2558b73ad5461bf805e96a025d1) documents word-swapped instruction fetch when RX data is big-endian. The probes use the pinned v0.2.1 release as an external analysis tool.

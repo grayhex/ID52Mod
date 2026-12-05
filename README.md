@@ -1,22 +1,36 @@
 # ID52Mod
 
-Independent, experimental research toolkit for the original Icom ID-52A/ID-52E handheld radio. The long-term goal is non-RF user-interface customization and better tooling, not a ready-to-flash custom firmware.
-
-## Current status
-
-Firmware 1.27: all four components extracted offline; per-component MD5 and decoded SHA-256 recorded. No modified firmware has been built or tested on hardware.
+Offline research toolkit for the original Icom ID-52A and ID-52E. The project investigates user-interface code and graphics, with future work on themes, fonts and localization. It does not target the ID-52 PLUS.
 
 ## Reproduce
 
-Obtain the original firmware ZIP from the [Icom support page](https://www.icomjapan.com/support/firmware_driver/4273/) and save it locally. Verify that the extracted DAT SHA-256 matches [the reference manifest](manifests/52E127.json).
+Use Python 3.10 or later. The toolkit uses the standard library. Obtain the original firmware ZIP from the [Icom 1.27 support page](https://www.icomjapan.com/support/firmware_driver/4273/) and keep it outside Git. The verifier compares the DAT hash and all decoded component metadata with the reference manifest.
 
 ```sh
+python3 tools/id52_research.py verify /path/to/52E127.zip manifests/52E127.json
 python3 tools/id52_unpack.py /path/to/52E127.zip work/1.27
 diff -u manifests/52E127.json work/1.27/manifest.json
+python3 -m unittest discover -s tests -v
 ```
 
-See [initial research notes](docs/research-1.27.md) for offsets, confirmed evidence, open questions and next steps.
+Generate the local Resource Explorer and open `work/id52-resources/index.html` in a browser. Use a fresh output directory for each export.
 
-Do not flash experimental outputs. Do not redistribute proprietary firmware or extracted images. Work with your own official firmware locally. No affiliation with Icom.
+```sh
+python3 tools/id52_research.py catalog work/1.27/component4.bin \
+  manifests/component4-1.26-1.27-resources.json work/id52-resources
+```
 
-The unpacker builds on SQ6EMM's public Icom firmware research; see [third-party notice](THIRD_PARTY_NOTICES.md).
+The same catalog works with official 1.26. See the [research log](docs/RESEARCH_LOG.md) for reproduction commands, the release comparison, and the evidence behind the RGB565 catalog. Run `python3 tools/id52_research.py --help` for the other analysis and offline codec checks.
+
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `tools/` | Unpacker, research CLI and local Ghidra probes |
+| `src/id52mod/` | Container parsing, offline codecs, analysis and resource rendering |
+| `explorer/` | Static contact sheet template |
+| `manifests/` | Firmware reference hashes and hash-bound raster metadata |
+| `tests/` | Synthetic test vectors, CLI tests and PNG checks |
+| `docs/` | [Initial research](docs/research-1.27.md), experiment log and [Ghidra setup](docs/reverse-engineering/ghidra.md) |
+
+Keep firmware, decoded images and generated previews private. The codec experiment emits hashes and sizes only. The project has not built or flashed a modified update. See [the roadmap](ROADMAP.md) and [third-party notices](THIRD_PARTY_NOTICES.md).

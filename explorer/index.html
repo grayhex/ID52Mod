@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ID52Mod Resource Explorer</title>
+<style>
+  :root { color-scheme: dark; font: 16px system-ui, sans-serif; background: #111821; color: #eef4fa; }
+  body { max-width: 76rem; margin: auto; padding: 2rem clamp(1rem, 4vw, 3rem); }
+  h1 { font-size: clamp(1.7rem, 5vw, 2.7rem); margin: 0 0 1.4rem; }
+  h2 { font-size: 1rem; margin: 1rem 0 0.35rem; }
+  main { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1rem; }
+  article { padding: 1rem; border: 1px solid #3b4c5d; border-radius: .65rem; background: #1b2531; }
+  article a { display: grid; place-items: center; min-height: 9rem; background: #10161d; border-radius: .3rem; padding: .5rem; }
+  article img { width: auto; height: 7rem; max-width: 100%; object-fit: contain; image-rendering: pixelated; }
+  p, summary { color: #b8cadb; font-size: .9rem; }
+  label { display: grid; gap: .45rem; max-width: 26rem; margin-bottom: 1rem; }
+  input { font: inherit; padding: .55rem; background: #1b2531; color: inherit; border: 1px solid #52677b; border-radius: .35rem; }
+  :focus-visible { outline: 2px solid #8ad5ff; outline-offset: 3px; }
+  a { color: #8ad5ff; }
+  summary { cursor: pointer; }
+  @media print {
+    :root, article { background: white; color: black; }
+    p, summary { color: #252525; }
+    label, output { display: none; }
+    article { break-inside: avoid; }
+  }
+</style>
+<script defer>
+document.addEventListener("DOMContentLoaded", () => {
+  const filter = document.querySelector("#filter");
+  const count = document.querySelector("#count");
+  const cards = [...document.querySelectorAll("article")];
+  const applyFilter = () => {
+    const terms = filter.value.toLowerCase().trim().split(/\s+/);
+    let shown = 0;
+    for (const card of cards) {
+      card.hidden = !terms.every(term => card.dataset.search.toLowerCase().includes(term));
+      shown += Number(!card.hidden);
+    }
+    count.textContent = `${shown} of ${cards.length} previews`;
+  };
+  filter.addEventListener("input", applyFilter);
+  applyFilter();
+});
+</script>
+</head>
+<body>
+<header>
+  <h1>ID52Mod Resource Explorer</h1>
+  <label for="filter">Filter by name, offset, format, or confidence
+    <input id="filter" type="search" autocomplete="off">
+  </label>
+  <p><output id="count" aria-live="polite"></output> · <a href="resources.json">Metadata (JSON)</a></p>
+</header>
+<main>
+<!-- PREVIEW CARDS -->
+</main>
+</body>
+</html>
