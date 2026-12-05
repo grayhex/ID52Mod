@@ -18,6 +18,8 @@ from id52mod.component4 import (
 )
 from id52mod.container import digest, read_source, unpack
 from id52mod.explorer import export_sheet
+from id52mod.localization import font_inventory
+from id52mod.menu_proof import menu_proof
 from id52mod.resources import COLOR_FORMATS, PIXEL_FORMATS, Raster, catalog_rasters, rank_row_widths, signature_hits
 
 
@@ -141,6 +143,15 @@ def preview(args):
     return {"contact_sheet": str(args.outdir / "index.html")}
 
 
+def fonts(args):
+    return font_inventory(args.component1.read_bytes(), args.component4.read_bytes())
+
+
+def preview_menu(args):
+    config = json.loads(args.config.read_text(encoding="utf-8"))
+    return menu_proof(args.component1.read_bytes(), args.component4.read_bytes(), config, args.outdir)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -201,6 +212,18 @@ def main():
     command.add_argument("--stride", type=integer, help="byte distance between rows")
     command.add_argument("--format", choices=PIXEL_FORMATS, default="rgb565be")
     command.set_defaults(run=preview)
+
+    command = commands.add_parser("fonts", help="inspect native font ranges and Russian glyph coverage")
+    command.add_argument("component1", type=Path)
+    command.add_argument("component4", type=Path)
+    command.set_defaults(run=fonts)
+
+    command = commands.add_parser("menu-proof", help="measure translations and render an offline menu study")
+    command.add_argument("component1", type=Path)
+    command.add_argument("component4", type=Path)
+    command.add_argument("config", type=Path)
+    command.add_argument("outdir", type=Path)
+    command.set_defaults(run=preview_menu)
 
     args = parser.parse_args()
     try:

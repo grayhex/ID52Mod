@@ -22,6 +22,16 @@ python3 tools/id52_research.py native-catalog work/1.27/component4.bin work/id52
 
 See the [component 4 resource map](docs/reverse-engineering/component4-resources.md) for descriptor fields, exact image boundaries and the original glyph indices. The [research log](docs/RESEARCH_LOG.md) gives release comparisons and earlier crop experiments. Run `python3 tools/id52_research.py --help` for the other analysis and offline codec checks.
 
+Check Russian glyph coverage and preview a candidate menu translation against the original string spans. Open the generated `menu.png` locally and inspect `report.json` for pixel widths, missing glyphs, and Shift-JIS byte counts.
+
+```sh
+python3 tools/id52_research.py fonts work/1.27/component1.bin work/1.27/component4.bin
+python3 tools/id52_research.py menu-proof work/1.27/component1.bin work/1.27/component4.bin \
+  examples/ru-display-menu.json work/ru-display-menu
+```
+
+See the [localization notes](docs/reverse-engineering/localization.md) for the font directory, identified text color ramps and reproducible Ghidra traces.
+
 ## Repository layout
 
 | Path | Contents |

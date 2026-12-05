@@ -58,27 +58,34 @@ class Raster:
                 for start in range(self.offset, self.offset + self.height * stride, stride)]
 
     def png(self, data):
-        def chunk(name, content):
-            crc = binascii.crc32(name + content)
-            return struct.pack(">I", len(content)) + name + content + struct.pack(">I", crc)
+        return rgb_png(self.width, self.height, (
+            rgb_row(row, self.pixel_format, self.width) for row in self.rows(data)
+        ))
 
-        pixels = b"".join(
-            b"\0" + rgb_row(row, self.pixel_format, self.width) for row in self.rows(data)
-        )
-        header = struct.pack(">IIBBBBB", self.width, self.height, 8, 2, 0, 0, 0)
-        return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
-                + chunk(b"IDAT", zlib.compress(pixels)) + chunk(b"IEND", b""))
+
+def rgb_png(width, height, rows):
+    def chunk(name, content):
+        crc = binascii.crc32(name + content)
+        return struct.pack(">I", len(content)) + name + content + struct.pack(">I", crc)
+
+    pixels = b"".join(b"\0" + row for row in rows)
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
+            + chunk(b"IDAT", zlib.compress(pixels)) + chunk(b"IEND", b""))
+
+
+def gray_levels(row, pixel_format, width=None):
+    bits = GRAYSCALE_BITS[pixel_format]
+    mask = (1 << bits) - 1
+    levels = ((byte >> shift & mask) * 255 // mask
+              for byte in row for shift in range(8 - bits, -1, -bits))
+    return levels if width is None else islice(levels, width)
 
 
 def rgb_row(row, pixel_format, width=None):
     if pixel_format in GRAYSCALE_BITS:
-        bits = GRAYSCALE_BITS[pixel_format]
-        mask = (1 << bits) - 1
-        levels = ((byte >> shift & mask) * 255 // mask
-                  for byte in row for shift in range(8 - bits, -1, -bits))
-        if width is not None:
-            levels = islice(levels, width)
-        return bytes(channel for level in levels for channel in (level, level, level))
+        return bytes(channel for level in gray_levels(row, pixel_format, width)
+                     for channel in (level, level, level))
 
     word_format, green_bits, reverse = COLOR_FORMATS[pixel_format]
     green_mask = (1 << green_bits) - 1
