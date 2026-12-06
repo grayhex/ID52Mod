@@ -202,3 +202,13 @@ The independent descriptor/ramp/label diff confined changes to 32 decoded compon
 A magnified inspection of stock IDs 423/803 shows a radio with an aerial, tuning scale and speaker grille. Their initial keyboard classification was incorrect. The registry, renderer and state gallery now use the radio symbol. IDs 422/802 retain their framed landscape. Reviewing the first motif group also removed the added tent detail from image 48 and the exclamation mark from image 53. Both now preserve the stock geometric symbols. The main-menu concepts, status/battery states, mode badges and chrome directions were checked against stock rasters.
 
 The correction changes only image IDs 48, 53, 423 and 803 relative to the preceding status patch. Both component 1 outputs are identical to the preceding build. The 427 edit spans and exact reverse were verified on 1.26 and 1.27. All 420 generated PNGs match across releases and all 58 tests pass.
+
+## 2026-12-06 · Local offline Builder MVP
+
+Added the shared builder service, a portable CLI and a loopback browser UI for issue #16. Official 1.26/1.27 DAT fingerprints select the existing complete reference manifests. The workflow reuses the artwork generator and patch engine, validates pinned assets and dependencies, repeats generation, checks both patch directions, compares bytes outside approved spans, and exports all four decoded components plus a detailed build report. Components 2 and 3 remain byte-identical.
+
+The pinned environment uses Pillow 12.3.0, CairoSVG 2.8.2 and cairocffi 1.7.1. Pillow 12.3.0 was selected after dependency resolution showed that Pillow 13.0.0 is unavailable for Python 3.10. A fresh virtual environment passed setup and the 68-test synthetic suite. The tests cover real patch validation, reproducibility failure, cancellation, child-process termination, existing-output preservation, loopback session/path restrictions, upload cleanup and repeatable source packaging.
+
+Local integration completed the current profile on official 1.26 and 1.27, plus independent chrome, main-menu and operator profiles on 1.27. Their edit counts were 427, 132, 120 and 176 respectively. An HTTP build of official 1.27 completed through the same service; its patch and edited components matched the CLI build byte-for-byte, and authenticated report/gallery/PNG/component downloads succeeded.
+
+The [builder guide](builder.md) documents Windows setup, the launcher, private outputs and source distribution. Native-Cairo Windows CI and source ZIP artifacts accompany the implementation. A clean Windows 11 build with official firmware and a standalone executable remains an explicit release gate. Installable DAT output remains a separate future milestone.
