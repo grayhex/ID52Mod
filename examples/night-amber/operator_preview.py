@@ -15,10 +15,12 @@ from id52mod.ui_patch import (
 FRAME = (320, 280)
 THEMES = ("Daylight / Teal", "Night / Amber")
 REFERENCE_SURFACES = (
-    {"canvas": "#f0f5f4", "bar": "#ccd9da", "top": "#e9f1f0", "bottom": "#d3e2e4",
-     "gloss": "#f7ffff", "rule": "#b2c7ca", "ink": "#112f3a", "muted": "#3e5a62"},
-    {"canvas": "#14100d", "bar": "#30291f", "top": "#30261b", "bottom": "#231b14",
-     "gloss": "#715127", "rule": "#51412d", "ink": "#fff0ce", "muted": "#d7b986"},
+    {"canvas": "#f4f6f5", "bar": "#e4eae9", "top": "#fafbfa", "bottom": "#eff3f2",
+     "edge": "#cdd9d8", "gloss": "#ffffff", "rule": "#c5d2d1",
+     "ink": "#142024", "main_ink": "#142024", "muted": "#5c6f73", "clock": "#142024"},
+    {"canvas": "#0e1012", "bar": "#141619", "top": "#1c1f24", "bottom": "#15181c",
+     "edge": "#2a2e33", "gloss": "#382a19", "rule": "#2a2e33",
+     "ink": "#d8cfc0", "main_ink": "#f5a623", "muted": "#7a6f62", "clock": "#d8cfc0"},
 )
 
 
@@ -153,11 +155,14 @@ def reference_panel(canvas, bounds, style):
     panel = ImageOps.colorize(gradient, style["top"], style["bottom"])
     sweep = Image.new("L", size)
     ImageDraw.Draw(sweep).polygon(((0, size[1]), (size[0] * 2 // 3, size[1] * 4 // 5),
-                                 (size[0], size[1] // 2), (size[0], size[1])), fill=100)
+                                 (size[0], size[1] // 2), (size[0], size[1])), fill=70)
     panel.paste(style["gloss"], (0, 0), sweep.filter(ImageFilter.GaussianBlur(6)))
     clip = Image.new("L", size)
-    ImageDraw.Draw(clip).rounded_rectangle((0, 0, size[0] - 1, size[1] - 1), radius=9, fill=255)
+    ImageDraw.Draw(clip).rounded_rectangle((0, 0, size[0] - 1, size[1] - 1), radius=8, fill=255)
     canvas.paste(panel, (left, top), clip)
+    ImageDraw.Draw(canvas).rounded_rectangle(
+        (left, top, right - 1, bottom - 1), radius=8, outline=style["edge"], width=1,
+    )
 
 
 def reference_screen(layout, data, bank, ids, segments, small):
@@ -167,7 +172,7 @@ def reference_screen(layout, data, bank, ids, segments, small):
     canvas = Image.new("RGB", (320, 218), style["canvas"])
     draw = ImageDraw.Draw(canvas)
     draw.rectangle((0, 0, 319, 27), fill=style["bar"])
-    draw.text((306, 8), "12:34", fill=style["ink"], font=small, anchor="ra")
+    draw.text((306, 8), "12:34", fill=style["clock"], font=small, anchor="ra")
     draw.line((253, 7, 253, 20), fill=style["rule"])
     reference_panel(canvas, (10, 45, 310, 134), style)
     reference_panel(canvas, (10, 168, 310, 214), style)
@@ -185,12 +190,12 @@ def reference_screen(layout, data, bank, ids, segments, small):
         mask = ImageChops.lighter(mask, difference.getchannel("B")).point(lambda value: 255 if value else 0)
         canvas.paste(bitmap, origin, mask)
     draw_frequency(canvas, c4, layout.frequency_glyphs[4], "145.500",
-                   ((28, 62, 250, 105), 0), ink=style["ink"])
+                   ((28, 62, 250, 105), 0), ink=style["main_ink"])
     draw_frequency(canvas, c4, layout.frequency_glyphs[3], "433.500",
-                   ((39, 177, 253, 210), 0), ink=style["ink"])
-    for y, label in ((79, "FM"), (186, "DV")):
+                   ((39, 177, 253, 210), 0), ink=style["muted"])
+    for y, label, fill in ((79, "FM", style["ink"]), (186, "DV", style["muted"])):
         draw.line((263, y, 263, y + 17), fill=style["rule"])
-        draw.text((298, y + 1), label, fill=style["ink"], font=small, anchor="ra")
+        draw.text((298, y + 1), label, fill=fill, font=small, anchor="ra")
     meter(canvas, c1, bank, (30, 111), segments, 8)
     return canvas
 
@@ -199,12 +204,12 @@ def comparisons(outdir, layout, modified, ids, cells, geometry, small):
     outdir.mkdir()
     for bank, theme in enumerate(THEMES):
         for scope in (False, True):
-            board = Image.new("RGB", (652, 304), "#241c13")
+            board = Image.new("RGB", (652, 304), "#15171b")
             title = ImageDraw.Draw(board)
             for column, data in enumerate((layout.originals, modified)):
                 x = column * 332
                 title.text((x + 5, 5), ("Stock resources", theme)[column],
-                           font=small, fill="#ffebc5")
+                           font=small, fill="#d8cfc0")
                 board.paste(native_screen(layout, data, bank, ids[bank], cells, geometry, small,
                                           scope=scope), (x, 24))
             name = "scope" if scope else "dual-watch"
@@ -212,16 +217,18 @@ def comparisons(outdir, layout, modified, ids, cells, geometry, small):
         design = reference_screen(layout, modified, bank, ids[bank], geometry[2], small)
         design.save(outdir / f"reference-bank-{bank}.png")
 
-    strip = Image.new("RGB", (600, 114), "#241c13")
+    strip = Image.new("RGB", (600, 128), "#15171b")
     draw = ImageDraw.Draw(strip)
+    bank_labels = ("Bank 0 · Night / Amber", "Bank 1 · Daylight / Teal")
     for column, data in enumerate((layout.originals, modified)):
         component = data["component1"]
         x = column * 290 + 12
-        draw.text((x, 5), ("Stock palette", "Night Amber")[column], font=small, fill="#ffebc5")
+        draw.text((x, 5), ("Stock waterfall", "Refined waterfall")[column], font=small, fill="#f5a623" if column else "#d8cfc0")
         for bank in range(2):
-            y = 27 + 44 * bank
+            y = 26 + 50 * bank
+            draw.text((x, y), bank_labels[bank], font=small, fill="#9a968e")
             raster = Raster(WATERFALL_BASE + bank * WATERFALL_COLORS * 2, WATERFALL_COLORS, 1)
-            strip.paste(image(component, raster).resize((256, 22), Image.Resampling.NEAREST), (x, y))
+            strip.paste(image(component, raster).resize((256, 22), Image.Resampling.NEAREST), (x, y + 15))
     strip.save(outdir / "waterfall-palettes.png")
 
 
@@ -230,20 +237,19 @@ def reference_board(outdir, font_path):
     heading = ImageFont.truetype(str(font_path), 16)
     note = ImageFont.truetype(str(font_path), 11)
     for language in ("english", "japanese-to-russian"):
-        board = Image.new("RGB", (688, 554), "#e8eeee")
+        board = Image.new("RGB", (688, 554), "#edf1f0")
         draw = ImageDraw.Draw(board)
         for bank, theme in enumerate(THEMES):
             x = 16 + bank * 336
-            draw.text((x, 12), theme, font=heading, fill=REFERENCE_SURFACES[bank]["ink"]
-                      if bank == 0 else "#553917")
+            draw.text((x, 12), theme, font=heading, fill="#142024" if bank == 0 else "#6e4714")
             with Image.open(outdir / f"operator/comparison/reference-bank-{bank}.png") as operator:
                 board.paste(operator, (x, 40))
             draw.text((x, 271), "Main menu" if language == "english" else "Главное меню",
-                      font=heading, fill="#23383c")
+                      font=heading, fill="#142024")
             with Image.open(outdir / f"menu/comparison/bank-{bank}-{language}-layout-1.png") as menu:
                 board.paste(menu.crop((332, 24 + 41, 652, 24 + 278)), (x, 295))
-        draw.text((16, 537), "Compact operating composition · menu tiles at native size",
-                  font=note, fill="#41585e")
+        draw.text((16, 537), "Compact operating study · compiled native menu tiles at 1× RGB565",
+                  font=note, fill="#4c6064")
         board.save(outdir / f"reference-{language}.png")
 
 
@@ -265,9 +271,9 @@ def widget_comparisons(outdir, layout, modified, widgets, small):
             manifest.append({"bank": bank, "role": role, "id": image_id,
                              "label": label, "kind": state, "size": size})
         heights = [max(size[1], 16) + 10 for _, _, size, _ in rows]
-        board = Image.new("RGB", (440, 30 + sum(heights)), "#e8eeee" if bank == 0 else "#211a13")
+        board = Image.new("RGB", (440, 30 + sum(heights)), "#edf1f0" if bank == 0 else "#15171b")
         draw = ImageDraw.Draw(board)
-        ink = "#112f3a" if bank == 0 else "#ffebc5"
+        ink = "#142024" if bank == 0 else "#d8cfc0"
         draw.text((8, 6), theme + " · native widgets", font=small, fill=ink)
         draw.text((270, 6), "Stock", font=small, fill=ink)
         draw.text((355, 6), "Patched", font=small, fill=ink)
@@ -280,13 +286,13 @@ def widget_comparisons(outdir, layout, modified, widgets, small):
             y += height
         board.save(outdir / f"widget-states-bank-{bank}.png")
 
-        board = Image.new("RGB", (652, 144), "#241c13")
+        board = Image.new("RGB", (652, 144), "#15171b")
         draw = ImageDraw.Draw(board)
         for row, (gps, battery) in enumerate((("gps-search", 121), ("gps-receive", 125), ("gps-fix", 127))):
             for column, data in enumerate((layout.originals, modified)):
                 x, y = column * 332, row * 48
                 draw.text((x + 4, y + 2), f'{("Stock", "Patched")[column]} · {gps}',
-                          font=small, fill="#ffebc5")
+                          font=small, fill="#d8cfc0")
                 strip = Image.new("RGB", (320, 24), theme_words(data["component1"], bank)[0])
                 for widget in STATUS_WIDGETS:
                     if widget.name.startswith("gps") and widget.name != gps:

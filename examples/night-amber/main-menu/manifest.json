@@ -56,46 +56,46 @@
       "name": "Daylight / Teal",
       "matte": "#ffffff",
       "normal": {
-        "card_top": "#eaf0ef",
-        "card_bottom": "#e3ecec",
-        "edge": "#9aafad",
-        "edge_width": 0,
-        "ink": "#112a35",
-        "fill": "#b9d1d1",
-        "text": "#173740"
+        "card_top": "#f2f5f3",
+        "card_bottom": "#f2f5f3",
+        "edge": "#cad6d5",
+        "edge_width": 1,
+        "ink": "#142024",
+        "fill": "#b4caca",
+        "text": "#142024"
       },
       "selected": {
-        "card_top": "#c3efee",
-        "card_bottom": "#91dadd",
-        "edge": "#4eacb3",
-        "edge_width": 1,
-        "ink": "#123d45",
-        "fill": "#84c5c6",
-        "text": "#123d45",
-        "highlight": "#c9ffff"
+        "card_top": "#dff0ef",
+        "card_bottom": "#cbe5e4",
+        "edge": "#0d7a7a",
+        "edge_width": 2,
+        "ink": "#142024",
+        "fill": "#86bbbb",
+        "text": "#10282c",
+        "highlight": "#ebf7f6"
       }
     },
     {
       "name": "Night / Amber",
       "matte": "#000000",
       "normal": {
-        "card_top": "#30261c",
-        "card_bottom": "#231d16",
-        "edge": "#5e4930",
-        "edge_width": 0,
-        "ink": "#f5dfb6",
-        "fill": "#51412b",
-        "text": "#f3dfb9"
+        "card_top": "#19191b",
+        "card_bottom": "#19191b",
+        "edge": "#36332e",
+        "edge_width": 1,
+        "ink": "#ebaa42",
+        "fill": "#6d4e24",
+        "text": "#d8cfc0"
       },
       "selected": {
-        "card_top": "#51391d",
-        "card_bottom": "#302213",
-        "edge": "#ffba55",
-        "edge_width": 1,
-        "ink": "#ffdfa8",
-        "fill": "#875d2b",
-        "text": "#ffebc5",
-        "highlight": "#8d5d27"
+        "card_top": "#2f2213",
+        "card_bottom": "#1d160e",
+        "edge": "#f5a623",
+        "edge_width": 2,
+        "ink": "#ffe5b4",
+        "fill": "#a87028",
+        "text": "#f7e7cc",
+        "highlight": "#6e471a"
       }
     }
   ],

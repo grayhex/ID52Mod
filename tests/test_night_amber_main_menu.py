@@ -54,30 +54,44 @@ class RenderTests(unittest.TestCase):
         self.assertEqual(masks[0].height, 36 * 4)
         with tempfile.TemporaryDirectory() as temp:
             output = Path(temp) / "icon.png"
-            variants = ((0xFFFF, 0x11E8, 0x8638, 0x4D56), (0, 0xFEF4, 0x82E5, 0xFDCA))
-            for bank, (matte_word, ink, fill, edge) in zip(manifest["banks"], variants):
+            variants = (
+                (0xFFFF, (0x1104, 0xB659, 0xCEBA), (0x1104, 0x85D7, 0x13CF)),
+                (0, (0xED48, 0x6A64, 0x39A6), (0xFF36, 0xA385, 0xF524)),
+            )
+            for bank, (matte_word, normal_words, selected_words) in zip(manifest["banks"], variants):
                 matte = struct.pack(">H", matte_word)
+                self.assertEqual((bank["normal"]["edge_width"], bank["selected"]["edge_width"]), (1, 2))
                 normal = render(masks, "icon_normal", bank, geometry, settings)
                 selected = render(masks, "icon_selected", bank, geometry, settings)
                 self.assertEqual(selected.size, (106, 55))
                 self.assertNotEqual(normal.tobytes(), selected.tobytes())
                 target = Target("component4", Raster(0, 106, 55), "main menu")
                 original = matte * (106 * 55)
+                normal.save(output)
+                normal_native = import_png(output, target, original)
+                self.assertEqual(normal_native[:106 * 2], matte * 106)
+                self.assertTrue(all(row[:4] == row[-4:] == matte * 2 for row in target.raster.rows(normal_native)))
+                normal_mid = struct.unpack_from(">5H", normal_native, 27 * 106 * 2)
+                self.assertEqual(normal_mid[:3], (matte_word, matte_word, normal_words[2]))
+                self.assertNotEqual(normal_mid[3], normal_words[2])
+                self.assertTrue(set(normal_words).issubset({word for word, in struct.iter_unpack(">H", normal_native)}))
                 selected.save(output)
                 native = import_png(output, target, original)
                 self.assertEqual(len(native), 11660)
                 self.assertEqual(native[:106 * 2], matte * 106)
                 self.assertTrue(all(row[:4] == row[-4:] == matte * 2 for row in target.raster.rows(native)))
+                selected_mid = struct.unpack_from(">5H", native, 27 * 106 * 2)
+                self.assertEqual(selected_mid[:4], (matte_word, matte_word, selected_words[2], selected_words[2]))
                 words = {word for word, in struct.iter_unpack(">H", native)}
-                self.assertTrue({ink, fill, edge}.issubset(words))
+                self.assertTrue(set(selected_words).issubset(words))
                 repeat = render(fit_icon(svg, settings), "icon_selected", bank, geometry, settings)
                 repeat.save(output)
                 self.assertEqual(import_png(output, target, original), native)
                 label = render((masks[1].resize((40, 42)),), "japanese_selected", bank, geometry, settings)
                 self.assertEqual(label.size, (106, 24))
-                self.assertEqual(selected.crop((0, 54, 3, 55)).tobytes(),
-                                 label.crop((0, 0, 3, 1)).tobytes())
-                for x in (3, 4, 25, 53, 80, 101):
+                self.assertEqual(selected.crop((0, 54, 4, 55)).tobytes(),
+                                 label.crop((0, 0, 4, 1)).tobytes())
+                for x in (4, 25, 53, 80, 101):
                     above, below = selected.getpixel((x, 54)), label.getpixel((x, 0))
                     self.assertLessEqual(max(abs(a - b) for a, b in zip(above, below)), 2)
 

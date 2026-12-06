@@ -6,7 +6,7 @@
         "theme": 0,
         "ramp": 0
       },
-      "ink": "#112f3a",
+      "ink": "#142024",
       "paper": "#ffffff"
     },
     {
@@ -15,7 +15,7 @@
         "theme": 1,
         "ramp": 0
       },
-      "ink": "#ffebc5",
+      "ink": "#f2c46d",
       "paper": "#000000"
     },
     {
@@ -24,8 +24,8 @@
         "theme": 1,
         "ramp": 4
       },
-      "ink": "#ffba55",
-      "paper": "#241c13"
+      "ink": "#f5a623",
+      "paper": "#171a1e"
     },
     {
       "selector": {

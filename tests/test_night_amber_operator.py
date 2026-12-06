@@ -84,9 +84,11 @@ class OperatorProofTests(unittest.TestCase):
             status_icon("unknown", style, (20, 22))
 
     def test_battery_and_gps_states_remain_distinguishable(self):
-        from operator_ui import STYLES, battery, status_icon
+        from PIL import ImageFont
+        from operator_ui import STYLES, battery, chip, status_icon
 
-        for style in STYLES:
+        font = ImageFont.load_default()
+        for bank, style in enumerate(STYLES):
             style = style | {"status_matte": (57, 60, 57)}
             battery_states = [battery(name, style, (34, 22)).tobytes()
                               for name in ("empty", "one", "two", "three", "low", "blue", "bolt")]
@@ -94,3 +96,11 @@ class OperatorProofTests(unittest.TestCase):
             gps_states = [status_icon("gps-" + state, style, (21, 22)).tobytes()
                           for state in ("search", "receive", "fix")]
             self.assertEqual(len(set(gps_states)), 3)
+            self.assertNotEqual(status_icon("sd", style, (18, 22)).tobytes(),
+                                status_icon("sd-idle", style, (18, 22)).tobytes())
+            active = chip("A", "active", style, (49, 16), font)
+            idle = chip("A", "idle", style, (49, 16), font)
+            self.assertNotEqual(active.tobytes(), idle.tobytes())
+            expected_matte = (255, 255, 255) if bank == 0 else (0, 0, 0)
+            self.assertEqual(active.getpixel((0, 0)), expected_matte)
+            self.assertEqual(idle.getpixel((48, 15)), expected_matte)

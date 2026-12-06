@@ -135,15 +135,15 @@ def write_comparisons(outdir, manifest, slots, tiles, release):
     for bank, colors in enumerate(manifest["banks"]):
         for language in LANGUAGES:
             name = f"bank-{bank}-{display[language]}"
-            sheet = Image.new("RGB", (4 * (width + 6) + 4, 32 + len(tiles) * (tile_height + 23)), "#241c13")
+            sheet = Image.new("RGB", (4 * (width + 6) + 4, 32 + len(tiles) * (tile_height + 23)), "#15171b")
             draw = ImageDraw.Draw(sheet)
             for col, heading in enumerate(("Original · normal", "Modern · normal",
                                            "Original · selected", "Modern · selected")):
-                draw.text((5 + col * (width + 6), 8), heading, fill="#ffebc5")
+                draw.text((5 + col * (width + 6), 8), heading, fill="#d8cfc0")
             for index, concept in enumerate(manifest["concepts"]):
                 row = 28 + index * (tile_height + 23)
                 subtitle = f'{concept["labels"]["english"]}  ·  {concept["icon"]["name"]}  ·  {concept["status"]}'
-                draw.text((5, row), subtitle, fill="#c5a77d")
+                draw.text((5, row), subtitle, fill="#9e9588")
                 for col, (state, version) in enumerate((("normal", 0), ("normal", 1),
                                                         ("selected", 0), ("selected", 1))):
                     x, y = 5 + col * (width + 6), row + 16
@@ -155,7 +155,7 @@ def write_comparisons(outdir, manifest, slots, tiles, release):
             # for the confirmed slots; they are not a claim about default order.
             for page, order in enumerate((range(9), (0, 1, 2, 3, 4, 5, 6, 7, 9)), start=1):
                 selected = 4 if page == 1 else 8
-                proof = Image.new("RGB", (2 * SCREEN[0] + 12, SCREEN[1] + 24), "#241c13")
+                proof = Image.new("RGB", (2 * SCREEN[0] + 12, SCREEN[1] + 24), "#15171b")
                 draw = ImageDraw.Draw(proof)
                 for version, heading in enumerate(("Original", "Modern")):
                     x = version * (SCREEN[0] + 12)
@@ -164,7 +164,7 @@ def write_comparisons(outdir, manifest, slots, tiles, release):
                         state = "selected" if slot == selected else "normal"
                         for role, rect in zip(("icon", language), slots[slot]):
                             screen.paste(tiles[index][bank][f"{role}_{state}"][version], rect[:2])
-                    draw.text((x + 6, 5), heading, fill="#ffebc5")
+                    draw.text((x + 6, 5), heading, fill="#d8cfc0")
                     proof.paste(screen, (x, 24))
                 filename = f"{name}-layout-{page}.png"
                 proof.save(catalog / filename)

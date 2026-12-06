@@ -14,87 +14,91 @@
   },
   "scope_palettes": [
     {
-      "scope.grid": "#9caeae",
-      "scope.center": "#075667",
-      "scope.signal": "#007085",
-      "operator.meter-idle": "#97aaa9",
-      "operator.meter-active": "#006e80"
+      "scope.grid": "#c8d5d4",
+      "scope.center": "#142024",
+      "scope.signal": "#0d7a7a",
+      "operator.meter-idle": "#cfd9d8",
+      "operator.meter-active": "#14877c"
     },
     {
-      "scope.grid": "#5e4930",
-      "scope.center": "#a8753a",
-      "scope.signal": "#ffba55",
-      "operator.meter-idle": "#493921",
-      "operator.meter-active": "#ffba55"
+      "scope.grid": "#38342e",
+      "scope.center": "#c99b52",
+      "scope.signal": "#f5a623",
+      "operator.meter-idle": "#332a21",
+      "operator.meter-active": "#f5a623"
     }
   ],
   "waterfall_palettes": [
     [
       [
         0,
-        "#000000"
+        "#0a0b0d"
       ],
       [
-        38,
-        "#22140c"
+        32,
+        "#15110d"
       ],
       [
-        75,
-        "#442613"
+        76,
+        "#432610"
       ],
       [
-        116,
-        "#773c18"
+        124,
+        "#8f4e16"
       ],
       [
-        155,
-        "#b16624"
+        168,
+        "#d9821c"
       ],
       [
-        193,
-        "#e99c47"
+        204,
+        "#f5a623"
       ],
       [
-        228,
-        "#ffcb79"
+        232,
+        "#f07424"
       ],
       [
         255,
-        "#fff2ce"
+        "#e64f24"
       ]
     ],
     [
       [
         0,
-        "#ffffff"
+        "#f6f8f7"
       ],
       [
-        38,
-        "#e6f0ee"
+        36,
+        "#e3efee"
       ],
       [
-        75,
-        "#c4dcdb"
+        80,
+        "#b9dcd9"
       ],
       [
-        116,
-        "#96c3c6"
+        128,
+        "#68b0ae"
       ],
       [
-        155,
-        "#68a9b0"
+        172,
+        "#1f7f82"
       ],
       [
-        193,
-        "#3c8b94"
+        198,
+        "#14676b"
       ],
       [
-        228,
-        "#176874"
+        222,
+        "#e8a648"
+      ],
+      [
+        242,
+        "#e66e36"
       ],
       [
         255,
-        "#0f3844"
+        "#df4a32"
       ]
     ]
   ]
