@@ -12,6 +12,7 @@ from id52mod.language_menu import PREVIEW_COLORS
 from id52mod.localization import measure, read_fonts
 from id52mod.menu_proof import menu_proof, render_menu
 from id52mod.ui_artwork import compile_artwork
+from id52mod.ui_inventory import export_inventory, inventory
 from id52mod.ui_labels import LabelTarget, label_text
 from id52mod.ui_patch import COMPONENTS, Layout, checked_patch, create_patch
 
@@ -90,6 +91,22 @@ def review(args, components):
     }
 
 
+def resource_inventory(args, components):
+    layout = Layout(components)
+    selectors = []
+    if args.recipe:
+        recipe = read_json(args.recipe)
+        # Validate the complete recipe through the normal build entry point.
+        create_patch(layout, compile_artwork(layout, recipe, args.recipe.parent))
+        selectors = [edit["selector"] for edit in recipe["edits"]
+                     if edit["selector"]["kind"] == "image"]
+    report = inventory(layout, selectors)
+    export_inventory(args.outdir, layout, report)
+    write_json(args.outdir / "inventory.json", report)
+    return {"release": layout.release, "images": report["images"],
+            "by_screen": report["by_screen"], "report": str(args.outdir / "inventory.json")}
+
+
 def transfer(args, components):
     reverse = args.command == "reverse"
     patch = read_json(args.patch)
@@ -113,6 +130,13 @@ def main():
         if name == "preview":
             command.add_argument("--menu", type=Path, help="preview a menu proof with patched glyph masks")
         command.set_defaults(run=run)
+
+    command = commands.add_parser("inventory", help="triage native images by traced screen and role")
+    for component in COMPONENTS:
+        command.add_argument(component, type=Path)
+    command.add_argument("outdir", type=Path)
+    command.add_argument("--recipe", type=Path, help="validate a recipe and report its image coverage")
+    command.set_defaults(run=resource_inventory)
 
     args = parser.parse_args()
     try:

@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from id52mod.localization import RUSSIAN
 from id52mod.ui_artwork import compile_artwork
 from id52mod.ui_patch import Layout, checked_patch, create_patch
+from id52mod.ui_inventory import inventory
 
 
 def generate(outdir, font_path, component1, component4):
@@ -73,18 +74,8 @@ def generate_current(outdir, font_path, component1, component4):
             if "png" in edit:
                 edit["png"] = (Path(section) / edit["png"]).as_posix()
             edits.append(edit)
-    image_ids = {edit["selector"]["id"] for edit in edits if edit["selector"]["kind"] == "image"}
-    coverage = {
-        "release": layout.release,
-        "images": len(layout.images),
-        "patched": len(image_ids),
-        "stock": len(layout.images) - len(image_ids),
-        "image_inventory": [
-            {"id": image_id, "width": raster.width, "height": raster.height,
-             "status": "patched" if image_id in image_ids else "stock"}
-            for image_id, raster in enumerate(layout.images)
-        ],
-    }
+    coverage = inventory(layout, [edit["selector"] for edit in edits
+                                  if edit["selector"]["kind"] == "image"])
     recipe = {"edits": edits}
     for name, payload in (("recipe.json", recipe), ("coverage.json", coverage)):
         (outdir / name).write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

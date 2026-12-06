@@ -165,3 +165,11 @@ The official 1.26 and 1.27 DAT inputs match the [release SHA-256 manifests](../m
 The updated [combined workflow](night-amber.md#current-combined-recipe) exports reference boards in English and the Russian display branch. The native-coordinate Dual Watch comparison renders the patched frequency masks through the compiled RGB565 text ramps. Ramp 0 reuses the factory paper endpoints in both themes. The menu's original 120 raster extents hold the redesigned normal and highlighted tiles.
 
 Verification covered 416 edits in each release. The independent diff found 1,341 changed bytes in 32 decoded component 1 spans and 1,039,698 changed bytes in 384 decoded component 4 spans. The apply/reverse cycle restored every input byte in both components. The 405 artwork and proof PNGs matched across releases and across repeated builds. The verification used the offline command sequence in the [artwork workflow](night-amber.md).
+
+## 2026-12-06 · Screen-aware image triage
+
+The new [inventory workflow](reverse-engineering/ui-inventory.md) records all 842 image IDs and reads the 444-entry image directory in each theme. It resolves the previously traced menu, operator and shared indicator roles, attaches table offsets and separates physical aliases, identical pixels and theme pairs. Each unresolved screen use remains visible in the report, including 55 images with existing replacement artwork.
+
+Both official archives passed the release SHA-256 checks. All 842 inventory rows matched across 1.26 and 1.27. The current report qualifies 186 images by screen caller and leaves 656 screen assignments open. It found 24 identical-pixel groups, six groups containing both selected and stock descriptors, and zero shared image extents. Exact duplicate pixels alone leave each descriptor's caller open.
+
+The `inventory --recipe` command validated the combined recipe and exported 842 stock previews per release. The integrated generator produced the same report. Both regenerated patch JSON files and all 405 artwork/proof PNGs matched the merged PR #12 baseline exactly. All 53 synthetic tests passed, including alias-versus-duplicate handling, unresolved replacement coverage, invalid bindings and private gallery metadata.
