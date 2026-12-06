@@ -14,7 +14,7 @@ spec.loader.exec_module(module)
 class SourceDistributionTests(unittest.TestCase):
     def test_source_zip_is_repeatable_and_keeps_notices(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             (root / "script.py").write_text("print('fixture')\n")
             (root / "LICENSE").write_text("Fixture notice\n")
             with patch.object(module, "ROOT", root), patch.object(module.subprocess, "check_output",

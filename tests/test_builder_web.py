@@ -93,7 +93,7 @@ class BuilderWebTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "successful verification"):
             session.file("fixture", "review.html")
         session.jobs["fixture"]["status"] = "complete"
-        self.assertEqual(session.file("fixture", "review.html"), output / "review.html")
+        self.assertTrue(session.file("fixture", "review.html").samefile(output / "review.html"))
         for relative in ("../../outside", "C:/Windows", "..\\outside", "/etc/passwd"):
             with self.assertRaisesRegex(ValueError, "Invalid output"):
                 session.file("fixture", relative)
