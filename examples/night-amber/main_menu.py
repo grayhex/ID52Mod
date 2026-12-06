@@ -9,7 +9,7 @@ from pathlib import Path
 import struct
 from xml.etree import ElementTree
 
-from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 from id52mod.ui_artwork import import_png
 from id52mod.ui_patch import Layout, THEME_BASE, THEME_STRIDE
@@ -46,10 +46,22 @@ def native_ids(component, index, bank):
     return [struct.unpack_from(">I", component, theme + role * 4)[0] for role in record]
 
 
-def fit_icon(svg, settings):
+def fit_icon(svg, settings, *, rich=False):
     from cairosvg import svg2png
 
     width, height = (value * settings["supersample"] for value in settings["icon_fit"])
+    if rich:
+        result = svg2png(bytestring=svg, output_width=width, output_height=height)
+        with Image.open(BytesIO(result)) as rendered:
+            rgba = rendered.convert("RGBA")
+        bounds = rgba.getchannel("A").getbbox()
+        if bounds is None:
+            raise ValueError("SVG has no visible artwork")
+        drawn_width, drawn_height = bounds[2] - bounds[0], bounds[3] - bounds[1]
+        fit = min(width / drawn_width, height / drawn_height)
+        size = round(drawn_width * fit), round(drawn_height * fit)
+        return (rgba.crop(bounds).resize(size, Image.Resampling.LANCZOS),)
+
     source = ElementTree.fromstring(svg)
     paths = list(source)
     if len(paths) != 2 or paths[0].get("opacity") != "0.2" or paths[1].get("opacity") is not None:
@@ -97,7 +109,16 @@ def render(masks, role, bank, geometry, settings):
     ImageDraw.Draw(shape).rounded_rectangle(bounds, radius=radius, fill=255)
     gradient = Image.linear_gradient("L").resize(panel.size, Image.Resampling.BILINEAR)
     surface = ImageOps.colorize(gradient, style["card_top"], style["card_bottom"])
-    if "highlight" in style:
+    if "inner_glow" in style:
+        # Soft luminous inner edge glow matching Issue #50 Mockup 2 selected cards.
+        glow_mask = Image.new("L", panel.size, 0)
+        ImageDraw.Draw(glow_mask).rounded_rectangle(
+            bounds, radius=radius, outline=255, width=6 * scale,
+        )
+        glow_mask = glow_mask.filter(ImageFilter.GaussianBlur(radius=4 * scale))
+        glow_mask = ImageChops.multiply(glow_mask, shape).point(lambda v: int(v * 0.55))
+        surface.paste(style["inner_glow"], (0, 0), glow_mask)
+    elif "highlight" in style:
         halo = ImageOps.invert(Image.radial_gradient("L")).resize(panel.size, Image.Resampling.BILINEAR)
         surface.paste(style["highlight"], (0, 0), halo.point(lambda value: value // 2))
     panel.paste(surface, mask=shape)
@@ -108,9 +129,13 @@ def render(masks, role, bank, geometry, settings):
     row = 0 if kind == "icon" else geometry["icon"][1] * scale
     card = panel.crop((0, row, width, row + height))
     x, y = settings["icon_center" if kind == "icon" else "label_center"]
-    colors = (style["fill"], style["ink"]) if kind == "icon" else (style["text"],)
-    for mask, color in zip(masks, colors, strict=True):
-        card.paste(color, (x * scale - mask.width // 2, y * scale - mask.height // 2), mask)
+    if kind == "icon" and len(masks) == 1 and masks[0].mode == "RGBA":
+        icon_rgba = masks[0]
+        card.paste(icon_rgba, (x * scale - icon_rgba.width // 2, y * scale - icon_rgba.height // 2), icon_rgba)
+    else:
+        colors = (style["fill"], style["ink"]) if kind == "icon" else (style["text"],)
+        for mask, color in zip(masks, colors, strict=True):
+            card.paste(color, (x * scale - mask.width // 2, y * scale - mask.height // 2), mask)
     # A 4× box filter keeps the outer matte exact and the frame edges aligned.
     return card.resize(tuple(geometry[kind]), Image.Resampling.BOX)
 
@@ -212,17 +237,25 @@ def generate(outdir, font_path, component1, component4):
     tiles = []
     for index, concept in enumerate(manifest["concepts"]):
         icon = concept["icon"]
-        svg = (ASSETS / icon["file"]).read_bytes()
-        if sha256(svg).hexdigest() != icon["sha256"]:
+        is_rich = icon.get("variant") == "rich-rgba"
+        svg_day = (ASSETS / icon["file"]).read_bytes()
+        if sha256(svg_day).hexdigest() != icon["sha256"]:
             raise ValueError(f'Unexpected SVG hash for {icon["name"]}')
-        masks = {"icon": fit_icon(svg, settings)}
-        masks.update({kind: (label_mask(concept["labels"][kind], font, settings),) for kind in LANGUAGES})
+        if "file_night" in icon:
+            svg_night = (ASSETS / icon["file_night"]).read_bytes()
+            if sha256(svg_night).hexdigest() != icon["sha256_night"]:
+                raise ValueError(f'Unexpected night SVG hash for {icon["name"]}')
+        else:
+            svg_night = svg_day
+        icon_by_bank = (fit_icon(svg_day, settings, rich=is_rich), fit_icon(svg_night, settings, rich=is_rich))
+        label_masks = {kind: (label_mask(concept["labels"][kind], font, settings),) for kind in LANGUAGES}
         concept_tiles = []
         for bank, colors in enumerate(manifest["banks"]):
             ids = concept["ids"][bank]
             if ids != native_ids(c1, index, bank):
                 raise ValueError(f'Image role mismatch for {concept["concept"]}, theme {bank}')
             images = {}
+            masks = {"icon": icon_by_bank[bank], **label_masks}
             for role, image_id in zip(manifest["role_order"], ids, strict=True):
                 kind = role.split("_")[0]
                 selector = {"kind": "image", "id": image_id, "preserve": settings["color_keys"]}

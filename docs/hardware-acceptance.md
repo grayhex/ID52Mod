@@ -15,9 +15,9 @@ Before any physical original **Icom ID-52A / ID-52E** (not ID-52 PLUS) is tested
 4. **Scope guarantee of ID52Mod UI beta builds (`tools/id52_pack_beta.py`):**
    - `component2.bin` (Sub CPU ARM Cortex-M0+ STM32L0xx) and `component3.bin` (TI TMS320C55x DSP) are preserved **verbatim** as stock stored blocks and skipped during flashing (`dirty[1] = 0`, `dirty[2] = 0`).
    - All executable code in `component1.bin`, RF/TX limits, calibration (`Adj:`), diode-matrix handling (`Mat:`), squelch/audio DSP, EEPROM/ICF compatibility strings (`0xffe033f4`, `0xffe53291`, `0xffe53d3e`), minimum-version floor (`0xffe00009` = `"3.31    "`), edition tag (`0xffe00012` = `"CTCSS AGC\0"`), and the entire resident 8 KiB boot block (`0xffffe000`–`0xffffffff`) are **byte-for-byte untouched**.
-   - The **only** bytes modified outside the `1,136` verified UI spans (which include the isolated 48-byte `English / Russian` Display & System Language option table at `0x18fe00`, `VA 0xfff8fe00`, and the two pointer words at `0x2e71c` and `0x2e760`, leaving `SPEECH Language` at `0x2bdac` untouched) are the coordinated Bank-0 and Bank-1 version-marker locations required so the stock updater flashes both Bank 0 (native images `0–37` and Frequency Font 2) and Bank 1 (native images `38–841`, Fonts `0–7`, and remaining frequency glyphs) without triggering a post-boot version warning or display blanking:
-     - **Bank 0 (`1.80` → `1.81` in Beta 1, `1.82` in Beta 2):** DAT header Field 4 (`0x1c..0x23`), `component4.bin` Bank-0 marker (`0x01fff0..0x01ffff`), `component1.bin` `post_boot_version_audit` marker (`0x054460..0x05446f`), and `component1.bin` `0xfff2b921` display-renderer marker (`0x05b5e8..0x05b5f7`). Because `dirty[3] = 1`, `verify_dat_md5s` (`0xffeacc3f`) also pre-verifies Component 4's full MD5 **before** starting any flash erase.
-     - **Bank 1 (`3.31` → `3.32` in Beta 1, `3.33` in Beta 2):** DAT header Field 5 (`0x24..0x2b`), `component4.bin` Bank-1 marker (`0xeffff0..0xefffff`), and `component1.bin` `post_boot_version_audit` marker (`0x05444f..0x05445e`).
+   - The **only** bytes modified outside the `3,677` verified UI spans (which include the isolated 48-byte `English / Russian` Display & System Language option table at `0x18fe00`, the `34.2 KiB` relocated Russian UI string pool at `0x190000` covering all `1,305` unique UI strings / `2,636` data pointers, and the Opening Picture logo `img 414`, leaving `SPEECH Language` at `0x2bdac` and Japanese IME tables untouched) are the coordinated Bank-0 and Bank-1 version-marker locations required so the stock updater flashes both Bank 0 and Bank 1 without triggering a post-boot version warning or display blanking:
+     - **Bank 0 (`1.80` → `1.81` Beta 1, `1.82` Beta 2, `1.83` Beta 3):** DAT header Field 4 (`0x1c..0x23`), `component4.bin` Bank-0 marker (`0x01fff0..0x01ffff`), `component1.bin` `post_boot_version_audit` marker (`0x054460..0x05446f`), and `component1.bin` `0xfff2b921` display-renderer marker (`0x05b5e8..0x05b5f7`). Because `dirty[3] = 1`, `verify_dat_md5s` (`0xffeacc3f`) also pre-verifies Component 4's full MD5 **before** starting any flash erase.
+     - **Bank 1 (`3.31` → `3.32` Beta 1, `3.33` Beta 2, `3.34` Beta 3):** DAT header Field 5 (`0x24..0x2b`), `component4.bin` Bank-1 marker (`0xeffff0..0xefffff`), and `component1.bin` `post_boot_version_audit` marker (`0x05444f..0x05445e`).
    - **Essentials QOL (#29–#34) scope note:** All six Essentials features remain strictly offline prototypes and are **not** included in UI-only beta builds (`0` executable code changes). See [docs/essentials-status.md](essentials-status.md) for the full feature status matrix and native prerequisite audit.
 
 ---
@@ -34,18 +34,19 @@ All offline readiness prerequisites are implemented and verified:
 
 ### Local build command (output stays in ignored `work/beta/`)
 
-Beta 2 (`52E127B2.dat`) bumps Bank 0 to `1.82` and Bank 1 to `3.33` so it upgrades cleanly over **either** stock `1.27` (`1.80`/`3.31`) **or** Beta 1 (`1.81`/`3.32`) in a single flash while keeping direct bit-for-bit rollback to unmodified stock `52E127.dat`:
+Beta 3 (`52E127B3.dat`) bumps Bank 0 to `1.83` and Bank 1 to `3.34` so it upgrades cleanly over **stock `1.27` (`1.80`/`3.31`), Beta 1 (`1.81`/`3.32`), or Beta 2 (`1.82`/`3.33`)** in a single flash while keeping direct bit-for-bit rollback to unmodified stock `52E127.dat`:
 
 ```sh
-python3 tools/id52_pack_beta.py work/input/52E127.dat work/beta/52E127B2.dat \
+python3 tools/id52_pack_beta.py work/input/52E127.dat work/beta/52E127B3.dat \
   --font work/assets/Inter-SemiBold.otf \
   --profile current \
-  --bank0-version 1.82 \
-  --bank1-version 3.33 \
+  --bank0-version 1.83 \
+  --bank1-version 3.34 \
+  --beta-label "beta 3" \
   --accept-hardware-risk
 
 # Independently verify round-trip unpack of the generated beta DAT:
-python3 tools/id52_unpack.py work/beta/52E127B2.dat work/beta/unpacked_b2
+python3 tools/id52_unpack.py work/beta/52E127B3.dat work/beta/unpacked_b3
 ```
 
 ### Observed hardware test log
@@ -53,7 +54,8 @@ python3 tools/id52_unpack.py work/beta/52E127B2.dat work/beta/unpacked_b2
 | Build | Date | Bank 0 / Bank 1 | Observed hardware status | Notes |
 |---|---|---|---|---|
 | **Beta 1** (`52E127B1.dat`) | 2026-12-06 | `1.81` / `3.32` | **Booted on physical ID-52**; UI-07 acceptance failed with defects logged in [Issue #48](https://github.com/grayhex/ID52Mod/issues/48) | First on-device boot confirmed; exposed half-height selected row stripe, stock cyan/blue selected icon boxes & text ramps, and confusing `Japanese`-labeled two-step language switch. |
-| **Beta 2** (`52E127B2.dat`) | 2026-12-06 | `1.82` / `3.33` | **Offline verified (`10/10` UI-06 gates + updater/rollback simulation); pending owner hardware re-test** | Fixes selected list rows across both themes, isolates `English / Russian` (`English / Русский`) for Display & System Language (`SPEECH Language` untouched), and documents Essentials status in [essentials-status.md](essentials-status.md). |
+| **Beta 2** (`52E127B2.dat`) | 2026-12-06 | `1.82` / `3.33` | **Booted on physical ID-52; Russian switching confirmed** | Confirmed `English / Russian` selector & selected rows; prompted [Issue #50](https://github.com/grayhex/ID52Mod/issues/50) for full menu translation, updated mockups, and splash version banner. |
+| **Beta 3** (`52E127B3.dat`) | 2026-12-06 | `1.83` / `3.34` | **Offline verified (`10/10` UI-06 gates + `Beta 2 -> Beta 3` upgrade & stock rollback simulation); pending owner hardware re-test** | Delivers 10 redesigned rich Main Menu icons (incl. custom `Память`), redesigned Operating Screen & Band Scope, dynamic Opening Picture version banner (`1.27 mod by grayhex beta 3`), and complete 1,305-string Russian localization (`0` untranslated Japanese UI strings). |
 
 ---
 

@@ -13,6 +13,7 @@ from id52mod.ui_artwork import compile_artwork
 from id52mod.ui_patch import Layout, THEME_BASE, THEME_STRIDE, create_patch, checked_patch
 
 from operator_preview import comparisons, verify_gallery_links, widget_comparisons
+from ru_localization import ru_string_pool_edits
 from typography import frequency_edits
 from ui03_chrome import ui03_edits, write_ui03_comparisons
 from ui05_scope import ui05_edits, write_ui05_comparisons
@@ -26,20 +27,20 @@ CHANNELS = ("MAIN", "A", "B", "AP", "TM", None, "MAIN", "A", "B", "TM")
 MODES = ("DR", "VFO", "MR", "CALL", "WX")
 
 STYLES = (
-    {"matte": "#ffffff", "rim": "#5c6f73", "well": "#eef3f2",
-     "active": "#0d7a7a", "active_edge": "#0a6565", "active_ink": "#ffffff",
-     "idle": "#76898c", "idle_edge": "#65787b", "idle_ink": "#f4f6f5",
-     "mode": "#6e8185", "mode_edge": "#5d7074", "mode_ink": "#f4f6f5",
-     "accent": "#0d7a7a", "status_accent": "#085757", "ink": "#142024",
+    {"matte": "#ffffff", "rim": "#495d63", "well": "#f4f6f5",
+     "active": "#0b4e59", "active_edge": "#083e47", "active_ink": "#ffffff",
+     "idle": "#6f8286", "idle_edge": "#5d7074", "idle_ink": "#f4f6f5",
+     "mode": "#ffffff", "mode_edge": "#1f3138", "mode_ink": "#1b2b32",
+     "accent": "#0b5e65", "status_accent": "#223036", "ink": "#1d2930",
      "muted": "#5c6f73", "status_muted": "#36464a",
-     "bars": "#0d7a7a", "low": "#c93b32", "status_low": "#9e1f19", "blue": "#2468b2"},
-    {"matte": "#000000", "rim": "#6d5b44", "well": "#181b1f",
-     "active": "#f5a623", "active_edge": "#f5a623", "active_ink": "#0e1012",
-     "idle": "#211d18", "idle_edge": "#4c3f30", "idle_ink": "#9e886e",
-     "mode": "#1c1915", "mode_edge": "#453b2e", "mode_ink": "#a89378",
-     "accent": "#f5a623", "status_accent": "#f5a623", "ink": "#d8cfc0",
-     "muted": "#7a6f62", "status_muted": "#9b8e7e",
-     "bars": "#f5a623", "low": "#e85444", "blue": "#5bb4e8"},
+     "bars": "#223036", "low": "#c93b32", "status_low": "#9e1f19", "blue": "#2468b2"},
+    {"matte": "#000000", "rim": "#7d6033", "well": "#141619",
+     "active": "#f5a615", "active_edge": "#f5a615", "active_ink": "#0c0e11",
+     "idle": "#1f1b15", "idle_edge": "#4d3e28", "idle_ink": "#a68e6d",
+     "mode": "#000000", "mode_edge": "#c89428", "mode_ink": "#e8bd60",
+     "accent": "#f5a615", "status_accent": "#f5a615", "ink": "#e6d8c0",
+     "muted": "#82735f", "status_muted": "#a08e74",
+     "bars": "#f5a615", "low": "#e85444", "blue": "#5bb4e8"},
 )
 
 
@@ -379,15 +380,56 @@ def chip(label, state, style, size, font):
     image = Image.new("RGB", size, style["matte"])
     draw = ImageDraw.Draw(image)
     bounds = (2, 1, width - 3, height - 2)
+    pill_radius = max(4, (height - 4) // 2)
     if state == "active":
         fill, outline, text = style["active"], style["active_edge"], style["active_ink"]
+        draw.rounded_rectangle(bounds, radius=pill_radius, fill=fill, outline=outline)
     elif state == "idle":
         fill, outline, text = style["idle"], style["idle_edge"], style["idle_ink"]
+        draw.rounded_rectangle(bounds, radius=pill_radius, fill=fill, outline=outline)
     else:
         fill, outline, text = style["mode"], style["mode_edge"], style["mode_ink"]
-    draw.rounded_rectangle(bounds, radius=4, fill=fill, outline=outline)
+        draw.rounded_rectangle(bounds, radius=pill_radius, fill=fill, outline=outline, width=1)
     draw.text((width // 2, height // 2), label, font=font, anchor="mm", fill=text)
     return image
+
+
+def splash_logo_edit(outdir, layout, font_path, beta_label="beta 3"):
+    """Update the shared Opening Picture logo (img 414, 168x76) with the firmware version banner."""
+    from io import BytesIO
+    import os
+
+    label_tag = os.environ.get("ID52_BETA_LABEL", beta_label).strip()
+    selector = {"kind": "image", "id": 414, "preserve": []}
+    target = layout.resolve(selector)
+    if (target.raster.width, target.raster.height) != (168, 76):
+        raise ValueError("Unexpected splash logo geometry for image 414")
+    with Image.open(BytesIO(target.raster.png(layout.originals["component4"]))) as src:
+        stock_logo = src.convert("RGB")
+    bbox = stock_logo.getbbox()
+    if bbox is None:
+        raise ValueError("Stock splash logo image 414 is empty")
+    trimmed = stock_logo.crop(bbox)
+    target_h = 46
+    target_w = round(trimmed.width * target_h / trimmed.height)
+    scaled = trimmed.resize((target_w, target_h), Image.Resampling.LANCZOS)
+
+    canvas = Image.new("RGB", (168, 76), (0, 0, 0))
+    canvas.paste(scaled, ((168 - target_w) // 2, 2))
+    draw = ImageDraw.Draw(canvas)
+    # Subtle warm-amber divider line separating iCOM logo from mod version banner.
+    draw.line((14, 53, 153, 53), fill=(92, 62, 16), width=1)
+    draw.line((42, 53, 125, 53), fill=(215, 148, 30), width=1)
+    version_text = f"{layout.release} mod by grayhex {label_tag}" if label_tag else f"{layout.release} mod by grayhex"
+    for pt in (11, 10, 9):
+        vfont = ImageFont.truetype(str(font_path), pt)
+        left, _, right, _ = vfont.getbbox(version_text)
+        if right - left <= 162:
+            break
+    draw.text((84, 65), version_text, font=vfont, anchor="mm", fill=(245, 166, 35))
+    name = "image-414.png"
+    canvas.save(outdir / name)
+    return {"selector": selector, "png": name}
 
 
 def dr_widget(label, state, style, size, font):
@@ -503,17 +545,11 @@ def generate(outdir, font_path, component1, component4, *, compare=True):
             edits.append({"selector": {"kind": "palette-color", "theme": bank, "id": key}, "color": rgb})
     for bank, stops in enumerate(config["waterfall_palettes"]):
         edits.append({"selector": {"kind": "waterfall", "bank": bank}, "stops": stops})
-    for key, russian in config["labels"].items():
-        for font_id in (3, 4):
-            glyphs, metrics = measure(layout.fonts[font_id], c4, russian)
-            if None in glyphs:
-                raise ValueError(f"Font {font_id} has missing glyphs for {key}")
-            if font_id == 3 and metrics["advance_px"] > 240:
-                raise ValueError(f"Label {key} exceeds 240 px icon-row budget: {metrics['advance_px']} px")
-        edits.append({"selector": {"kind": "label", "id": key}, "text": russian})
+    edits.extend(ru_string_pool_edits(outdir, layout, font_path))
     edits.extend(frequency_edits(outdir, layout, font_path))
     edits.extend(ui03_edits(outdir, layout, font_path, STYLES))
     edits.extend(ui05_edits(outdir, layout, font_path, STYLES))
+    edits.append(splash_logo_edit(outdir, layout, font_path))
 
     recipe = {"edits": edits}
     (outdir / "recipe.json").write_text(json.dumps(recipe, ensure_ascii=False, indent=2) + "\n",
@@ -541,4 +577,11 @@ def write_comparisons(outdir, font_path, layout, modified):
     widget_comparisons(outdir / "comparison", layout, modified, native_widgets(c1), small)
     write_ui03_comparisons(outdir / "comparison", layout, modified, font_path)
     write_ui05_comparisons(outdir / "comparison", layout, modified, font_path)
+    # Render 1x (320x280) native Opening Picture splash proof at traced coords (76,69) & (76,163).
+    from io import BytesIO
+    splash_screen = Image.new("RGB", (320, 280), (0, 0, 0))
+    for img_id, pos in ((414, (76, 69)), (416, (76, 163))):
+        with Image.open(BytesIO(layout.images[img_id].png(modified["component4"]))) as im:
+            splash_screen.paste(im.convert("RGB"), pos)
+    splash_screen.save(outdir / "comparison" / "splash-proof.png")
     verify_gallery_links(outdir / "comparison" / "state-gallery.html")

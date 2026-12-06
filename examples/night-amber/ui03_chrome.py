@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw, ImageFont
 from id52mod.localization import measure
 from id52mod.resources import rgb_row
 from id52mod.ui_inventory import THEME_ROLES
-from id52mod.ui_labels import LanguageOptionTableTarget
+from id52mod.ui_labels import LanguageOptionTableTarget, label_text, resolve_label
 from id52mod.ui_patch import RAMP_LENGTH, RAMP_START, THEME_BASE, THEME_STRIDE
 
 from icons import selected_row_gradient
@@ -467,10 +467,29 @@ def _write_native_list_proofs(outdir, layout, modified):
     else:
         en0, en1, ru0, ru1 = ("English", "Japanese", "English", "Русский")
 
+    def _live_label(label_id, fallback):
+        try:
+            tgt = resolve_label(c1_mod, label_id)
+            return label_text(c1_mod[tgt.offset:tgt.offset + tgt.size])
+        except ValueError:
+            return fallback
+
     # Reproduces Owner Photo 2 (Night System Language) & Daylight Russian Display Language
     _render_native_list_screen(
-        layout, modified, 0, "Язык", "1/1", [(ru0, None), (ru1, None)], selected_idx=1, with_icons=False,
+        layout, modified, 0, _live_label("display.language", "Язык интерфейса"), "1/1",
+        [(ru0, None), (ru1, None)], selected_idx=1, with_icons=False,
     ).save(outdir / "list-proof-lang-bank-0.png")
     _render_native_list_screen(
         layout, modified, 1, "System Language", "1/1", [(en0, None), (en1, None)], selected_idx=1, with_icons=False,
     ).save(outdir / "list-proof-lang-bank-1.png")
+    set_rows_ru = [
+        (_live_label("set.speech.item", "Озвучка"), SET_CONCEPTS.index("speech")),
+        (_live_label("set.function.item", "Функции"), SET_CONCEPTS.index("function")),
+        (_live_label("set.display.item", "Дисплей"), SET_CONCEPTS.index("display")),
+        (_live_label("set.sounds.item", "Звуки"), SET_CONCEPTS.index("sounds")),
+        (_live_label("set.sd.item", "SD-карта"), SET_CONCEPTS.index("sd-card")),
+        (_live_label("set.others.item", "Прочее"), SET_CONCEPTS.index("others")),
+    ]
+    _render_native_list_screen(
+        layout, modified, 1, "Настройки", "2/3", set_rows_ru, selected_idx=2, with_icons=True,
+    ).save(outdir / "list-proof-set-ru-bank-1.png")

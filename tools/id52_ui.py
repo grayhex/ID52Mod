@@ -17,6 +17,8 @@ from id52mod.ui_labels import (
     LabelTarget,
     LanguageOptionPointerTarget,
     LanguageOptionTableTarget,
+    StringPointerTarget,
+    StringPoolTarget,
     label_text,
 )
 from id52mod.ui_patch import COMPONENTS, Layout, checked_patch, create_patch
@@ -75,7 +77,7 @@ def review(args, components):
                     "after": text,
                 })
             continue
-        if isinstance(target, LanguageOptionPointerTarget):
+        if isinstance(target, (LanguageOptionPointerTarget, StringPoolTarget, StringPointerTarget)):
             continue
 
         for label, data in (("Before", before), ("After", after)):

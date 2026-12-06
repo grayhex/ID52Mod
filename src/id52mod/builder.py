@@ -84,11 +84,14 @@ def doctor(font):
     assets = {}
     for concept in manifest["concepts"]:
         icon = concept["icon"]
-        path = manifest_path.parent / icon["file"]
-        sha = digest(path.read_bytes())
-        if sha != icon["sha256"]:
-            raise ValueError(f"Pinned artwork differs: {icon['file']}")
-        assets[str(path.relative_to(ROOT)).replace(os.sep, "/")] = sha
+        for file_key, sha_key in (("file", "sha256"), ("file_night", "sha256_night")):
+            if file_key not in icon:
+                continue
+            path = manifest_path.parent / icon[file_key]
+            sha = digest(path.read_bytes())
+            if sha != icon[sha_key]:
+                raise ValueError(f"Pinned artwork differs: {icon[file_key]}")
+            assets[str(path.relative_to(ROOT)).replace(os.sep, "/")] = sha
     return {"python": platform.python_version(), "platform": platform.platform(),
             "dependencies": versions, "cairo": cairocffi.cairo_version_string(),
             "font_sha256": font_hash, "assets": assets}

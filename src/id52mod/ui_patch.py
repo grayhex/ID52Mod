@@ -13,14 +13,22 @@ from .frequency import read_frequency_glyphs
 from .localization import read_fonts
 from .resources import Raster
 from .ui_labels import (
+    ISOLATED_LANGUAGE_TABLE_OFFSET,
+    ISOLATED_LANGUAGE_TABLE_SIZE,
+    LanguageOptionPointerTarget,
+    LanguageOptionTableTarget,
+    StringPointerTarget,
+    decode_relocated_string,
     resolve_label,
     resolve_language_option_pointer,
     resolve_language_option_table,
+    resolve_string_pointer,
+    resolve_string_pool,
 )
 
 
 FORMAT = "id52mod-offline-ui-v1"
-MAX_EDITS = 4096
+MAX_EDITS = 8192
 COMPONENTS = ("component1", "component4")
 THEME_BASE, THEME_STRIDE = 0x41790, 0xBBC
 RAMP_START, RAMP_LENGTH, RAMP_COUNT = 0x6A, 32, 35
@@ -38,6 +46,8 @@ FIELDS = {
     "label": {"kind", "id"},
     "language-option-table": {"kind", "id"},
     "language-option-pointer": {"kind", "id"},
+    "string-pool": {"kind", "id", "size"},
+    "string-pointer": {"kind", "offset", "expected_target"},
     "ramp": {"kind", "theme", "ramp"},
     "palette-color": {"kind", "theme", "id"},
     "waterfall": {"kind", "bank"},
@@ -155,6 +165,12 @@ class Layout:
 
         if kind == "language-option-pointer":
             return resolve_language_option_pointer(self.originals["component1"], selector["id"])
+        if kind == "string-pool":
+            return resolve_string_pool(self.originals["component1"], selector["id"], selector["size"])
+        if kind == "string-pointer":
+            return resolve_string_pointer(
+                self.originals["component1"], selector["offset"], selector["expected_target"],
+            )
 
         if kind == "waterfall":
             bank = index(selector["bank"], 2, "Waterfall palette bank")
@@ -191,16 +207,35 @@ def decode(value):
         raise ValueError("Edit contains invalid base64") from error
 
 
+def _validate_cross_edit_invariants(targets, modified):
+    """Ensure every redirected pointer resolves to a valid populated target in modified component 1."""
+    c1 = modified["component1"]
+    checked_lang_table = False
+    for target in targets:
+        if isinstance(target, LanguageOptionPointerTarget) and not checked_lang_table:
+            end = ISOLATED_LANGUAGE_TABLE_OFFSET + ISOLATED_LANGUAGE_TABLE_SIZE
+            if end > len(c1):
+                raise ValueError(f"{target.label}: isolated language option table is outside component 1")
+            LanguageOptionTableTarget().decode_labels(c1[ISOLATED_LANGUAGE_TABLE_OFFSET:end])
+            checked_lang_table = True
+        elif isinstance(target, StringPointerTarget):
+            va, = struct.unpack_from(">I", c1, target.offset)
+            decode_relocated_string(c1, va)
+
+
 def create_patch(layout, replacements):
     base = layout.originals
     edits = []
+    targets = []
     for selector, after in replacements:
         target = layout.resolve(selector)
         before = base[target.component][target.offset:target.offset + target.size]
         target.validate_bytes(before, after)
+        targets.append(target)
         edits.append({"selector": selector, **target.audit(), "before": encode(before), "after": encode(after)})
     parsed = parse_edits(edits, base)
     result = transfer(base, parsed, reverse=False)
+    _validate_cross_edit_invariants(targets, result)
     return {
         "format": FORMAT,
         "release": layout.release,
@@ -275,6 +310,7 @@ def checked_patch(components, patch, *, reverse=False):
 
     if not reverse:
         modified = transfer(original, parsed, reverse=False)
+    _validate_cross_edit_invariants(targets, modified)
     if fingerprints(modified) != patch["modified_sha256"]:
         raise ValueError("Patched component SHA-256 does not match")
     return original, modified, targets
