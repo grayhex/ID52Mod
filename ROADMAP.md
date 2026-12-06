@@ -64,6 +64,16 @@ Prioritize finishing the existing UI slice over adding native applications. A ch
 - [ ] **UI-06 — UI regression and release review.** The operator pass exports all 76 authored widget rasters and three native-position header fixtures in each theme. Build a native-resolution state gallery for both banks and both display branches, including low battery, active recording, no GPS, dual watch, D-STAR, scan and scope. Test clipping, RGB565 contrast, icon legibility, descriptor bounds, unchanged non-UI bytes, deterministic generation and byte-exact reverse on 1.26/1.27. Keep generated vendor-derived assets private. Publish tools and documentation, not flashable updates.
 - [ ] **UI-07 — Hardware acceptance gate.** Document vendor recovery options and an owner-approved validation plan for display, controls, recordings, settings persistence and untouched normal radio operation. Until a safe authorized path is established, label all previews and patches offline-only; do not attempt flashing.
 
+## P1 · Local Builder MVP ([issue #16](https://github.com/grayhex/ID52Mod/issues/16))
+
+- [x] Add one portable CLI and a shared build service for verified official original ID-52A/E 1.26/1.27 ZIP/DAT inputs.
+- [x] Check the full reference manifest, pinned font/SVG assets, Python dependencies and native Cairo, including a Windows setup and launcher.
+- [x] Orchestrate independent recipe profiles, repeated generation, patch validation, before/after review, apply and exact reverse. Report input/output hashes, tools, options and approved spans.
+- [x] Add a loopback browser UI with local file selection, build progress, cancellation, validation results, theme boards and output links. Clean temporary uploads and failed builds.
+- [x] Add synthetic orchestration and HTTP tests, a Windows native-Cairo CI job, portable source ZIP packaging and [builder documentation](docs/builder.md).
+- [ ] Smoke-test setup and a complete official-input build on a clean Windows 11 installation. Validate any standalone executable with its native DLLs and notices before distributing it.
+- [ ] Establish the complete installable DAT format and integrity requirements and an owner-approved hardware acceptance/recovery path before adding installable output. Current builder artifacts are offline-only decoded resources and previews.
+
 ## P1 · Companion scanner tools (independent of native firmware changes)
 
 These tasks can start now in parallel with UI work using stock exports, synthetic fixtures and documented interfaces. Icom documents QSO recording, GPS logs, microSD, USB audio and CI-V for the original ID-52. Exact fields, CSV/WAV metadata, command support, event cadence and access to individual receivers must be checked against the ID-52A/E manuals and samples rather than assumed.
