@@ -30,18 +30,22 @@ jobs:
         with:
           python-version: '3.12'
       - uses: msys2/setup-msys2@v2
+        id: cairo
         with:
           msystem: UCRT64
           install: mingw-w64-ucrt-x86_64-cairo
-      - run: python -m pip install -r requirements-builder.txt
-      - name: Native Cairo and portable CLI smoke test
+      - name: Windows setup and native Cairo CLI tests
         shell: pwsh
         run: |
-          $env:ID52_CAIRO_BIN = 'C:\msys64\ucrt64\bin'
-          $env:CAIROCFFI_DLL_DIRECTORIES = $env:ID52_CAIRO_BIN
-          python -c "import cairosvg, cairocffi; print(cairocffi.cairo_version_string())"
-          python tools/id52_builder.py --help
-          python -m unittest discover -s tests -v
+          $CairoBin = Join-Path '${{ steps.cairo.outputs.msys2-location }}' 'ucrt64\bin'
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools/setup-builder.ps1 -CairoBin $CairoBin
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:ID52_CAIRO_BIN = $CairoBin
+          $env:CAIROCFFI_DLL_DIRECTORIES = $CairoBin
+          .venv\Scripts\python.exe -c "import cairosvg, cairocffi; print(cairocffi.cairo_version_string())"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .venv\Scripts\python.exe tools/id52_builder.py --help
+          .venv\Scripts\python.exe -m unittest discover -s tests -v
 
   builder-source:
     runs-on: ubuntu-latest
