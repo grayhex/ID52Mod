@@ -4,6 +4,7 @@ import argparse
 from functools import partial
 import json
 from pathlib import Path
+import struct
 import sys
 
 from PIL import Image, ImageDraw, ImageFont
@@ -14,12 +15,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
 from id52mod.localization import RUSSIAN
 from id52mod.ui_artwork import compile_artwork
-from id52mod.ui_patch import Layout, checked_patch, create_patch
-from id52mod.ui_inventory import inventory
+from id52mod.ui_patch import Layout, THEME_BASE, THEME_STRIDE, checked_patch, create_patch
+from id52mod.ui_inventory import THEME_ROLES, inventory
 
 
 def generate(outdir, font_path, component1, component4, *, exclude_images=()):
-    layout = Layout({"component1": component1.read_bytes(), "component4": component4.read_bytes()})
+    c1 = component1.read_bytes()
+    layout = Layout({"component1": c1, "component4": component4.read_bytes()})
     outdir.mkdir(parents=True)
     recipe_path = Path(__file__).with_name("recipe.json")
     recipe = json.loads(recipe_path.read_text(encoding="utf-8"))
@@ -35,6 +37,19 @@ def generate(outdir, font_path, component1, component4, *, exclude_images=()):
             image = chrome(image_id, size)
         else:
             image = motif(MOTIFS[image_id - FIRST_MOTIF], size, motif_font, small_font)
+        name = f"image-{image_id:03d}.png"
+        image.save(outdir / name)
+        recipe["edits"].append({"selector": selector, "png": name})
+
+    # Role 175 is the list-style-2 unselected right-indicator pair (IDs 193 / 581),
+    # pixel-identical in stock firmware to Role 11 (IDs 10 / 29).
+    for bank, source_id, preserve in ((0, 10, [65535]), (1, 29, [0])):
+        image_id, = struct.unpack_from(">I", c1, THEME_BASE + bank * THEME_STRIDE + THEME_ROLES + 175 * 4)
+        if image_id in exclude_images:
+            continue
+        selector = {"kind": "image", "id": image_id, "preserve": preserve}
+        raster = layout.resolve(selector).raster
+        image = chrome(source_id, (raster.width, raster.height))
         name = f"image-{image_id:03d}.png"
         image.save(outdir / name)
         recipe["edits"].append({"selector": selector, "png": name})

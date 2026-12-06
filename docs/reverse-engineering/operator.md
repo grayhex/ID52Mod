@@ -14,7 +14,7 @@ Each widget record contains a 32-bit role and two 16-bit origin adjustments. The
 
 The band chip code at `0xfff1a8e9` loads the rectangle at `0xffe159a8 + 0x178` with bounds `(2, 26, 50, 41)` before translating its Y coordinates through `0xfff319a4` for the secondary slot. The role table contains five highlighted entries, four neutral entries and one empty marker. The mode chip at `0xfff1b9c2` indexes two six-entry groups, each with five raster modes and one empty marker. The group stride is 48 bytes.
 
-All three calls pass opaque mode to `0xfff11a61`. It resolves the active theme and descriptor, fills any surrounding rectangle, and calls the opaque RGB565 copy. The palette and the renderer's state inputs determine contrast and placement. The patch keeps the original raster dimensions and outer matte. See the [follow-up trace](themes-and-typography.md) for Bluetooth, GPS, SD, shared frequency-digit bitmaps and the S-meter.
+All three calls pass opaque mode to `0xfff11a61`. It resolves the active theme and descriptor, fills any surrounding rectangle, and calls the opaque RGB565 copy. The palette and the renderer's state inputs determine contrast and placement. The patch keeps the original raster dimensions and outer matte. See the [follow-up trace](themes-and-typography.md) for Bluetooth, GPS, SD, shared frequency-digit bitmaps and the S-meter, and the [operating-layouts trace](operating-layouts.md) for Single/Dual VFO, Memory, DR, Band Scope draw order and the resolved channel-detail `MR`/`CALL` compact badges (roles 174 and 148).
 
 ## Band Scope and waterfall
 
@@ -28,7 +28,7 @@ The Band Scope display path uses independent presentation fields for the grid, c
 
 The waterfall route at `0xfff0c1be` calls `0xfff0b8c6`. The draw loop reads unsigned signal samples from RAM, passes each to `0xfff0b8b3`, then advances the existing rectangles through 40 two-pixel rows. The color lookup computes `0xffe154f2 + (palette << 9) + 2 * sample` and passes the selected 16-bit word to the raw rectangle fill at `0xfff11c8e`. The two complete 256-word tables occupy `[0x154f2, 0x156f2)` and `[0x156f2, 0x158f2)`. Their ramps start at `0x0002` and `0xffff` in stock. The patch preserves that dark/light polarity and replaces only the two RGB565 tables. The three theme words and two waterfall table extents are independent of the sample buffers and scan logic.
 
-One traced 31-bin layout has graph origin `(24, 164)`, 8-pixel columns with a one-pixel gap, and the waterfall rectangle `(24, 197, 301, 276)` at geometry offset `0x1a18`. The other path uses rectangle `(22, 197, 307, 276)` at `0x1a28`. Native positions and mode selection come from the same stock code after applying the patch. The offline comparison uses the 31-bin case and synthetic levels. Its frequency cards and typography serve as design fixtures.
+One traced 31-bin layout has graph origin `(24, 164)`, 8-pixel columns with a one-pixel gap, and the waterfall rectangle `(24, 197, 301, 276)` at geometry offset `0x1a18`. The other path uses rectangle `(22, 197, 307, 276)` at `0x1a28`. Native positions and mode selection come from the same stock code after applying the patch. See the [operating-layouts trace](operating-layouts.md) for the complete Layout 2 waterfall coordinates (upper frequency `(10, 56, 310, 111)`, S-meter `(58, 144)`, compact mode chip `(209, 142)`) and the no-waterfall bottom-panel geometry. The offline comparisons use synthetic levels at exact 1× coordinates; `reference-bank-*.png` remains a separate offline visual design study.
 
 ## Russian text
 

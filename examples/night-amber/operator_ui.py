@@ -43,24 +43,118 @@ def rect(component, offset):
     return struct.unpack_from(">4H", component, GEOMETRY_TABLE + offset)
 
 
+def rect_slot(component, table_offset):
+    slot, = struct.unpack_from(">I", component, table_offset)
+    return rect(component, slot * 8)
+
+
+def operating_layouts(component):
+    """Extract traced 1.26/1.27 coordinates for all five operating screen states."""
+    shift, = struct.unpack_from(">H", component, GEOMETRY_TABLE + 0x1E2)
+    meter_x, meter_y = rect(component, 0x248)[:2]
+    segments = component[0x73E4:0x73EA]
+
+    def meter_pos(layout_bank, case):
+        _, y_shift, _, _ = rect_slot(component, 0x5A960 + layout_bank * 0x30 + case * 4)
+        return (meter_x, meter_y + y_shift)
+
+    def mode_pos(layout_bank, case):
+        va, flags = struct.unpack_from(">2I", component, 0x5A9F0 + layout_bank * 0x60 + case * 8)
+        compact = bool((flags >> 24) & 0xFF)
+        _, y_shift, _, _ = struct.unpack_from(">4H", component, va - 0xFFE00000)
+        base = rect(component, 0x398 if compact else 0x370)
+        return (base[0], base[1] + y_shift), compact, y_shift
+
+    def freq_row(table, row):
+        record = table + row * 28
+        bounds = rect_slot(component, record + 4)
+        size, ramp = struct.unpack_from(">2I", component, record + 0x10)
+        return bounds, size, ramp
+
+    single_mode_pos, _, single_mode_shift = mode_pos(0, 2)
+    dual_a_mode_pos, _, _ = mode_pos(0, 0)
+    dual_b_mode_pos, _, _ = mode_pos(0, 5)
+    scope_mode_pos, _, _ = mode_pos(2, 2)
+    ch_base = rect(component, 0x378)
+    mem_name_rect = rect_slot(component, 0x3E9F0 + 4)
+    mem_name_font, mem_name_ramp = struct.unpack_from(">2I", component, 0x3E9F0 + 0x10)
+
+    return {
+        "status_bar": rect(component, 0x08),
+        "canvas": rect(component, 0x30),
+        "battery": rect(component, 0x120)[:2],
+        "bt": rect(component, 0x138)[:2],
+        "gps": rect(component, 0x150)[:2],
+        "sd": rect(component, 0x160)[:2],
+        "band_chip": rect(component, 0x178),
+        "rf_mode": rect(component, 0x188),
+        "dup": rect(component, 0x198),
+        "tone": rect(component, 0x1A0),
+        "dual_shift": shift,
+        "dual_divider_a": rect_slot(component, 0x40E9C),
+        "dual_divider_b": rect_slot(component, 0x40EA0),
+        "segments": segments,
+        "single": {
+            "freq": freq_row(0x3DE20, 1),
+            "meter": meter_pos(0, 2),
+            "mode_chip": single_mode_pos,
+            "bottom_clock": rect(component, 0x1738),
+        },
+        "dual_watch": {
+            "freq_a": freq_row(0x3DE20, 0),
+            "freq_b": freq_row(0x3DE20, 3),
+            "meter_a": meter_pos(0, 0),
+            "meter_b": meter_pos(0, 5),
+            "mode_a": dual_a_mode_pos,
+            "mode_b": dual_b_mode_pos,
+        },
+        "memory": {
+            "freq": freq_row(0x3DE20, 0),
+            "name_rect": mem_name_rect,
+            "name_font": mem_name_font,
+            "name_ramp": mem_name_ramp,
+            "meter": meter_pos(0, 2),
+            "mode_chip": single_mode_pos,
+            "ch_rect": (ch_base[0], ch_base[1] + single_mode_shift,
+                        ch_base[2], ch_base[3] + single_mode_shift),
+        },
+        "dr": {
+            "frame": rect_slot(component, 0x3B700),
+            "h_divider": rect_slot(component, 0x3B6C0),
+            "v_divider": rect_slot(component, 0x3B6E0),
+            "to_bg": rect_slot(component, 0x3BD60),
+            "to_icon": rect_slot(component, 0x3BD40),
+            "to_name": rect_slot(component, 0x3C040 + 4),
+            "to_call": rect_slot(component, 0x3BFC0 + 4),
+            "from_bg": rect_slot(component, 0x3C180),
+            "from_icon": rect_slot(component, 0x3C160),
+            "from_name": rect_slot(component, 0x3C740 + 4),
+            "from_freq": rect_slot(component, 0x3C8E0 + 4),
+            "from_call": rect_slot(component, 0x3C640 + 4),
+            "meter": meter_pos(0, 2),
+            "mode_chip": single_mode_pos,
+        },
+        "scope": {
+            "freq": freq_row(0x3E600, 0),
+            "meter": meter_pos(2, 2),
+            "mode_chip": scope_mode_pos,
+            "waterfall": rect(component, 0x1A18),
+        },
+    }
+
+
 def proof_geometry(component):
     """Resolve the normal-size Dual Watch sample and the 14-segment meter."""
-    shift, = struct.unpack_from(">H", component, GEOMETRY_TABLE + 0x1E2)
-    frequencies = []
-    for row, y_shift in ((0, 0), (3, shift)):
-        record = 0x3DE20 + row * 28
-        slot, = struct.unpack_from(">I", component, record + 4)
-        size, = struct.unpack_from(">I", component, record + 0x10)
-        ramp, = struct.unpack_from(">I", component, record + 0x14)
-        frequencies.append((rect(component, slot * 8), size, y_shift, ramp))
-    x, y = rect(component, 0x248)[:2]
-    widths_and_heights = component[0x73E4:0x73EA]
-    meters = []
-    for index in (0, 5):
-        slot, = struct.unpack_from(">I", component, 0x5A960 + index * 4)
-        _, y_shift, _, _ = rect(component, slot * 8)
-        meters.append((x, y + y_shift))
-    return frequencies, meters, widths_and_heights, shift
+    layouts = operating_layouts(component)
+    shift = layouts["dual_shift"]
+    freq_a = layouts["dual_watch"]["freq_a"]
+    freq_b = layouts["dual_watch"]["freq_b"]
+    frequencies = [
+        (freq_a[0], freq_a[1], 0, freq_a[2]),
+        (freq_b[0], freq_b[1], shift, freq_b[2]),
+    ]
+    meters = [layouts["dual_watch"]["meter_a"], layouts["dual_watch"]["meter_b"]]
+    return frequencies, meters, layouts["segments"], shift
 
 
 def image_id(component, bank, role):
@@ -95,6 +189,9 @@ def native_widgets(component):
         if struct.unpack_from(">I2H", component, widget.table_offset) != (widget.role, 0, 0):
             raise ValueError("Unexpected status-strip widget record")
         result.append((widget.role, widget.name, widget.size, "status"))
+    # Qualified channel-detail compact badges (roles 174 MR and 148 CALL),
+    # pixel-identical in stock firmware to operating compact-mode roles 389 and 130.
+    result.extend(((174, "MR", (43, 16), "mode"), (148, "CALL", (43, 16), "mode")))
     return result
 
 
@@ -261,11 +358,13 @@ def generate(outdir, font_path, component1, component4, *, compare=True):
 
 def write_comparisons(outdir, font_path, layout, modified):
     c1 = layout.originals["component1"]
-    cells = [rect(c1, offset) for offset in (0x120, 0x178, 0x370, 0x978, 0x138, 0x150, 0x160)]
+    layouts = operating_layouts(c1)
     ids = [{name: image_id(c1, bank, role) for name, role in (
-        ("battery", 124), ("active", 248), ("idle", 254), ("vfo", 424),
+        ("battery", 124), ("main_active", 247), ("active", 248), ("idle", 254),
+        ("vfo", 424), ("compact_vfo", 425), ("mr", 388), ("dr", 177),
+        ("dr_to", 181), ("dr_from", 179),
         ("bt", 128), ("gps", 238), ("sd", 419),
     )} for bank in range(2)]
     small = ImageFont.truetype(str(font_path), 11)
-    comparisons(outdir / "comparison", layout, modified, ids, cells, proof_geometry(c1), small)
+    comparisons(outdir / "comparison", layout, modified, ids, layouts, small)
     widget_comparisons(outdir / "comparison", layout, modified, native_widgets(c1), small)
