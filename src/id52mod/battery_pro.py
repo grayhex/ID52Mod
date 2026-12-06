@@ -211,14 +211,9 @@ def render_battery_pro_preview(
         "external": "#1f5a9e" if day else "#5bb4e8",
         "muted": "#36464a" if day else "#9b8e7e",
     }
-    if font_path and Path(font_path).is_file():
-        font_pill = ImageFont.truetype(str(font_path), 10)
-        font_freq = ImageFont.truetype(str(font_path), 44)
-        font_meta = ImageFont.truetype(str(font_path), 12)
-    else:
-        font_pill = ImageFont.load_default()
-        font_freq = ImageFont.load_default()
-        font_meta = ImageFont.load_default()
+    from .preview_fonts import load_preview_font_set
+
+    font_pill, font_freq, font_meta = load_preview_font_set(font_path, (10, 44, 12))
 
     canvas = Image.new("RGB", FRAME_SIZE, colors["bg"])
     draw = ImageDraw.Draw(canvas)

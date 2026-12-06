@@ -1,5 +1,6 @@
 """Automated UI-06 regression and release-review checks for offline ID-52 patches."""
 
+from collections import Counter, defaultdict
 import struct
 
 from .localization import measure
@@ -61,7 +62,72 @@ def _unchanged_outside(before, after, edits, component):
     return len(before) == len(after) and before[end:] == after[end:]
 
 
-def audit_patch(originals, patch, *, strict=True):
+def _icon_foreground_contrast(words, width, height, preserve):
+    """Return (status, contrast) for an >=8x8 icon anchored to its dominant surface luminance.
+
+    Uses the median non-key pixel luminance as the icon's surface/gradient midpoint (so
+    subtle gradient fills and rounded pill interiors are treated as background) and
+    measures the 95th-percentile pixel contrast (at least the 4th-highest contrast pixel)
+    so neither a 1-3 px rim outlier nor a background gradient distorts foreground legibility.
+
+    status is one of:
+      - 'checked': foreground contrast against dominant surface was measured
+      - 'needs_background_context': single-color 0xF81F color-keyed icon whose contrast
+        depends on the runtime canvas background (no fabricated 3.0 fallback)
+      - 'only_key_pixels': icon contains only preserved key pixels (error)
+      - 'flat': opaque icon collapsed to a single flat color (error)
+    """
+    non_key_counts = Counter(w for w in words if w not in preserve)
+    if not non_key_counts:
+        return "only_key_pixels", None
+
+    matte_keys = [rgb565_to_rgb(w) for w in preserve if w != 0xF81F]
+    if matte_keys:
+        samples = []
+        for word, count in non_key_counts.items():
+            fg = rgb565_to_rgb(word)
+            ratio = min(contrast_ratio(fg, bg) for bg in matte_keys)
+            samples.append((ratio, count))
+    elif 0xF81F in preserve and len(non_key_counts) == 1:
+        only_word = next(iter(non_key_counts))
+        return "needs_background_context", rgb565_to_rgb(only_word)
+    else:
+        if len(non_key_counts) <= 1:
+            return "flat", None
+        # Compute median luminance across all non-key pixels (= background/pill/gradient midpoint).
+        lum_counts = sorted((relative_luminance(rgb565_to_rgb(w)), c) for w, c in non_key_counts.items())
+        total_px = sum(c for _, c in lum_counts)
+        half = (total_px + 1) // 2
+        acc = 0
+        bg_lum = lum_counts[0][0]
+        for lum, c in lum_counts:
+            acc += c
+            if acc >= half:
+                bg_lum = lum
+                break
+        samples = [
+            (((max(lum, bg_lum) + 0.05) / (min(lum, bg_lum) + 0.05)), c)
+            for lum, c in lum_counts
+        ]
+
+    # Measure 98th-percentile pixel contrast (and require at least 4 pixels >= that contrast)
+    # so a bright 1-3 px corner/border highlight cannot mask a low-contrast interior symbol,
+    # while concise 1-2 character badges ("A", "B", "CD") are measured on their actual ink.
+    samples.sort(key=lambda item: item[0])
+    total_px = sum(count for _, count in samples)
+    rank_from_top = max(4, total_px // 50)
+    target_px = max(1, total_px - rank_from_top + 1)
+    seen = 0
+    chosen = samples[-1][0]
+    for ratio, count in samples:
+        seen += count
+        if seen >= target_px:
+            chosen = ratio
+            break
+    return "checked", chosen
+
+
+def audit_patch(originals, patch, *, strict=True, allowed_collapsed_pairs=()):
     """Verify descriptor bounds, RGB565 contrast, clipping, icon legibility and exact reverse."""
     verified_orig, modified, targets = checked_patch(originals, patch)
     restored, _, _ = checked_patch(modified, patch, reverse=True)
@@ -73,6 +139,7 @@ def audit_patch(originals, patch, *, strict=True):
 
     layout = Layout(verified_orig)
     c1_mod = modified["component1"]
+    c4_orig = verified_orig["component4"]
     c4_mod = modified["component4"]
     failures = []
 
@@ -81,6 +148,11 @@ def audit_patch(originals, patch, *, strict=True):
     label_results = []
     icon_min_contrast = None
     icon_count = 0
+    images_checked = 0
+    images_skipped_too_small = 0
+    images_needs_background_context = 0
+    needs_bg_context_icons = []
+    patched_image_bytes = {}
     glyph_count = 0
     max_label_px = 0
     image_selectors = []
@@ -156,31 +228,31 @@ def audit_patch(originals, patch, *, strict=True):
         elif kind == "image":
             icon_count += 1
             image_selectors.append(selector)
+            orig_raw = c4_orig[target.offset:target.offset + target.size]
             raw = c4_mod[target.offset:target.offset + target.size]
+            patched_image_bytes[selector["id"]] = (
+                target.raster.width, target.raster.height, orig_raw, raw,
+            )
             words = [w for (w,) in struct.iter_unpack(">H", raw)]
             preserve = set(target.preserve)
-            if target.raster.width >= 8 and target.raster.height >= 8:
-                non_key = [rgb565_to_rgb(w) for w in set(words) if w not in preserve]
-                if not non_key:
-                    failures.append(f"{target.label}: image contains only preserved key pixels")
-                    continue
-                if preserve:
-                    # For non-magenta matte keys (e.g., 0xFFFF or 0x0000), measure ink vs key matte.
-                    matte_keys = [rgb565_to_rgb(w) for w in preserve if w != 0xF81F]
-                    if matte_keys:
-                        c_max = max(contrast_ratio(fg, bg) for fg in non_key for bg in matte_keys)
-                    else:
-                        lums = [relative_luminance(c) for c in non_key]
-                        c_max = (max(lums) + 0.05) / (min(lums) + 0.05) if len(non_key) > 1 else MIN_UI_CONTRAST
-                else:
-                    if len(non_key) <= 1:
-                        failures.append(f"{target.label}: opaque icon collapsed to a single flat color")
-                        continue
-                    lums = [relative_luminance(c) for c in non_key]
-                    c_max = (max(lums) + 0.05) / (min(lums) + 0.05)
-                icon_min_contrast = c_max if icon_min_contrast is None else min(icon_min_contrast, c_max)
-                if c_max < MIN_ICON_CONTRAST:
-                    failures.append(f"{target.label}: internal contrast {c_max:.2f}:1 < {MIN_ICON_CONTRAST}:1")
+            if target.raster.width < 8 or target.raster.height < 8:
+                images_skipped_too_small += 1
+                continue
+            status, metric = _icon_foreground_contrast(
+                words, target.raster.width, target.raster.height, preserve,
+            )
+            if status == "only_key_pixels":
+                failures.append(f"{target.label}: image contains only preserved key pixels")
+            elif status == "flat":
+                failures.append(f"{target.label}: opaque icon collapsed to a single flat color")
+            elif status == "needs_background_context":
+                images_needs_background_context += 1
+                needs_bg_context_icons.append((target.label, selector["id"], metric))
+            else:
+                images_checked += 1
+                icon_min_contrast = metric if icon_min_contrast is None else min(icon_min_contrast, metric)
+                if metric < MIN_ICON_CONTRAST:
+                    failures.append(f"{target.label}: internal contrast {metric:.2f}:1 < {MIN_ICON_CONTRAST}:1")
 
     # Distinctness checks for scope & meter pairs when both members are edited in a theme.
     for theme, words in palette_words_by_theme.items():
@@ -190,12 +262,60 @@ def audit_patch(originals, patch, *, strict=True):
             if first in words and second in words and words[first] == words[second]:
                 failures.append(f"Theme {theme}: {first} and {second} quantized to the same RGB565 word")
 
+    # Check for distinct stock rasters that collapsed to identical pixels after patching.
+    allowed_set = {tuple(sorted(pair)) for pair in allowed_collapsed_pairs}
+    collapsed_distinct_pairs = []
+    by_size = defaultdict(list)
+    for image_id, (w, h, orig_raw, mod_raw) in sorted(patched_image_bytes.items()):
+        by_size[(w, h)].append((image_id, orig_raw, mod_raw))
+    for group in by_size.values():
+        for idx, (id_a, orig_a, mod_a) in enumerate(group):
+            for id_b, orig_b, mod_b in group[idx + 1:]:
+                if orig_a != orig_b and mod_a == mod_b and (id_a, id_b) not in allowed_set:
+                    collapsed_distinct_pairs.append([id_a, id_b])
+    if collapsed_distinct_pairs:
+        failures.append(
+            f"Distinct stock rasters collapsed to identical pixels: {collapsed_distinct_pairs}"
+        )
+
     partial_duplicates = []
+    half_patched_theme_pairs = []
     if image_selectors and len(verified_orig["component1"]) >= THEME_BASE + 2 * THEME_STRIDE:
         inv = inventory(layout, image_selectors)
-        partial_duplicates = inv["partially_patched_duplicates"]
+        partial_duplicates = inv.get("partially_patched_duplicates", [])
         if partial_duplicates:
             failures.append(f"Partially patched identical-pixel duplicates remain: {partial_duplicates}")
+        patched_ids = set(patched_image_bytes)
+        for pair in inv.get("theme_pairs", []):
+            ids = pair["image_ids"]
+            if len(ids) == 2 and ids[0] != ids[1]:
+                in_0, in_1 = ids[0] in patched_ids, ids[1] in patched_ids
+                if in_0 != in_1:
+                    half_patched_theme_pairs.append({
+                        "role": pair["role"],
+                        "image_ids": list(ids),
+                        "patched": [i for i in ids if i in patched_ids],
+                        "stock": [i for i in ids if i not in patched_ids],
+                    })
+        if half_patched_theme_pairs:
+            failures.append(
+                f"Half-patched theme pairs (one bank patched, other stock): {half_patched_theme_pairs}"
+            )
+        # Validate single-color 0xF81F color-keyed icons against their bound theme canvas when known.
+        inv_by_id = {row["id"]: row for row in inv.get("image_inventory", [])}
+        theme_index = {"daylight": 0, "night": 1}
+        for label, img_id, fg_rgb in needs_bg_context_icons:
+            bindings = inv_by_id.get(img_id, {}).get("theme_bindings", [])
+            for binding in bindings:
+                t_idx = theme_index.get(binding["theme"])
+                if t_idx is not None:
+                    bg_word, = struct.unpack_from(">H", c1_mod, THEME_BASE + t_idx * THEME_STRIDE + 4)
+                    ratio = contrast_ratio(fg_rgb, rgb565_to_rgb(bg_word))
+                    if ratio < MIN_ICON_CONTRAST:
+                        failures.append(
+                            f"{label}: color-keyed foreground vs {binding['theme']} canvas "
+                            f"contrast {ratio:.2f}:1 < {MIN_ICON_CONTRAST}:1"
+                        )
 
     if not exact_reverse:
         failures.append("Byte-exact reversal failed")
@@ -215,8 +335,13 @@ def audit_patch(originals, patch, *, strict=True):
             all(lbl["passed"] for lbl in label_results)
             and not any("blank/flat glyph" in f for f in failures)
         ),
-        "icon_legibility": not any("internal contrast" in f or "flat color" in f or "key pixels" in f for f in failures),
+        "icon_legibility": not any(
+            "internal contrast" in f or "flat color" in f or "key pixels" in f or "color-keyed foreground" in f
+            for f in failures
+        ),
         "zero_partial_duplicates": not partial_duplicates,
+        "zero_half_patched_theme_pairs": not half_patched_theme_pairs,
+        "zero_collapsed_distinct_pairs": not collapsed_distinct_pairs,
     }
     report = {
         "schema": 1,
@@ -226,6 +351,9 @@ def audit_patch(originals, patch, *, strict=True):
         "checks": checks,
         "summary": {
             "images_audited": icon_count,
+            "images_checked": images_checked,
+            "images_skipped_too_small": images_skipped_too_small,
+            "images_needs_background_context": images_needs_background_context,
             "glyphs_audited": glyph_count,
             "ramps_audited": len(ramp_results),
             "palette_words_audited": len(palette_results),
@@ -233,6 +361,8 @@ def audit_patch(originals, patch, *, strict=True):
             "max_label_advance_px_font3": max_label_px,
             "min_icon_contrast": round(icon_min_contrast, 2) if icon_min_contrast is not None else None,
             "partially_patched_duplicates": partial_duplicates,
+            "half_patched_theme_pairs": half_patched_theme_pairs,
+            "collapsed_distinct_pairs": collapsed_distinct_pairs,
         },
         "ramps": ramp_results,
         "palettes": palette_results,

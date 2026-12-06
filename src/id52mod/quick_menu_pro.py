@@ -397,14 +397,11 @@ def render_quick_menu_preview(
         "muted": "#5c6f73" if day else "#9b8e7e",
         "rule": "#cdd9d8" if day else "#2a2e33",
     }
-    if font_path and Path(font_path).is_file():
-        font_hdr = ImageFont.truetype(str(font_path), 12)
-        font_row = ImageFont.truetype(str(font_path), 14)
-        font_small = ImageFont.truetype(str(font_path), 10)
-    else:
-        font_hdr = ImageFont.load_default()
-        font_row = ImageFont.load_default()
-        font_small = ImageFont.load_default()
+    from .preview_fonts import load_preview_font_set
+
+    font_hdr, font_row, font_small = load_preview_font_set(
+        font_path, (12, 14, 10), require_cyrillic=(resolved.context.language == "ru"),
+    )
 
     canvas = Image.new("RGB", FRAME_SIZE, palette["bg"])
     draw = ImageDraw.Draw(canvas)

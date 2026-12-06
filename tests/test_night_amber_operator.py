@@ -163,12 +163,14 @@ class OperatorProofTests(unittest.TestCase):
         put_slot(0x3C640 + 4, 521, (173, 153, 315, 173))
 
         for layout_bank, case, slot, y_shift in (
-            (0, 0, 530, 117), (0, 2, 531, 141), (0, 5, 532, 214), (2, 2, 533, 94),
+            (0, 0, 530, 117), (0, 1, 534, 214), (0, 2, 531, 141),
+            (0, 4, 535, 52), (0, 5, 532, 214), (2, 2, 533, 94),
         ):
             put_slot(0x5A960 + layout_bank * 0x30 + case * 4, slot, (0, y_shift, 0, 0))
 
         for layout_bank, case, slot, y_shift, compact in (
-            (0, 0, 540, 0, 0), (0, 2, 541, 24, 0), (0, 5, 542, 214, 1), (2, 2, 543, 94, 1),
+            (0, 0, 540, 0, 0), (0, 1, 544, 97, 0), (0, 2, 541, 24, 0),
+            (0, 4, 545, 52, 1), (0, 5, 542, 214, 1), (2, 2, 543, 94, 1),
         ):
             put_rect(slot * 8, (0, y_shift, 0, 0))
             struct.pack_into(">2I", component, 0x5A9F0 + layout_bank * 0x60 + case * 8,
@@ -176,6 +178,8 @@ class OperatorProofTests(unittest.TestCase):
 
         layouts = operating_layouts(component)
         self.assertEqual(layouts["dual_divider_a"], (0, 184, 319, 185))
+        self.assertEqual(layouts["dual_divider_b"], (0, 119, 319, 120))
+        self.assertEqual(layouts["dual_watch_b"]["b_shift"], 97)
         self.assertEqual(layouts["single"]["meter"], (58, 191))
         self.assertEqual(layouts["single"]["mode_chip"], (202, 188))
         self.assertEqual(layouts["dual_watch"]["mode_b"], (209, 262))
@@ -306,13 +310,15 @@ class OperatorProofTests(unittest.TestCase):
         self.assertEqual(canvas.getpixel((14, 2)), (0, 0, 0))
         self.assertNotEqual(canvas.getpixel((18, 2)), (0, 0, 0))
 
-    def test_ui06_status_icons_meet_contrast_on_factory_strip_matte_and_gallery_has_8_states(self):
+    def test_ui06_status_icons_meet_contrast_on_factory_strip_matte_and_gallery_has_10_states(self):
         from id52mod.status_widgets import STATUS_WIDGETS
         from id52mod.ui_regression import contrast_ratio
         from operator_preview import OPERATING_STATES, STATE_TITLES
         from operator_ui import STYLES, status_icon
 
-        self.assertEqual(len(OPERATING_STATES), 8)
+        self.assertEqual(len(OPERATING_STATES), 10)
+        self.assertIn("dual-watch-b", OPERATING_STATES)
+        self.assertIn("scope-41", OPERATING_STATES)
         self.assertIn("alert-rec", OPERATING_STATES)
         self.assertEqual(set(OPERATING_STATES), set(STATE_TITLES))
 

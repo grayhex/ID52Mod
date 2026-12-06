@@ -1,37 +1,34 @@
-# P1 — ID52 Studio Live (Read-Only USB CI-V Telemetry)
+# P1 — ID52 Studio Live (Read-Only CI-V Telemetry)
 
-> **Safety boundary:** Strictly **READ-ONLY** CI-V queries (`0x03`, `0x04`, `0x15 0x01`, `0x15 0x02`, `0x19 0x00`) on unmodified stock ID-52A/E firmware. All PTT (`0x1C`), retuning (`0x05`–`0x08`/`0x0E`), settings writes (`0x14`/`0x16`/`0x1A`), and undocumented commands are hard-blocked with `CivWriteBlockedError` **before any byte reaches the serial port**.
+> **Safety & offline-phase boundary:** Strictly **READ-ONLY** CI-V queries (`0x03`, `0x04`, `0x15 0x01`, `0x15 0x02`, `0x19 0x00`). All PTT (`0x1C`), retuning (`0x05`–`0x08`/`0x0E`), settings writes (`0x14`/`0x16`/`0x1A`), extra payload bytes, and concatenated/embedded frames (`0xFD` before end or interior `0xFE 0xFE`) are hard-blocked with `CivWriteBlockedError` via `validate_readonly_query_frame()` before a single byte is emitted. Per `AGENTS.md`, **real hardware USB serial access (`--port` / default `pyserial`) is disabled during the offline phase** and deferred until the repository offline restriction is explicitly lifted.
 
 ## 1. Architecture (`SerialCivTransport` + `LiveTelemetrySession`)
 
 - **[src/id52mod/civ_telemetry.py](../src/id52mod/civ_telemetry.py):**
-  - `SerialCivTransport`: optional `pyserial` USB serial transport (`4800`/`9600`/`19200` baud, default `19200`, radio address `0xA6`, host `0xE0`) with defense-in-depth `assert_readonly_command()`, automatic CI-V echo-back discarding, per-frame read timeouts, and automatic reconnect after USB disconnects (`disconnect_count`, `reconnect_count`, `timeout_count`, `echo_frames_discarded`).
-  - Tested deterministically offline via `FakeSerialPort` in [tests/test_studio_live.py](../tests/test_studio_live.py).
+  - `validate_readonly_query_frame()`: validates the entire outgoing CI-V frame, rejects embedded `0xFD` / `0xFE 0xFE` / unexpected payload bytes, and returns canonical rebuilt query bytes.
+  - `SerialCivTransport`: offline-tested CI-V serial state machine (`4800`/`9600`/`19200` baud, configurable `radio_addr` default `0xA6`, host `0xE0`) with CI-V echo-back discarding, read timeouts, and automatic reconnect via an injected `port_factory` (`FakeSerialPort` in [tests/test_studio_live.py](../tests/test_studio_live.py)). The default live `pyserial` backend raises `RuntimeError` during the offline phase.
 - **[src/id52mod/studio_live.py](../src/id52mod/studio_live.py) & [tools/id52_studio_live.py](../tools/id52_studio_live.py):**
-  - Integrates `CivTelemetryPoller` with `ChannelBook`, `RfEventLogger` (SC-02), CSV export, and a loopback-only (`127.0.0.1`, zero external CDN) live dashboard.
-  - Falls back cleanly to imported ST-01 microSD logs (`--fallback`) whenever live transport is absent.
+  - Propagates custom `--radio-addr` (e.g., `0xA4`) uniformly to both transport and `CivTelemetryPoller`.
+  - Measures RX event durations using an injected monotonic clock (`time.monotonic` by default; deterministic controlled clocks in tests) rather than fixed per-poll increments.
+  - Strictly separates `--fallback-log PATH` (imports an owner CSV via `read_csv_text_strict()` supporting UTF-8-SIG and CP932 with `source="imported_log_fallback"`) from `--demo-fallback` (explicitly labeled `source="synthetic_demo_fallback"`), populating dashboard `latest_sample`, benchmark output, and `/api/export.csv` from the same records.
 
-## 2. Offline Mock Verification
+## 2. Offline Verification
 
 ```sh
-# 1. Run deterministic read-only benchmark on mocked transport
-python3 tools/id52_studio_live.py benchmark --samples 20 --out work/live-mock-benchmark.json
+# 1. Run deterministic read-only benchmark on mocked transport (including custom --radio-addr)
+python3 tools/id52_studio_live.py benchmark --radio-addr 0xA4 --samples 20 --out work/live-mock-benchmark.json
 
 # 2. Launch loopback-only live dashboard (127.0.0.1) in mock mode
 python3 tools/id52_studio_live.py serve --port-http 8767
+
+# 3. Inspect a real ST-01 CSV log or explicit synthetic demo fallback
+python3 tools/id52_studio_live.py benchmark --fallback-log path/to/qsolog.csv
+python3 tools/id52_studio_live.py benchmark --demo-fallback
 ```
 
-## 3. Owner-Run Stock-Radio Test Procedure (Unmodified ID-52A/E)
+## 3. Deferred Hardware Test Procedure (Only After Offline Phase Is Lifted)
 
-Prerequisite: install optional `pyserial` (`pip install pyserial`) and connect an unmodified original ID-52A/E via USB data cable (`SET -> Connectors -> USB Serialport Function -> CI-V`, `CI-V Address = A6`, `CI-V Baud Rate = 19200`, `CI-V USB Port = Unlink from [REMOTE]` or `Link`).
-
-1. **Latency & completeness baseline (read-only):**
-   ```sh
-   python3 tools/id52_studio_live.py benchmark --port COM5 --baud 19200 --samples 50 --out work/stock-radio-benchmark.json
-   ```
-   Verify `readonly_commands_only: true`, `writes_sent: 0`, and inspect `latency_ms` (`min`/`avg`/`p95`/`max`), `completeness_pct`, and `echo_frames_discarded`.
-2. **Dual-Watch MAIN vs SUB receiver attribution check:**
-   - Enable Dual Watch with Band A (`MAIN`) on a quiet VHF frequency and Band B (`SUB`) receiving an active local signal (e.g., weather/repeater).
-   - Run `python3 tools/id52_studio_live.py serve --port COM5 --baud 19200` and observe `Frequency`, `Mode`, `Squelch`, and `Relative S-Meter`.
-   - Swap `MAIN` to Band B on the radio front panel (never via software) and record whether `0x03`/`0x04`/`0x15` follow `MAIN` only or report `SUB` activity. Log the observed result in `docs/RESEARCH_LOG.md`.
-3. **Disconnect/reconnect resilience check:** unplug and replug the USB cable during polling and confirm `disconnect_count` / `reconnect_count` increment cleanly without hanging or writing invalid frames.
+Live `--port` hardware serial opening is intentionally blocked while the repository remains in the offline phase (`AGENTS.md`). Once the offline restriction is lifted and optional `pyserial` is enabled, verify unmodified original ID-52A/E hardware (`SET -> Connectors -> USB Serialport Function -> CI-V`, `19200` baud) for:
+1. Read-only latency & completeness baseline (`readonly_commands_only: true`, `writes_sent: 0`).
+2. Dual-Watch MAIN vs SUB receiver attribution (confirming whether `0x03`/`0x04`/`0x15` follow `MAIN` only or report `SUB` activity).
+3. USB cable disconnect/reconnect recovery (`disconnect_count` / `reconnect_count`).

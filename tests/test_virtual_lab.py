@@ -131,6 +131,66 @@ class VirtualLabTests(unittest.TestCase):
             srv.server_close()
             thread.join(timeout=2)
 
+    @unittest.skipUnless(find_spec("PIL"), "requires Pillow")
+    def test_audit44_replay_pause_status_quick_menu_live_refresh_and_cyrillic_fonts(self):
+        from id52mod.preview_fonts import load_preview_font, supports_cyrillic
+
+        # 1. Audit #14: Cyrillic letters stay distinct even when font_path is None or missing.
+        f_none = load_preview_font(None, 14, require_cyrillic=True)
+        f_bad = load_preview_font(Path("/nonexistent/missing-font.otf"), 14, require_cyrillic=True)
+        self.assertTrue(supports_cyrillic(f_none))
+        self.assertTrue(supports_cyrillic(f_bad))
+        self.assertNotEqual(bytes(f_none.getmask("А")), bytes(f_none.getmask("Я")))
+
+        # 2. Audit #11: Instant Replay playing -> paused-for-rx -> playing updates BOTH API status & frame bytes.
+        lab = ID52VirtualLab()
+        lab.apply_event(LabEvent(1000, "screen", {"screen": "instant-replay"}))
+        st_play = lab.snapshot_state()["replay"]
+        self.assertEqual(st_play["status"], "playing")
+        self.assertFalse(st_play["paused"])
+        png_play = lab.render_current_frame().tobytes()
+
+        lab.apply_event(LabEvent(1500, "rx", {"vfo": "A", "level": 11, "squelch_open": True}))
+        st_paused = lab.snapshot_state()["replay"]
+        self.assertEqual(st_paused["status"], "paused-for-rx")
+        self.assertTrue(st_paused["paused"])
+        png_paused = lab.render_current_frame().tobytes()
+        self.assertNotEqual(png_play, png_paused)
+
+        # Clear live RX and resume -> status returns to "playing" and advances position.
+        lab.apply_event(LabEvent(2000, "rx", {"vfo": "A", "level": 0, "squelch_open": False}))
+        lab.apply_event(LabEvent(2500, "replay_advance", {"delta_ms": 2000, "resume": True}))
+        st_resumed = lab.snapshot_state()["replay"]
+        self.assertEqual(st_resumed["status"], "playing")
+        self.assertFalse(st_resumed["paused"])
+        self.assertEqual(st_resumed["position_ms"], 2000)
+        png_resumed = lab.render_current_frame().tobytes()
+        self.assertNotEqual(png_paused, png_resumed)
+
+        # 3. Audit #13: Open Quick Menu reacts immediately to language switch and SD removal.
+        lab2 = ID52VirtualLab()
+        lab2.apply_event(LabEvent(100, "language", {"language": "en"}))
+        lab2.apply_event(LabEvent(200, "key", {"key": "QUICK"}))
+        lab2.apply_event(LabEvent(300, "quick_menu", {"op": "move", "delta": 1}))  # select band_scope
+        self.assertEqual(lab2.snapshot_state()["quick_menu"]["selected_action"], "band_scope")
+        self.assertEqual(lab2.snapshot_state()["quick_menu"]["language"], "en")
+        qm_en_bytes = lab2.render_current_frame().tobytes()
+
+        lab2.apply_event(LabEvent(400, "language", {"language": "ru"}))
+        self.assertEqual(lab2.snapshot_state()["quick_menu"]["language"], "ru")
+        self.assertEqual(lab2.snapshot_state()["quick_menu"]["selected_action"], "band_scope")
+        qm_ru_bytes = lab2.render_current_frame().tobytes()
+        self.assertNotEqual(qm_en_bytes, qm_ru_bytes)
+
+        # Removing SD while Quick Menu is open hides voice_rec and voice_player immediately.
+        self.assertIn("voice_rec", lab2.snapshot_state()["quick_menu"]["visible_actions"])
+        self.assertIn("voice_player", lab2.snapshot_state()["quick_menu"]["visible_actions"])
+        lab2.apply_event(LabEvent(500, "sd", {"present": False}))
+        visible_no_sd = lab2.snapshot_state()["quick_menu"]["visible_actions"]
+        self.assertNotIn("voice_rec", visible_no_sd)
+        self.assertNotIn("voice_player", visible_no_sd)
+        self.assertEqual(lab2.snapshot_state()["quick_menu"]["selected_action"], "band_scope")
+
 
 if __name__ == "__main__":
     unittest.main()

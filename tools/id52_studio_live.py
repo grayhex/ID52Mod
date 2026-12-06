@@ -15,22 +15,28 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from id52mod.civ_telemetry import MockCivTransport, SerialCivTransport
+from id52mod.civ_telemetry import MockCivTransport
+from id52mod.companion_io import parse_qso_log_csv, read_csv_text_strict
 from id52mod.studio_live import LIVE_SAFETY_NOTICE, LiveTelemetrySession, make_studio_live_server
 
 
 def _build_session(args: argparse.Namespace) -> LiveTelemetrySession:
     if args.port:
-        transport = SerialCivTransport(
-            args.port,
-            baudrate=args.baud,
-            timeout_s=args.timeout,
-            radio_addr=int(args.radio_addr, 0),
+        raise SystemExit(
+            "Error: Live hardware USB serial access (--port) is disabled during the offline phase (AGENTS.md). "
+            "Use the default mocked CI-V transport, --fallback-log PATH, or --demo-fallback."
         )
-        return LiveTelemetrySession(transport)
-    if args.fallback:
-        return LiveTelemetrySession(None)
+    if args.fallback_log:
+        try:
+            text, _ = read_csv_text_strict(args.fallback_log, encoding=args.encoding)
+        except ValueError as exc:
+            raise SystemExit(f"Error: {exc}") from exc
+        _, entries = parse_qso_log_csv(text, source_kind="qso_log")
+        return LiveTelemetrySession(None, fallback_entries=entries)
+    if args.demo_fallback:
+        return LiveTelemetrySession(None, use_demo_fallback=True)
     transport = MockCivTransport(
+        radio_addr=int(args.radio_addr, 0),
         frequency_hz=int(round(args.mock_freq_mhz * 1_000_000)),
         smeter_255=args.mock_smeter,
         drop_every_n=args.mock_drop_every,
@@ -70,11 +76,13 @@ def _cmd_serve(args: argparse.Namespace) -> int:
 
 
 def _add_transport_args(p: argparse.ArgumentParser) -> None:
-    p.add_argument("--port", help="Optional real USB serial port (e.g. COM5 or /dev/ttyUSB0). Defaults to mock.")
+    p.add_argument("--port", help="Deferred until offline phase is lifted (AGENTS.md); rejected in offline mode.")
     p.add_argument("--baud", type=int, default=19200, choices=(4800, 9600, 19200))
     p.add_argument("--timeout", type=float, default=0.35)
     p.add_argument("--radio-addr", default="0xA6", help="CI-V transceiver address (default 0xA6 for original ID-52A/E).")
-    p.add_argument("--fallback", action="store_true", help="Run in ST-01 imported log fallback mode (no live transport).")
+    p.add_argument("--fallback-log", help="Import an actual ST-01 QSO/RX log CSV in offline fallback mode.")
+    p.add_argument("--encoding", default="auto", help="CSV encoding for --fallback-log (default: auto [utf-8-sig, cp932]).")
+    p.add_argument("--demo-fallback", action="store_true", help="Run with explicitly labeled synthetic demo fallback data.")
     p.add_argument("--mock-freq-mhz", type=float, default=145.5)
     p.add_argument("--mock-smeter", type=int, default=145)
     p.add_argument("--mock-drop-every", type=int, default=0)

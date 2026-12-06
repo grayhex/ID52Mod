@@ -3,10 +3,10 @@
 > **Offline UI modernization & reverse-engineering toolkit for the original Icom ID-52A / ID-52E (not PLUS)** — verified on official firmware **1.26** and **1.27**, strictly **OFFLINE ONLY — NOT FLASHABLE**.
 
 ![Firmware 1.26 & 1.27](https://img.shields.io/badge/firmware-ID--52A%2FE%201.26%20%26%201.27-0d7a7a?style=flat-square)
-![Coverage 486/842](https://img.shields.io/badge/UI%20rasters-486%20%2F%20842%20(57.7%25)-f5a623?style=flat-square)
-![Typography Inter 4.1](https://img.shields.io/badge/typography-Inter%204.1%20SemiBold%20(414%20glyphs)-1c1f24?style=flat-square)
-![Russian 95 titles](https://img.shields.io/badge/Russian%20labels-95%20verified%20titles-2468b2?style=flat-square)
-![Regression Audit Pass](https://img.shields.io/badge/UI--06%20audit-WCAG%20%2B%208--state%201x%20PASS-2b7a4b?style=flat-square)
+![Coverage 506/842](https://img.shields.io/badge/UI%20rasters-506%20%2F%20842%20(60.1%25)-f5a623?style=flat-square)
+![Typography Inter 4.1](https://img.shields.io/badge/typography-Inter%204.1%20(Fonts%202--4%20%2B%20Freq)-1c1f24?style=flat-square)
+![Russian 97 titles](https://img.shields.io/badge/Russian%20labels-97%20verified%20titles-2468b2?style=flat-square)
+![Regression Audit Pass](https://img.shields.io/badge/UI--06%20audit-WCAG%20%2B%2010--state%201x%20PASS-2b7a4b?style=flat-square)
 ![Status Offline Only](https://img.shields.io/badge/status-OFFLINE%20ONLY%20%E2%80%94%20NOT%20FLASHABLE-c93b32?style=flat-square)
 
 ID52Mod unpacks official firmware archives, builds deterministic, byte-exact reversible patches for verified decoded UI resources, and renders 1× (`320 × 280`) before/after proofs across both native themes (**Daylight / Teal** and **Night / Amber**) and both display branches (**English** and **Russian**).
@@ -15,13 +15,17 @@ ID52Mod unpacks official firmware archives, builds deterministic, byte-exact rev
 
 ## Visual showcase
 
-### Dual Watch & 3×3 Main Menu (Daylight / Teal & Night / Amber)
+### Offline Card-Layout Study & Native 3×3 Main Menu (Daylight / Teal & Night / Amber)
 
-![Daylight / Teal and Night / Amber operator display and main menu](docs/media/current-ui.svg)
+![Offline card-layout operating study and compiled native 3x3 main menu in Daylight / Teal and Night / Amber](docs/media/current-ui.svg)
+
+> *Top panels show the separate **offline card-panel visual study** (`reference-*.png`); actual native firmware Dual Watch renders on a flat white/black canvas with a 1-px horizontal divider (`Y=184` for A MAIN, `Y=119` for B MAIN — exported in the 10-state 1× native galleries). Bottom panels show the compiled native 3×3 Main Menu tiles.*
 
 ### Native `320 × 280` Operating Screens & Russian Settings (`SET`)
 
 ![ID52Mod native 320x280 Band Scope, D-STAR DR, Memory, and Russian Settings menu](docs/media/screens-showcase.svg)
+
+> *Settings (`SET`) selected rows intentionally retain the stock cyan-blue row gradient (`0x9ebf–0x5d9d`) in Night / Amber so selected icons blend seamlessly with the native list bar until full row-bar recoloring is verified.*
 
 ### Band Scope, Active Scan & Separate SC-06 Concept Study (UI-05)
 
@@ -31,22 +35,22 @@ ID52Mod unpacks official firmware archives, builds deterministic, byte-exact rev
 
 ![ID52Mod Virtual Lab simulation harness, Smart Scan Quick Groups, Companion Studio, Audio Tools, and Renesas RX Big-Endian verifier](docs/media/virtual-lab-and-companion-showcase.svg)
 
-> *The vector illustrations above reflect the exact compiled Daylight / Teal and Night / Amber palettes, icons, and traced native layout geometry without distributing proprietary firmware pixels. The bottom-right SC-06 panel is explicitly marked as an offline concept study with no native runtime data bindings. Running the local Builder on your own verified 1.26 or 1.27 archive exports a 1× pixel-exact RGB565 **8-state release gallery** (`state-gallery.html` & `state-gallery-bank-*.png` covering Single VFO, Dual Watch, Memory, D-STAR DR, Band Scope + WF, No-WF Scope, Active Scan, and Low Battery + Active REC + No GPS), the main menu, status strip, settings icons, UI-05 scope/scan assets, all 95 Russian titles, and an automated `regression-report.json`.*
+> *The vector illustrations above reflect the compiled Daylight / Teal and Night / Amber palettes, icons, and traced native layout geometry without distributing proprietary firmware pixels. The bottom-right SC-06 panel is explicitly marked as an offline concept study with no native runtime data bindings. Running the local Builder on your own verified 1.26 or 1.27 archive exports a 1× pixel-exact RGB565 **10-state release gallery** (`state-gallery.html` & `state-gallery-bank-*.png` covering Single VFO, Dual Watch A MAIN `Y=184`, Dual Watch B MAIN `Y=119` + `TSQL`, Memory, D-STAR DR, 31-bin & 41-bin Band Scope + WF, No-WF Scope, Active Scan, and Low Battery + Active REC + No GPS), the main menu, status strip, settings icons, UI-05 scope/scan assets, all 97 Russian titles, and an automated `regression-report.json`.*
 
 ---
 
-## Current UI coverage (`1,095` reversible edits)
+## Current UI coverage (`1,117` reversible edits)
 
 | Surface | Verified offline patch coverage |
 |---|---|
 | **Dual Native Themes** | **Daylight / Teal** (via native **White** background) and **Night / Amber** (via native **Black** background) with **7** harmonized RGB565 text ramps (Ramps 0, 1, 2 in both themes + Night Ramp 4) and **14** verified S-meter & Band Scope palette color words. |
-| **Unified Typography** | **Inter 4.1 SemiBold** across the entire UI: **414** baseline-locked 4-bpp glyphs in Fonts 2 (`18 px` ASCII), 3 (`21 px` ASCII + Russian), and 4 (`27 px` ASCII + Russian), plus **77** Inter frequency masks across all 7 native readout sizes. |
-| **Main Menu & Settings** | All **120** main-menu tiles (Phosphor Duotone icons, 1 px normal / 2 px selected borders, English & Russian Inter labels) and all **106** Settings (`SET`) list icons, checkboxes, and header folder with seamless stock row-gradient matching. |
-| **Operating, DR & Media** | All **38** status-strip states, **50** operating band/mode/`144`/`430`/`MUTE`/`A⚡` badges, **64** D-STAR / DR `TO` & `FROM` widgets, **12** voice recording/playback icons, **8** speaker `ON`/`MUTE` icons, **8** channel-detail compact badges, **6** list right-indicators, **6** softkey caps (`QUICK`/`PTT`/`ENT`), **4** FM Radio headers (`FM RADIO` / `FM РАДИО`), and S-meter colors. |
-| **Band Scope & Scan** | Contrast-audited `scope.grid` (ticks & waterfall side time-markers), `scope.center`, `scope.signal`, `scope.sweep` (live vertical sweep cursor), and `scope.border` (4-edge active focus border); color-keyed UP/LEFT/RIGHT tuning arrows (`0xf81f` preserved); `[F]` FIX & `[S]` Scroll badges; separate dark/light 256-entry waterfalls; and Ramp 2 `SKIP`/`PSKIP` + blinking-decimal Scan proofs. |
-| **Russian Localization** | **95** verified fixed-size Russian titles across Settings (`SET`), Quick Menu, Scan, D-STAR / DR, Display, Sounds, Time, SD Card, Bluetooth, Voice Recording, and Band Scope — reusing the stock **Japanese** display branch while keeping English strings and speech/system-language options untouched. |
-| **Inventory & Integrity** | **486 / 842** native rasters (**57.7%**, **432** caller-qualified across 12 screens), **0** partially patched identical-pixel duplicates (`partially_patched_duplicates == []`), zero bytes modified outside approved UI spans, and byte-exact reversal verified on both **1.26** and **1.27**. |
-| **UI-06 Regression Gate** | Automated `regression-report.json` & `tools/id52_ui.py audit` verifying WCAG 2.1 RGB565 contrast (all 7 text ramps **6.13–16.81:1**, foreground palette words **3.58–16.81:1**, all 486 rasters **>= 2.58:1** and status-strip icons **>= 3.0:1** on factory mattes), label clipping (`max 119 px <= 240 px`), 8-state 1× native galleries, and deterministic builds on **1.26** & **1.27**. |
+| **Typography Scope (`Inter 4.1`)** | **Inter 4.1 SemiBold** replaces **414** baseline-locked 4-bpp glyphs in **Fonts 2 (`18 px` ASCII), 3 (`21 px` ASCII + Russian), and 4 (`27 px` ASCII + Russian)**, plus **77** Inter frequency masks across all 7 native readout sizes. Native screens calling **Font 0** (`34 px` gray2 Memory/DR channel names) or **Font 1** (`14 px` DR `FROM` frequency) continue using the stock firmware Font 0 / Font 1 bitmaps. |
+| **Main Menu & Settings** | All **120** main-menu tiles (Phosphor Duotone icons, 1 px normal / 2 px selected borders, English & Russian Inter labels) and all **106** Settings (`SET`) list icons, checkboxes, and header folder with seamless stock row-gradient matching (`0x9ebf–0x5d9d` cyan-blue selected bar in Night / Amber). |
+| **Operating, DR & Media** | All **38** status-strip states (contrast-hardened Daylight `status_accent` `#085757` & `status_low` `#9e1f19`), **50** operating band/mode/`144`/`430`/`MUTE`/`A⚡` badges, **64** D-STAR / DR `TO` & `FROM` widgets, **12** voice recording/playback icons, **8** speaker `ON`/`MUTE` icons, **8** channel-detail compact badges, **6** list right-indicators, **6** softkey caps (`QUICK`/`PTT`/`ENT`), **4** FM Radio headers (`FM RADIO` / `FM РАДИО`), and S-meter colors. |
+| **Band Scope & Scan** | Contrast-audited `scope.grid` (ticks & waterfall side time-markers), `scope.center`, `scope.signal`, `scope.sweep` (live vertical sweep cursor), and `scope.border` (4-edge active focus border); color-keyed UP/LEFT/RIGHT tuning arrows (`0xf81f` preserved); `[F]` FIX & `[S]` Scroll badges; separate dark/light 256-entry waterfalls; 31-bin & 41-bin scope proofs; and Ramp 2 `SKIP`/`PSKIP` + blinking-decimal Scan proofs. |
+| **Russian Localization** | **97** verified fixed-size Russian titles across Settings (`SET`, with consistent row & section header pairs including `Scope -> Спектр` and `Call Sign -> Позыв.`), Quick Menu (`TX реч.`, `Все SKIP+`/`Все SKIP-`, `Play папка`/`Play файлы`), Scan, D-STAR / DR, Display, Sounds, Time, SD Card, Bluetooth, Voice Recording, and Band Scope — reusing the stock **Japanese** display branch while keeping English strings and speech/system-language options untouched. |
+| **Inventory & Integrity** | **506 / 842** native rasters (**60.1%**, **432** caller-qualified across 12 screens + **74** dual-bank chrome/motif rasters), **0** partially patched duplicates (`partially_patched_duplicates == []`), **0** half-patched theme pairs (`half_patched_theme_pairs == []`), **0** collapsed distinct stock pairs (`collapsed_distinct_pairs == []`), zero bytes modified outside approved UI spans, and byte-exact reversal verified on both **1.26** and **1.27**. |
+| **UI-06 Regression Gate** | Automated `regression-report.json` & `tools/id52_ui.py audit` verifying WCAG 2.1 RGB565 contrast (all 7 text ramps **6.13–16.81:1**, foreground palette words **3.58–16.81:1**, `480` checked `>= 8 × 8` rasters **>= 2.58:1**, `26` strips `< 8 × 8` reported separately), label clipping (`max 119 px <= 240 px`), verified `state-gallery.html` image links, 10-state 1× native galleries, and deterministic builds on **1.26** & **1.27**. |
 
 ---
 

@@ -41,16 +41,22 @@ class UIRegressionTests(unittest.TestCase):
         c4 = bytearray()
         c4.extend(_icon_bytes(8, 8, 0xFFFF, 0x0000))
         c4.extend(_icon_bytes(8, 8, 0x0000, 0xFFFF))
+        c4.extend(struct.pack(">26H", *([0x1111] * 26)))  # id 2: small 2x13 strip A
+        c4.extend(struct.pack(">26H", *([0x2222] * 26)))  # id 3: small 2x13 strip B (distinct!)
+        c4.extend(_icon_bytes(8, 8, 0xF81F, 0x0000))      # id 4: monochrome 0xF81F color-keyed
         self.base = {"component1": bytes(c1), "component4": bytes(c4)}
         self.rasters = [
             (Raster(0, 8, 8), {}),
             (Raster(128, 8, 8), {}),
+            (Raster(256, 2, 13), {}),
+            (Raster(308, 2, 13), {}),
+            (Raster(360, 8, 8), {}),
         ]
         for mocked in (
             patch("id52mod.ui_patch.read_fonts", return_value=("1.27", [])),
             patch("id52mod.ui_patch.native_images", return_value=self.rasters),
             patch("id52mod.ui_regression.inventory",
-                  return_value={"partially_patched_duplicates": []}),
+                  return_value={"partially_patched_duplicates": [], "theme_pairs": [], "image_inventory": []}),
         ):
             mocked.start()
             self.addCleanup(mocked.stop)
@@ -124,10 +130,58 @@ class UIRegressionTests(unittest.TestCase):
             ({"kind": "image", "id": 0, "preserve": []}, _icon_bytes(8, 8, 0xFFFF, 0x03CE)),
         ])
         with patch("id52mod.ui_regression.inventory",
-                   return_value={"partially_patched_duplicates": [{"ids": [0, 99]}]}):
+                   return_value={"partially_patched_duplicates": [{"ids": [0, 99]}], "theme_pairs": [], "image_inventory": []}):
             report = audit_patch(self.base, good_icon, strict=False)
             self.assertFalse(report["passed"])
             self.assertFalse(report["checks"]["zero_partial_duplicates"])
+
+    def test_half_patched_theme_pairs_collapsed_pairs_and_legibility_buckets(self):
+        layout = Layout(self.base)
+        # 1. Half-patched theme pair (Bank 0 id 0 patched, Bank 1 id 1 stock) must fail.
+        only_day = create_patch(layout, [
+            ({"kind": "image", "id": 0, "preserve": []}, _icon_bytes(8, 8, 0xFFFF, 0x03CE)),
+        ])
+        with patch("id52mod.ui_regression.inventory", return_value={
+            "partially_patched_duplicates": [],
+            "theme_pairs": [{"role": 28, "image_ids": [0, 1]}],
+            "image_inventory": [],
+        }):
+            report = audit_patch(self.base, only_day, strict=False)
+            self.assertFalse(report["passed"])
+            self.assertFalse(report["checks"]["zero_half_patched_theme_pairs"])
+            self.assertEqual(len(report["summary"]["half_patched_theme_pairs"]), 1)
+            self.assertEqual(report["summary"]["half_patched_theme_pairs"][0]["role"], 28)
+
+        # 2. Distinct stock rasters (ids 2 and 3) collapsing to identical patched pixels must fail.
+        same_strip = struct.pack(">26H", *([0x3333] * 26))
+        collapsed = create_patch(layout, [
+            ({"kind": "image", "id": 2, "preserve": []}, same_strip),
+            ({"kind": "image", "id": 3, "preserve": []}, same_strip),
+        ])
+        report = audit_patch(self.base, collapsed, strict=False)
+        self.assertFalse(report["passed"])
+        self.assertFalse(report["checks"]["zero_collapsed_distinct_pairs"])
+        self.assertEqual(report["summary"]["collapsed_distinct_pairs"], [[2, 3]])
+        self.assertEqual(report["summary"]["images_skipped_too_small"], 2)
+        self.assertEqual(report["summary"]["images_checked"], 0)
+        # Explicit allowlist permits a documented collapse.
+        allowed_report = audit_patch(self.base, collapsed, strict=True, allowed_collapsed_pairs=[(2, 3)])
+        self.assertTrue(allowed_report["passed"])
+
+        # 3. Single-color 0xF81F icon is counted as needs_background_context (not fabricated 3.0).
+        keyed_patch = create_patch(layout, [
+            ({"kind": "image", "id": 4, "preserve": [0xF81F]}, _icon_bytes(8, 8, 0xF81F, 0x03CE)),
+        ])
+        with patch("id52mod.ui_regression.inventory", return_value={
+            "partially_patched_duplicates": [],
+            "theme_pairs": [],
+            "image_inventory": [{"id": 4, "theme_bindings": [{"theme": "daylight", "role": 412}]}],
+        }):
+            keyed_report = audit_patch(self.base, keyed_patch, strict=True)
+            self.assertTrue(keyed_report["passed"])
+            self.assertEqual(keyed_report["summary"]["images_needs_background_context"], 1)
+            self.assertEqual(keyed_report["summary"]["images_checked"], 0)
+            self.assertIsNone(keyed_report["summary"]["min_icon_contrast"])
 
     def test_cli_audit_subcommand_writes_report_and_enforces_exit_code(self):
         layout = Layout(self.base)

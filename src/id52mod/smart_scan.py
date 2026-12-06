@@ -346,12 +346,9 @@ def render_smart_scan_preview(
         "muted": "#5c6f73" if day else "#9b8e7e",
         "border": "#0d7a7a" if day else "#5a5041",
     }
-    if font_path and Path(font_path).is_file():
-        font_hdr = ImageFont.truetype(str(font_path), 12)
-        font_row = ImageFont.truetype(str(font_path), 13)
-        font_small = ImageFont.truetype(str(font_path), 10)
-    else:
-        font_hdr = font_row = font_small = ImageFont.load_default()
+    from .preview_fonts import load_preview_font_set
+
+    font_hdr, font_row, font_small = load_preview_font_set(font_path, (12, 13, 10))
 
     canvas = Image.new("RGB", FRAME_SIZE, colors["bg"])
     draw = ImageDraw.Draw(canvas)

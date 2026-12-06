@@ -27,16 +27,42 @@ def generate(outdir, font_path, component1, component4, *, exclude_images=()):
     recipe = json.loads(recipe_path.read_text(encoding="utf-8"))
     motif_font = ImageFont.truetype(str(font_path), 24)
     small_font = ImageFont.truetype(str(font_path), 11)
-    for image_id in range(IMAGE_END):
+    for image_id in range(FIRST_MOTIF):
         if image_id in exclude_images:
             continue
         selector = {"kind": "image", "id": image_id, "preserve": {10: [65535], 29: [0]}.get(image_id, [])}
         raster = layout.resolve(selector).raster
-        size = (raster.width, raster.height)
-        if image_id < FIRST_MOTIF:
-            image = chrome(image_id, size)
-        else:
-            image = motif(MOTIFS[image_id - FIRST_MOTIF], size, motif_font, small_font)
+        image = chrome(image_id, (raster.width, raster.height))
+        name = f"image-{image_id:03d}.png"
+        image.save(outdir / name)
+        recipe["edits"].append({"selector": selector, "png": name})
+
+    # Paint BOTH theme banks for motif roles 20..38 (Bank 0 Daylight/Teal on 0xFFFF,
+    # Bank 1 Night/Amber on 0x0000) so no motif theme pair is half-patched.
+    for motif_index, role_name in enumerate(MOTIFS):
+        theme_role = 20 + motif_index
+        for bank in (0, 1):
+            image_id, = struct.unpack_from(">I", c1, THEME_BASE + bank * THEME_STRIDE + THEME_ROLES + theme_role * 4)
+            if image_id in exclude_images:
+                continue
+            selector = {"kind": "image", "id": image_id, "preserve": []}
+            raster = layout.resolve(selector).raster
+            image = motif(role_name, (raster.width, raster.height), motif_font, small_font, bank=bank)
+            name = f"image-{image_id:03d}.png"
+            image.save(outdir / name)
+            recipe["edits"].append({"selector": selector, "png": name})
+
+    # Role 77 (IDs 95 / 483) is the secondary Gateway diamond pair whose Bank 1
+    # raster (483) is pixel-identical in stock firmware to Role 22 Bank 1 (464).
+    # Paint Bank 0 with a distinct subtle diamond tint (preserving stock 40 != 95)
+    # and Bank 1 identically to 464 (preserving zero partially patched duplicates).
+    for bank, role_name in ((0, "gateway-alt"), (1, "gateway")):
+        image_id, = struct.unpack_from(">I", c1, THEME_BASE + bank * THEME_STRIDE + THEME_ROLES + 77 * 4)
+        if image_id in exclude_images:
+            continue
+        selector = {"kind": "image", "id": image_id, "preserve": []}
+        raster = layout.resolve(selector).raster
+        image = motif(role_name, (raster.width, raster.height), motif_font, small_font, bank=bank)
         name = f"image-{image_id:03d}.png"
         image.save(outdir / name)
         recipe["edits"].append({"selector": selector, "png": name})
@@ -70,8 +96,8 @@ def generate_current(outdir, font_path, component1, component4):
     layout = Layout(originals)
     outdir.mkdir(parents=True)
     edits = []
-    # The traced clock pair is owned by the operator pass in the combined recipe.
-    for section, render in (("chrome", partial(generate, exclude_images=(38,))), ("menu", main_menu),
+    # The traced clock pair (Bank 0 ID 38 / Bank 1 ID 462) is owned by the operator pass.
+    for section, render in (("chrome", partial(generate, exclude_images=(38, 462))), ("menu", main_menu),
                             ("operator", partial(operator, compare=False))):
         directory = outdir / section
         render(directory, font_path, component1, component4)
