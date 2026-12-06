@@ -57,6 +57,13 @@ def known_uses(component):
     uses[11].append({"screen": "shared-chrome", "role": "right-indicator", "state": "keyed",
                      "priority": "high", "render_mode": "color-keyed",
                      "evidence": "docs/reverse-engineering/graphics.md"})
+    uses[175].append({"screen": "shared-chrome", "role": "right-indicator", "state": "list-style-2",
+                      "priority": "high", "render_mode": "opaque",
+                      "evidence": "docs/reverse-engineering/operating-layouts.md"})
+    for role, state in ((174, "mr"), (148, "call")):
+        uses[role].append({"screen": "channel-detail", "role": "compact-mode", "state": state,
+                           "priority": "high", "render_mode": "opaque",
+                           "evidence": "docs/reverse-engineering/operating-layouts.md"})
     return uses
 
 

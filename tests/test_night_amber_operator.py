@@ -104,3 +104,102 @@ class OperatorProofTests(unittest.TestCase):
             expected_matte = (255, 255, 255) if bank == 0 else (0, 0, 0)
             self.assertEqual(active.getpixel((0, 0)), expected_matte)
             self.assertEqual(idle.getpixel((48, 15)), expected_matte)
+
+    def test_operating_layouts_extracts_traced_five_state_geometry(self):
+        from operator_ui import GEOMETRY_TABLE, operating_layouts
+
+        component = bytearray(0x5B000)
+
+        def put_rect(offset, bounds):
+            struct.pack_into(">4H", component, GEOMETRY_TABLE + offset, *bounds)
+
+        def put_slot(table_offset, slot, bounds):
+            struct.pack_into(">I", component, table_offset, slot)
+            put_rect(slot * 8, bounds)
+
+        put_rect(0x08, (0, 0, 319, 23))
+        put_rect(0x30, (0, 24, 319, 279))
+        put_rect(0x120, (3, 1, 36, 22))
+        put_rect(0x138, (112, 1, 131, 22))
+        put_rect(0x150, (176, 1, 196, 22))
+        put_rect(0x160, (212, 1, 229, 22))
+        put_rect(0x178, (2, 26, 50, 41))
+        put_rect(0x188, (53, 24, 104, 42))
+        put_rect(0x198, (111, 24, 133, 42))
+        put_rect(0x1A0, (141, 24, 208, 42))
+        struct.pack_into(">H", component, GEOMETRY_TABLE + 0x1E2, 162)
+        put_rect(0x248, (58, 50, 195, 61))
+        put_rect(0x370, (202, 164, 251, 181))
+        put_rect(0x378, (254, 159, 317, 182))
+        put_rect(0x398, (209, 48, 251, 63))
+        put_rect(0x1738, (2, 226, 317, 259))
+        put_rect(0x1A18, (24, 197, 301, 276))
+        component[0x73E4:0x73EA] = bytes((8, 6, 8, 9, 8, 12))
+
+        put_slot(0x40E9C, 500, (0, 184, 319, 185))
+        put_slot(0x40EA0, 501, (0, 119, 319, 120))
+        put_slot(0x3DE20 + 4, 502, (10, 58, 310, 113))
+        struct.pack_into(">2I", component, 0x3DE20 + 0x10, 6, 0)
+        put_slot(0x3DE20 + 28 + 4, 503, (10, 58, 310, 113))
+        struct.pack_into(">2I", component, 0x3DE20 + 28 + 0x10, 6, 0)
+        put_slot(0x3DE20 + 3 * 28 + 4, 504, (44, 55, 223, 88))
+        struct.pack_into(">2I", component, 0x3DE20 + 3 * 28 + 0x10, 3, 0)
+        put_slot(0x3E600 + 4, 505, (10, 56, 310, 111))
+        struct.pack_into(">2I", component, 0x3E600 + 0x10, 6, 0)
+        put_slot(0x3E9F0 + 4, 506, (2, 126, 317, 159))
+        struct.pack_into(">2I", component, 0x3E9F0 + 0x10, 0, 1)
+
+        put_slot(0x3B700, 510, (1, 54, 318, 174))
+        put_slot(0x3B6C0, 511, (1, 114, 318, 114))
+        put_slot(0x3B6E0, 512, (55, 54, 55, 174))
+        put_slot(0x3BD60, 513, (2, 55, 54, 113))
+        put_slot(0x3BD40, 514, (2, 65, 54, 102))
+        put_slot(0x3C040 + 4, 515, (58, 57, 315, 90))
+        put_slot(0x3BFC0 + 4, 516, (58, 91, 315, 113))
+        put_slot(0x3C180, 517, (2, 115, 54, 173))
+        put_slot(0x3C160, 518, (2, 135, 54, 153))
+        put_slot(0x3C740 + 4, 519, (58, 117, 315, 150))
+        put_slot(0x3C8E0 + 4, 520, (58, 151, 162, 173))
+        put_slot(0x3C640 + 4, 521, (173, 153, 315, 173))
+
+        for layout_bank, case, slot, y_shift in (
+            (0, 0, 530, 117), (0, 2, 531, 141), (0, 5, 532, 214), (2, 2, 533, 94),
+        ):
+            put_slot(0x5A960 + layout_bank * 0x30 + case * 4, slot, (0, y_shift, 0, 0))
+
+        for layout_bank, case, slot, y_shift, compact in (
+            (0, 0, 540, 0, 0), (0, 2, 541, 24, 0), (0, 5, 542, 214, 1), (2, 2, 543, 94, 1),
+        ):
+            put_rect(slot * 8, (0, y_shift, 0, 0))
+            struct.pack_into(">2I", component, 0x5A9F0 + layout_bank * 0x60 + case * 8,
+                             0xFFE00000 + GEOMETRY_TABLE + slot * 8, compact << 24)
+
+        layouts = operating_layouts(component)
+        self.assertEqual(layouts["dual_divider_a"], (0, 184, 319, 185))
+        self.assertEqual(layouts["single"]["meter"], (58, 191))
+        self.assertEqual(layouts["single"]["mode_chip"], (202, 188))
+        self.assertEqual(layouts["dual_watch"]["mode_b"], (209, 262))
+        self.assertEqual(layouts["memory"]["ch_rect"], (254, 183, 317, 206))
+        self.assertEqual(layouts["dr"]["frame"], (1, 54, 318, 174))
+        self.assertEqual(layouts["scope"]["meter"], (58, 144))
+        self.assertEqual(layouts["scope"]["mode_chip"], (209, 142))
+
+    def test_draw_native_text_maps_ramp_and_clips_to_bounds(self):
+        from PIL import Image
+        from operator_preview import draw_native_text
+
+        ramp = rgb_row(rgb565_ramp(color("#f2c46d"), color("#000000")), "rgb565be")
+        glyph_a = SimpleNamespace(advance=16, top=1, raster=Raster(0, 16, 1, "gray4"))
+        glyph_space = SimpleNamespace(advance=4, top=0, raster=None)
+        font = SimpleNamespace(
+            line_height=4,
+            glyph=lambda _pixels, ch: {"A": glyph_a, " ": glyph_space}.get(ch),
+        )
+        canvas = Image.new("RGB", (24, 8), "#333333")
+        pixels = bytes.fromhex("0123456789abcdef")
+        draw_native_text(canvas, pixels, font, "A A", (2, 1, 12, 5), ramp)
+        # First 11 pixels of the 16 px glyph fit in x=2..12; x=13 stays untouched.
+        self.assertEqual(canvas.crop((2, 2, 13, 3)).tobytes(), ramp[:11 * 3])
+        self.assertEqual(canvas.getpixel((13, 2)), (51, 51, 51))
+        with self.assertRaisesRegex(ValueError, "lacks glyphs"):
+            draw_native_text(canvas, pixels, font, "?", (0, 0, 10, 5), ramp)

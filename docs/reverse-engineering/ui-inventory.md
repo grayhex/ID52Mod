@@ -19,7 +19,7 @@ The combined artwork generator writes the same report to `current-ui/coverage.js
 
 Each row records geometry, byte extent, pixel hash, theme bindings, known screen uses, state, rendering mode, visual priority, preserved recipe words, identical-pixel IDs and shared-extent IDs. A role use includes the table offset and a link to the relevant trace. The display palette binding alone establishes a relationship between images and themes. A screen name requires a qualified caller.
 
-The theme image directory follows the text ramps at record-relative offset `0x4cc` and extends to the next record at stride `0xbbc`. The report reads all 444 words in each directory and records pairs by role index. Individual call sites for many of those indices remain open. The [graphics trace](graphics.md) corroborates the lookup formula. The [main-menu trace](main-menu.md) qualifies its six role fields and ten concepts. The [operator trace](operator.md) qualifies the battery, band, mode and status groups.
+The theme image directory follows the text ramps at record-relative offset `0x4cc` and extends to the next record at stride `0xbbc`. The report reads all 444 words in each directory and records pairs by role index. Individual call sites for many of those indices remain open. The [graphics trace](graphics.md) corroborates the lookup formula. The [main-menu trace](main-menu.md) qualifies its six role fields and ten concepts. The [operator trace](operator.md) qualifies the battery, band, mode and status groups. The [operating-layouts trace](operating-layouts.md) qualifies the list-style-2 right-indicator pair (role 175) and the channel-detail compact `MR`/`CALL` badges (roles 174 and 148).
 
 `replace` identifies images with a traced UI use eligible for the existing artwork workflow. `unresolved` identifies images whose screen caller remains open, including authored motifs with an untraced runtime role. An image can have replacement artwork and still require caller research. The visual priority for unresolved images stays explicit until their use is established.
 
@@ -32,10 +32,11 @@ Physical alias groups require the same byte extent. Identical-pixel groups requi
 | Main menu | 120 | 120 | 0 |
 | Operating badges | 38 | 38 | 0 |
 | Status strip | 38 | 38 | 0 |
-| Shared keyed indicator | 2 | 2 | 0 |
-| Unresolved screen caller | 644 | 54 | 590 |
-| Total | 842 | 252 | 590 |
+| Shared chrome indicators (roles 11, 175) | 4 | 4 | 0 |
+| Channel-detail compact badges (roles 148, 174) | 4 | 4 | 0 |
+| Unresolved screen caller | 638 | 54 | 584 |
+| Total | 842 | 258 | 584 |
 
-The two shared indicators use role 11 through the traced color-key path. Their recipe masks retain the declared matte words. The [complete status-strip registry](status-strip.md) adds six newly traced widget families. Other chrome and motif screen uses remain open. The table counts image IDs. Future images used by multiple traced surfaces will appear in each relevant surface count.
+The four shared chrome indicators cover role 11 (IDs `10` / `29`, color-keyed path) and role 175 (IDs `193` / `581`, opaque list-style-2 path at `0xfff091d6`); both retain the declared matte words. The [complete status-strip registry](status-strip.md) adds six newly traced widget families, and the [operating-layouts trace](operating-layouts.md) qualifies the channel-detail compact `MR` and `CALL` pairs (roles 174 and 148, IDs `192` / `580` and `166` / `554`). Other chrome and motif screen uses remain open. The table counts image IDs. Future images used by multiple traced surfaces will appear in each relevant surface count.
 
-The current stock data contains 24 identical-pixel groups and no shared image extents. Six duplicate groups mix selected and stock descriptors. The report preserves those distinctions so follow-up UI-03 work can establish each caller and its drawing mode before choosing replacement artwork. Settings, scan and D-STAR screen assignments remain research targets.
+The current stock data contains 24 identical-pixel groups and no shared image extents. All six previously partially patched duplicate groups are now resolved (`partially_patched_duplicates == []`) with corroborated call-site traces in both 1.26 and 1.27; the remaining 18 identical-pixel groups remain completely stock until their callers are traced. Settings, scan and D-STAR icon assignments remain research targets.

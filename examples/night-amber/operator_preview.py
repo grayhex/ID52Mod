@@ -108,6 +108,39 @@ def draw_frequency(canvas, pixels, glyphs, text, position, *, ramp=None, ink=Non
         x += glyph.advance
 
 
+def draw_native_text(canvas, pixels, font, text, bounds, ramp, *, align="left"):
+    """Render compiled native font glyphs into bounds using a 16-level RGB565 ramp."""
+    left, top, right, bottom = bounds
+    glyphs = [font.glyph(pixels, character) for character in text]
+    if any(glyph is None for glyph in glyphs):
+        missing = "".join(ch for ch, glyph in zip(text, glyphs) if glyph is None)
+        raise ValueError(f"Font lacks glyphs for {missing!r}")
+    total_width = sum(glyph.advance for glyph in glyphs)
+    box_w = right - left + 1
+    box_h = bottom - top + 1
+    if align == "center":
+        x = left + max(0, (box_w - total_width) // 2)
+    elif align == "right":
+        x = max(left, right + 1 - total_width)
+    else:
+        x = left
+    y0 = top + max(0, (box_h - font.line_height) // 2)
+    for glyph in glyphs:
+        if x > right:
+            break
+        if glyph.raster is not None:
+            cell = image(pixels, glyph.raster).convert("L")
+            indexed = Image.frombytes("P", cell.size, cell.point(lambda value: value // 17).tobytes())
+            indexed.putpalette(ramp)
+            rgb = indexed.convert("RGB")
+            gx, gy = x, y0 + glyph.top
+            crop_right = min(rgb.width, right - gx + 1)
+            crop_bottom = min(rgb.height, bottom - gy + 1)
+            if crop_right > 0 and crop_bottom > 0:
+                canvas.paste(rgb.crop((0, 0, crop_right, crop_bottom)), (gx, gy))
+        x += glyph.advance
+
+
 def meter(canvas, component, bank, origin, segments, level):
     colors = theme_words(component, bank)
     active, idle = (colors[PALETTE_COLORS[f"operator.meter-{role}"]] for role in ("active", "idle"))
@@ -120,32 +153,131 @@ def meter(canvas, component, bank, origin, segments, level):
         x += width + 2
 
 
-def native_screen(layout, data, bank, ids, cells, geometry, small, *, scope):
+def _draw_status_strip(canvas, layout, data, bank, ids, layouts, small):
+    c1, c4 = data["component1"], data["component4"]
+    colors = theme_words(c1, bank)
+    draw = ImageDraw.Draw(canvas)
+    draw.rectangle(layouts["status_bar"], fill=colors[0])
+    for role in ("battery", "bt", "gps", "sd"):
+        canvas.paste(image(c4, layout.images[ids[role]]), layouts[role])
+    draw.text((315, 8), "12:34", font=small, fill=REFERENCE_SURFACES[bank]["ink"], anchor="ra")
+
+
+def _draw_top_indicators(canvas, layout, data, bank, rf_label, layouts, y_shift=0, dup_label=None):
+    c1, c4 = data["component1"], data["component4"]
+    ramp = native_ramp(c1, bank, 0)
+    font = layout.fonts[2]
+    l, t, r, b = layouts["rf_mode"]
+    draw_native_text(canvas, c4, font, rf_label, (l, t + y_shift, r, b + y_shift), ramp)
+    if dup_label:
+        l, t, r, b = layouts["dup"]
+        draw_native_text(canvas, c4, font, dup_label, (l, t + y_shift, r, b + y_shift), ramp)
+
+
+def native_state_screen(layout, data, bank, ids, layouts, small, state, language="english"):
+    """Render one of the five traced operating screens at exact 1× native coordinates."""
     c1, c4 = data["component1"], data["component4"]
     colors = theme_words(c1, bank)
     canvas = Image.new("RGB", FRAME, colors[2])
     draw = ImageDraw.Draw(canvas)
-    draw.rectangle((0, 0, 319, 23), fill=colors[0])
+    _draw_status_strip(canvas, layout, data, bank, ids, layouts, small)
 
-    battery, channel, vfo, scope_vfo, bt, gps, sd = (cell[:2] for cell in cells)
-    frequencies, meters, segments, shift = geometry
-    positions = {"battery": battery, "active": channel, "vfo": scope_vfo if scope else vfo,
-                 "bt": bt, "gps": gps, "sd": sd}
-    if not scope:
-        positions["idle"] = (channel[0], channel[1] + shift)
-    draw.text((315, 8), "12:34", font=small, fill=REFERENCE_SURFACES[bank]["ink"], anchor="ra")
-    for (bounds, size, y_shift, style), sample in zip(frequencies[:1] if scope else frequencies,
-                                                     ("145.500", "433.500")):
-        draw_frequency(canvas, c4, layout.frequency_glyphs[size], sample, (bounds, y_shift),
-                       ramp=native_ramp(c1, bank, style))
-    if scope:
+    russian = language == "japanese-to-russian"
+    text_font = layout.fonts[3]
+    small_font = layout.fonts[2]
+    ramp0 = native_ramp(c1, bank, 0)
+    ramp1 = native_ramp(c1, bank, 1)
+    band_origin = layouts["band_chip"][:2]
+    segments = layouts["segments"]
+
+    if state == "single-vfo":
+        spec = layouts["single"]
+        canvas.paste(image(c4, layout.images[ids["main_active"]]), band_origin)
+        _draw_top_indicators(canvas, layout, data, bank, "FM", layouts)
+        bounds, size, style = spec["freq"]
+        draw_frequency(canvas, c4, layout.frequency_glyphs[size], "145.500",
+                       (bounds, 0), ramp=native_ramp(c1, bank, style))
+        meter(canvas, c1, bank, spec["meter"], segments, 9)
+        canvas.paste(image(c4, layout.images[ids["vfo"]]), spec["mode_chip"])
+        clock_text = "12 МАЯ 2026 12:34" if russian else "2026/05/12 12:34"
+        draw_native_text(canvas, c4, text_font, clock_text, spec["bottom_clock"], ramp1, align="center")
+
+    elif state == "dual-watch":
+        spec = layouts["dual_watch"]
+        shift = layouts["dual_shift"]
+        canvas.paste(image(c4, layout.images[ids["active"]]), band_origin)
+        _draw_top_indicators(canvas, layout, data, bank, "FM", layouts, y_shift=0)
+        bounds_a, size_a, style_a = spec["freq_a"]
+        draw_frequency(canvas, c4, layout.frequency_glyphs[size_a], "145.500",
+                       (bounds_a, 0), ramp=native_ramp(c1, bank, style_a))
+        meter(canvas, c1, bank, spec["meter_a"], segments, 8)
+        canvas.paste(image(c4, layout.images[ids["vfo"]]), spec["mode_a"])
+        draw.rectangle(layouts["dual_divider_a"], fill=colors[3])
+        canvas.paste(image(c4, layout.images[ids["idle"]]), (band_origin[0], band_origin[1] + shift))
+        _draw_top_indicators(canvas, layout, data, bank, "DV", layouts, y_shift=shift)
+        bounds_b, size_b, style_b = spec["freq_b"]
+        draw_frequency(canvas, c4, layout.frequency_glyphs[size_b], "433.500",
+                       (bounds_b, shift), ramp=native_ramp(c1, bank, style_b))
+        meter(canvas, c1, bank, spec["meter_b"], segments, 0)
+        canvas.paste(image(c4, layout.images[ids["compact_vfo"]]), spec["mode_b"])
+
+    elif state == "memory":
+        spec = layouts["memory"]
+        canvas.paste(image(c4, layout.images[ids["main_active"]]), band_origin)
+        _draw_top_indicators(canvas, layout, data, bank, "FM", layouts, dup_label="D-")
+        bounds, size, style = spec["freq"]
+        draw_frequency(canvas, c4, layout.frequency_glyphs[size], "145.625",
+                       (bounds, 0), ramp=native_ramp(c1, bank, style))
+        ch_name = "РЕПИТЕР 2М" if russian else "LOCAL RPT 2M"
+        draw_native_text(canvas, c4, text_font, ch_name, spec["name_rect"],
+                         native_ramp(c1, bank, spec["name_ramp"]), align="center")
+        meter(canvas, c1, bank, spec["meter"], segments, 7)
+        canvas.paste(image(c4, layout.images[ids["mr"]]), spec["mode_chip"])
+        draw_native_text(canvas, c4, text_font, "012", spec["ch_rect"], ramp0, align="right")
+
+    elif state == "dr":
+        spec = layouts["dr"]
+        canvas.paste(image(c4, layout.images[ids["main_active"]]), band_origin)
+        _draw_top_indicators(canvas, layout, data, bank, "DV", layouts)
+        draw.rectangle(spec["frame"], outline=colors[4])
+        draw.rectangle(spec["h_divider"], fill=colors[4])
+        draw.rectangle(spec["v_divider"], fill=colors[4])
+        draw.rectangle(spec["to_bg"], fill=colors[2])
+        draw.rectangle(spec["from_bg"], fill=colors[2])
+        canvas.paste(image(c4, layout.images[ids["dr_to"]]), spec["to_icon"][:2])
+        canvas.paste(image(c4, layout.images[ids["dr_from"]]), spec["from_icon"][:2])
+        to_name = "ВСЕМ СТАНЦИЯМ" if russian else "Use Reflector"
+        to_call = "CQCQCQ"
+        from_name = "МОСКВА РЕПИТЕР" if russian else "Tokyo Repeater"
+        draw_native_text(canvas, c4, text_font, to_name, spec["to_name"], ramp0)
+        draw_native_text(canvas, c4, small_font, to_call, spec["to_call"], ramp1)
+        draw_native_text(canvas, c4, text_font, from_name, spec["from_name"], ramp0)
+        draw_native_text(canvas, c4, small_font, "439.200", spec["from_freq"], ramp1)
+        draw_native_text(canvas, c4, small_font, "JP1YIU B", spec["from_call"], ramp1, align="right")
+        meter(canvas, c1, bank, spec["meter"], segments, 6)
+        canvas.paste(image(c4, layout.images[ids["dr"]]), spec["mode_chip"])
+
+    elif state == "scope":
+        spec = layouts["scope"]
+        canvas.paste(image(c4, layout.images[ids["main_active"]]), band_origin)
+        _draw_top_indicators(canvas, layout, data, bank, "FM", layouts)
+        bounds, size, style = spec["freq"]
+        draw_frequency(canvas, c4, layout.frequency_glyphs[size], "145.500",
+                       (bounds, 0), ramp=native_ramp(c1, bank, style))
+        meter(canvas, c1, bank, spec["meter"], segments, 8)
+        canvas.paste(image(c4, layout.images[ids["compact_vfo"]]), spec["mode_chip"])
         plot(canvas, c1, bank)
+        span_text = "ОБЗОР 100к" if russian else "SPAN 100k"
+        draw_native_text(canvas, c4, text_font, span_text, (141, 24, 315, 44), ramp1, align="right")
+
     else:
-        for origin, level in zip(meters, (8, 0)):
-            meter(canvas, c1, bank, origin, segments, level)
-    for role, origin in positions.items():
-        canvas.paste(image(c4, layout.images[ids[role]]), origin)
+        raise ValueError(f"Unknown operating screen state: {state}")
     return canvas
+
+
+def native_screen(layout, data, bank, ids, layouts, small, *, scope):
+    return native_state_screen(layout, data, bank, ids, layouts, small,
+                               "scope" if scope else "dual-watch", "english")
 
 
 def reference_panel(canvas, bounds, style):
@@ -200,21 +332,28 @@ def reference_screen(layout, data, bank, ids, segments, small):
     return canvas
 
 
-def comparisons(outdir, layout, modified, ids, cells, geometry, small):
+OPERATING_STATES = ("single-vfo", "dual-watch", "memory", "dr", "scope")
+LANGUAGES = ("english", "japanese-to-russian")
+
+
+def comparisons(outdir, layout, modified, ids, layouts, small):
     outdir.mkdir()
     for bank, theme in enumerate(THEMES):
-        for scope in (False, True):
-            board = Image.new("RGB", (652, 304), "#15171b")
-            title = ImageDraw.Draw(board)
-            for column, data in enumerate((layout.originals, modified)):
-                x = column * 332
-                title.text((x + 5, 5), ("Stock resources", theme)[column],
-                           font=small, fill="#d8cfc0")
-                board.paste(native_screen(layout, data, bank, ids[bank], cells, geometry, small,
-                                          scope=scope), (x, 24))
-            name = "scope" if scope else "dual-watch"
-            board.save(outdir / f"{name}-bank-{bank}.png")
-        design = reference_screen(layout, modified, bank, ids[bank], geometry[2], small)
+        for state in OPERATING_STATES:
+            for language in LANGUAGES:
+                board = Image.new("RGB", (652, 304), "#15171b")
+                title = ImageDraw.Draw(board)
+                branch = "English" if language == "english" else "Russian"
+                for column, data in enumerate((layout.originals, modified)):
+                    x = column * 332
+                    label = f"Stock · {state} · {branch}" if column == 0 else f"{theme} · {state} · {branch}"
+                    title.text((x + 5, 5), label, font=small, fill="#d8cfc0")
+                    board.paste(native_state_screen(layout, data, bank, ids[bank], layouts, small,
+                                                    state, language), (x, 24))
+                board.save(outdir / f"{state}-bank-{bank}-{language}.png")
+                if language == "english" and state in ("dual-watch", "scope"):
+                    board.save(outdir / f"{state}-bank-{bank}.png")
+        design = reference_screen(layout, modified, bank, ids[bank], layouts["segments"], small)
         design.save(outdir / f"reference-bank-{bank}.png")
 
     strip = Image.new("RGB", (600, 128), "#15171b")

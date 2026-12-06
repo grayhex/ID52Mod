@@ -9,7 +9,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from id52mod.resources import Raster
-from id52mod.ui_inventory import ROLE_COUNT, THEME_ROLES, export_inventory, inventory
+from id52mod.ui_inventory import ROLE_COUNT, THEME_ROLES, export_inventory, inventory, known_uses
 from id52mod.ui_patch import Layout, THEME_BASE, THEME_STRIDE
 
 
@@ -67,3 +67,21 @@ class InventoryTests(unittest.TestCase):
             self.assertIn("operating", (directory / "index.html").read_text())
             with self.assertRaises(FileExistsError):
                 export_inventory(directory, self.layout, report)
+
+    def test_known_uses_qualifies_resolved_duplicate_roles(self):
+        uses = known_uses(bytearray(0x50000))
+        self.assertEqual(uses[175], [{
+            "screen": "shared-chrome", "role": "right-indicator", "state": "list-style-2",
+            "priority": "high", "render_mode": "opaque",
+            "evidence": "docs/reverse-engineering/operating-layouts.md",
+        }])
+        self.assertEqual(uses[174], [{
+            "screen": "channel-detail", "role": "compact-mode", "state": "mr",
+            "priority": "high", "render_mode": "opaque",
+            "evidence": "docs/reverse-engineering/operating-layouts.md",
+        }])
+        self.assertEqual(uses[148], [{
+            "screen": "channel-detail", "role": "compact-mode", "state": "call",
+            "priority": "high", "render_mode": "opaque",
+            "evidence": "docs/reverse-engineering/operating-layouts.md",
+        }])
