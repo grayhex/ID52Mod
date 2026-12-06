@@ -78,3 +78,43 @@ class ContainerAuditTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("MD5 mismatch", result.stderr)
             self.assertEqual(result.stdout, "")
+
+    def test_inspect_regional_config_readonly_script_counts_aligned_and_subcpu_peripherals(self):
+        sys.path.insert(0, str(ROOT / "tools"))
+        import inspect_regional_config
+
+        c1 = bytearray(0x60000)
+        c1[0:8] = b"1.27-000"
+        c1[9:17] = b"3.31    "
+        c1[0x12:0x1B] = b"CTCSS AGC"
+        c1[0x1C:0x2C] = b"DX3867 V4.01    "
+        c1[0x474:0x474 + 39] = b"Smalight OS     for RX600(BIG)  Ver3.10"
+        c1[0x592ED:0x592ED + 7] = b"GRP_FS:"
+        c1[0x5B89A:0x5B89F] = b"Adj:\0"
+        c1[0x5B89F:0x5B8A4] = b"Mat:\0"
+        struct.pack_into(">I", c1, 0x1000, 146_000_000)
+        struct.pack_into(">I", c1, 0x1004, 148_000_000)
+
+        c2 = bytearray(0x400)
+        struct.pack_into("<4I", c2, 0, 0x20002000, 0x08001019, 0x08002001, 0x0800200B)
+        # Populate 32 Cortex-M0+ external IRQ vectors (0x40..0xbf) plus 16 nonzero words
+        # immediately past the vector table (0xc0..0xff) to verify the 32-IRQ boundary.
+        for irq_idx in range(32):
+            struct.pack_into("<I", c2, 0x40 + irq_idx * 4, 0x08002101 + irq_idx * 2)
+        for extra_idx in range(16):
+            struct.pack_into("<I", c2, 0xC0 + extra_idx * 4, 0xDEADBEEF)
+        struct.pack_into("<2I", c2, 0x100, 0x50000400, 0x40013000)  # GPIOB, SPI1
+
+        report = inspect_regional_config.inspect_components(bytes(c1), bytes(c2))
+        self.assertEqual(report["mode"], "READ_ONLY_OFFLINE_FEASIBILITY")
+        self.assertEqual(report["component1"]["rtos_banner_offset"], "0x000474")
+        self.assertEqual(report["component1"]["adj_label_offset"], "0x05b89a")
+        self.assertEqual(report["component1"]["mat_label_offset"], "0x05b89f")
+        self.assertEqual(report["component1"]["frequency_literal_counts_be_u32"]["146_mhz_eur_vhf_high"]["aligned_u32_matches"], 1)
+        self.assertEqual(report["component1"]["frequency_literal_counts_be_u32"]["148_mhz_usa_vhf_high"]["aligned_u32_matches"], 1)
+        self.assertIn("do NOT prove TX-limit table membership", report["component1"]["frequency_literal_caveat"])
+        self.assertEqual(report["component2"]["initial_sp"], "0x20002000")
+        self.assertEqual(report["component2"]["populated_irq_vectors"], 32)
+        self.assertEqual(report["component2"]["stm32l0_peripheral_literal_refs"]["GPIOB@0x50000400"], 1)
+        self.assertEqual(report["component2"]["stm32l0_peripheral_literal_refs"]["SPI1@0x40013000"], 1)
+        self.assertEqual(report["component2"]["frequency_literal_hits_any_endian"], 0)

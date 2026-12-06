@@ -40,10 +40,11 @@
 ### 3.1 Firmware-update edition tags vs actual regional configuration (**Observed**)
 
 - The `"E"` in `52E125.dat` / `52E126.dat` / `52E127.dat` and in component 2's `"3.02-E00"` / `"1.01-E00"` header tag identifies the **Export / International firmware edition** shared across ID-52A and ID-52E units — **not** an EUR-only regional lock.
-- Inside a single decoded `component1.bin` (`1.26` and `1.27`), big-endian 32-bit frequency constants (`u32` Hz) simultaneously cover **both** European and North American amateur band edges as well as the documented dual-band RX edges:
-  - VHF TX edges: `144,000,000 Hz` (`37` occurrences), `146,000,000 Hz` EUR top (`15`), `148,000,000 Hz` USA top (`5`).
-  - UHF TX edges: `430,000,000 Hz` (`43`), `440,000,000 Hz` EUR top (`23`), `450,000,000 Hz` USA top (`7`).
+- Running the checked-in read-only script [`tools/inspect_regional_config.py`](../../tools/inspect_regional_config.py) on both decoded official **1.26** and **1.27** `component1.bin` produces **identical 4-byte-aligned** big-endian `u32` Hz literal counts (`aligned_u32_matches == unaligned_matches` for all 12 frequencies across both releases):
+  - VHF edges: `144,000,000 Hz` (`37`), `146,000,000 Hz` (`15`), `148,000,000 Hz` (`5`).
+  - UHF edges: `430,000,000 Hz` (`43`), `440,000,000 Hz` (`23`), `450,000,000 Hz` (`7`).
   - RX edges: `108 MHz` (`18`), `137 MHz` (`17`), `174 MHz` (`2`), `225 MHz` (`10`), `375 MHz` (`18`), `479 MHz` (`7`).
+- **Competing explanations & caveat:** Matching 32-bit big-endian Hz literals in `component1.bin` **do not by themselves establish TX-limit table membership**. Individual occurrences can belong to default VFO initialization presets, program-scan band edges, repeater-offset/band-switching tables, display formatting constants, or RX band bounds. The conclusion that a single international image supports multiple regions rests primarily on Icom distributing the same `52E127.dat` package for both ID-52A (USA) and ID-52E (EUR), corroborated by the presence of the `Mat:` / `Adj:` diagnostic block and both EUR and USA band-edge constants in one image.
 - Updating official firmware preserves the radio's regional identity because the update image does not overwrite the hardware strap state or factory adjustment area.
 
 ### 3.2 Hardware diode-matrix & calibration diagnostics (**Observed**)
@@ -76,7 +77,18 @@ Even though the international `component1.bin` architecture interprets hardware 
 
 ---
 
-## 5. Recommended Next Research Steps (Strictly Read-Only & Receive-Only)
+## 5. Reproduce (Strictly Read-Only & Offline)
+
+Unpack verified official `52E126.dat` and `52E127.dat` into private local directories (`$lab/v126`, `$lab/v127`) using `tools/id52_unpack.py`, then run:
+
+```sh
+python3 tools/inspect_regional_config.py "$lab/v126/component1.bin" "$lab/v126/component2.bin" --out "$lab/regional-126.json"
+python3 tools/inspect_regional_config.py "$lab/v127/component1.bin" "$lab/v127/component2.bin" --out "$lab/regional-127.json"
+```
+
+Verify that `component2` (`sha256`, `initial_sp`, `reset_vector`, `stm32l0_peripheral_literal_refs`, `frequency_literal_hits_any_endian == 0`), `rtos_banner_offset` (`0x000474`), `adj_label_offset` (`0x05b89a`), `mat_label_offset` (`0x05b89f`), and all 12 `frequency_literal_counts_be_u32` entries match identically across 1.26 and 1.27.
+
+## 6. Recommended Next Research Steps (Strictly Read-Only & Receive-Only)
 
 - Reuse the newly corroborated **Smalight OS for RX600(BIG) Ver3.10** (`0x00000474`) and **STM32L0xx Sub CPU** (`component2.bin`) architectural findings in [native-dev-toolkit.md](native-dev-toolkit.md) and [container-and-startup.md](container-and-startup.md) to complete RTOS task/stack ownership mapping for receive-only / UI research.
 - Keep regional TX limits, `Adj:` calibration, and diode-matrix handling strictly read-only and unmodified.
