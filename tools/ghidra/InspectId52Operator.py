@@ -15,7 +15,7 @@ for name, first, last in (
     ("Battery status slot", 0xfff165a4, 0xfff165c9),
     ("USB COM status", 0xfff165ca, 0xfff165fe),
     ("VOX status", 0xfff165ff, 0xfff16634),
-    ("Keyboard status", 0xfff1666c, 0xfff166a2),
+    ("Radio status", 0xfff1666c, 0xfff166a2),
     ("Picture status", 0xfff166a3, 0xfff166d9),
     ("Sound status", 0xfff16712, 0xfff16748),
     ("Clock status", 0xfff1678c, 0xfff167c2),

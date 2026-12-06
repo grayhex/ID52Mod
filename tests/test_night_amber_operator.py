@@ -64,10 +64,10 @@ class OperatorProofTests(unittest.TestCase):
         from id52mod.status_widgets import STATUS_WIDGETS
         from operator_ui import STYLES, status_icon
 
-        expected = {"keyboard": (405, 0x3D9C4), "picture": (404, 0x3D9D4)}
+        expected = {"radio": (405, 0x3D9C4), "picture": (404, 0x3D9D4)}
+        self.assertEqual({widget.name: (widget.role, widget.table_offset) for widget in STATUS_WIDGETS
+                          if widget.name in expected}, expected)
         for widget in STATUS_WIDGETS:
-            if widget.name in expected:
-                self.assertEqual((widget.role, widget.table_offset), expected[widget.name])
             if widget.name in ("usb-com", "vox"):
                 continue
             for style in STYLES:
@@ -77,6 +77,9 @@ class OperatorProofTests(unittest.TestCase):
                 self.assertEqual(rendered.getpixel((0, 0)), style["status_matte"])
                 self.assertEqual(rendered.getpixel((widget.size[0] - 1, widget.size[1] - 1)),
                                  style["status_matte"])
+        radio = status_icon("radio", style, (21, 22))
+        picture = status_icon("picture", style, (21, 22))
+        self.assertNotEqual(radio.tobytes(), picture.tobytes())
         with self.assertRaisesRegex(ValueError, "badge renderer"):
             status_icon("unknown", style, (20, 22))
 

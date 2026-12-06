@@ -29,7 +29,7 @@ python3 tools/id52_ui.py inventory "$c1" "$c4" "$lab/triage" \
 | Edit | Prepared replacement |
 |---|---|
 | Images 0–37 | Both complete banks of chrome: frame strips, chevrons, scroll arrows and folders |
-| Images 38–56 | Nineteen original line-art motifs, including clock, satellite, sun, radio and warning symbols |
+| Images 38–56 | Nineteen original line-art motifs, including clock, satellite, sun, radio and geometric symbols |
 | Japanese display labels | Six fixed-size Russian substitutions in the existing Japanese branch |
 | Font 3 | Inter SemiBold masks for all 66 Russian letters in the 21-pixel font |
 | Ramp 0 in both themes and Night Amber ramp 4 | Blue-black and cream ink with stock white or black paper in ramp 0, plus an amber-on-brown accent ramp in Night Amber |

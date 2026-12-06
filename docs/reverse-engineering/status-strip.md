@@ -27,16 +27,16 @@ Every empty record uses role 445. The nonempty records have zero origin adjustme
 | USB COM | 441 | 821 | 30 × 22 | (40, 1) |
 | VOX | 459 | 839 | 35 × 22 | (74, 1) |
 | Bluetooth | 146 | 534 | 17 × 22 | (112, 1) |
-| Keyboard | 423 | 803 | 21 × 22 | (132, 1) |
+| Radio | 423 | 803 | 21 × 22 | (132, 1) |
 | Picture | 422 | 802 | 21 × 22 | (156, 1) |
 | GPS search / receive / fix | 254–256 | 642–644 | 21 × 22 | (180, 1) |
 | Sound | 261 | 649 | 11 × 22 | (201, 1) |
 | SD active / idle | 437–438 | 817–818 | 18 × 22 | (215, 1) |
 | Clock | 38 | 462 | 20 × 22 | (236, 1) |
 
-The keyboard, picture and sound names describe the stock pictograms. Their bit selectors and draw calls are qualified here. The setters and the complete feature conditions remain follow-up work. GPS and SD states keep their previously traced roles. The three-entry SD table does not establish a fourth valid state.
+The radio, picture and sound names describe the stock pictograms. The stock radio IDs 423/803 show an aerial, tuning scale and speaker grille. The stock picture IDs 422/802 show a framed landscape. Their bit selectors and draw calls are qualified here. The setters and the complete feature conditions remain follow-up work. GPS and SD states keep their previously traced roles. The three-entry SD table does not establish a fourth valid state.
 
-The new artwork adds USB COM, VOX, keyboard, picture, sound and clock treatments in both themes. Every raster retains its exact native dimensions and the RGB565 matte from theme word 0. The white/black operator canvas uses a different matte. The combined recipe now assigns the day-clock image 38 to the operator pass. The standalone chrome example retains its original motif treatment. The clock's second bank at image 462 becomes a new replacement.
+The new artwork adds USB COM, VOX, radio, picture, sound and clock treatments in both themes. Every raster retains its exact native dimensions and the RGB565 matte from theme word 0. The white/black operator canvas uses a different matte. The combined recipe now assigns the day-clock image 38 to the operator pass. The standalone chrome example retains its original motif treatment. The clock's second bank at image 462 becomes a new replacement.
 
 ## State review and verification
 

@@ -16,7 +16,7 @@ STATUS_WIDGETS = (
     StatusWidget(0x3D994, 423, "usb-com", (30, 22), 0x128),
     StatusWidget(0x3D9A4, 441, "vox", (35, 22), 0x130),
     StatusWidget(0x3D9B4, 128, "bt", (17, 22), 0x138),
-    StatusWidget(0x3D9C4, 405, "keyboard", (21, 22), 0x140),
+    StatusWidget(0x3D9C4, 405, "radio", (21, 22), 0x140),
     StatusWidget(0x3D9D4, 404, "picture", (21, 22), 0x148),
     StatusWidget(0x3D9E4, 236, "gps-search", (21, 22), 0x150),
     StatusWidget(0x3D9EC, 237, "gps-receive", (21, 22), 0x150),

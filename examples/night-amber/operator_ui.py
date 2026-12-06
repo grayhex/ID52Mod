@@ -142,12 +142,13 @@ def status_icon(label, style, size):
         draw.rounded_rectangle((2, 5, 18, 17), radius=2, outline=ink)
         draw.ellipse((12, 7, 14, 9), fill=accent)
         draw.polygon(((4, 15), (8, 10), (11, 13), (13, 11), (16, 15)), fill=accent)
-    elif label == "keyboard":
-        draw.rounded_rectangle((1, 6, 19, 17), radius=2, outline=ink)
-        for y in (9, 12):
-            for x in (4, 8, 12, 16):
-                draw.point((x, y), fill=accent)
-        draw.line((6, 15, 14, 15), fill=accent)
+    elif label == "radio":
+        draw.line((4, 6, 16, 2), fill=ink)
+        draw.rounded_rectangle((2, 7, 18, 18), radius=2, outline=ink)
+        draw.ellipse((4, 10, 9, 15), outline=accent)
+        draw.line((12, 10, 16, 10), fill=accent)
+        draw.line((12, 13, 16, 13), fill=ink)
+        draw.line((12, 16, 16, 16), fill=ink)
     elif label == "sound":
         draw.arc((0, 5, 9, 17), 285, 75, fill=ink, width=1)
         draw.arc((0, 8, 5, 14), 285, 75, fill=accent, width=1)
