@@ -15,9 +15,10 @@ Before any physical original **Icom ID-52A / ID-52E** (not ID-52 PLUS) is tested
 4. **Scope guarantee of ID52Mod UI beta builds (`tools/id52_pack_beta.py`):**
    - `component2.bin` (Sub CPU ARM Cortex-M0+ STM32L0xx) and `component3.bin` (TI TMS320C55x DSP) are preserved **verbatim** as stock stored blocks and skipped during flashing (`dirty[1] = 0`, `dirty[2] = 0`).
    - All executable code in `component1.bin`, RF/TX limits, calibration (`Adj:`), diode-matrix handling (`Mat:`), squelch/audio DSP, EEPROM/ICF compatibility strings (`0xffe033f4`, `0xffe53291`, `0xffe53d3e`), minimum-version floor (`0xffe00009` = `"3.31    "`), edition tag (`0xffe00012` = `"CTCSS AGC\0"`), and the entire resident 8 KiB boot block (`0xffffe000`–`0xffffffff`) are **byte-for-byte untouched**.
-   - The **only** bytes modified outside the `1,117` verified UI spans are the coordinated Bank-0 and Bank-1 version-marker locations required so the stock updater flashes both Bank 0 (native images `0–37` and Frequency Font 2) and Bank 1 (native images `38–841`, Fonts `0–7`, and remaining frequency glyphs) without triggering a post-boot version warning or display blanking:
-     - **Bank 0 (`1.80` → `1.81`):** DAT header Field 4 (`0x1c..0x23`), `component4.bin` Bank-0 marker (`0x01fff0..0x01ffff`), `component1.bin` `post_boot_version_audit` marker (`0x054460..0x05446f`), and `component1.bin` `0xfff2b921` display-renderer marker (`0x05b5e8..0x05b5f7`). Because `dirty[3] = 1`, `verify_dat_md5s` (`0xffeacc3f`) also pre-verifies Component 4's full MD5 **before** starting any flash erase.
-     - **Bank 1 (`3.31` → `3.32`):** DAT header Field 5 (`0x24..0x2b`), `component4.bin` Bank-1 marker (`0xeffff0..0xefffff`), and `component1.bin` `post_boot_version_audit` marker (`0x05444f..0x05445e`).
+   - The **only** bytes modified outside the `1,136` verified UI spans (which include the isolated 48-byte `English / Russian` Display & System Language option table at `0x18fe00`, `VA 0xfff8fe00`, and the two pointer words at `0x2e71c` and `0x2e760`, leaving `SPEECH Language` at `0x2bdac` untouched) are the coordinated Bank-0 and Bank-1 version-marker locations required so the stock updater flashes both Bank 0 (native images `0–37` and Frequency Font 2) and Bank 1 (native images `38–841`, Fonts `0–7`, and remaining frequency glyphs) without triggering a post-boot version warning or display blanking:
+     - **Bank 0 (`1.80` → `1.81` in Beta 1, `1.82` in Beta 2):** DAT header Field 4 (`0x1c..0x23`), `component4.bin` Bank-0 marker (`0x01fff0..0x01ffff`), `component1.bin` `post_boot_version_audit` marker (`0x054460..0x05446f`), and `component1.bin` `0xfff2b921` display-renderer marker (`0x05b5e8..0x05b5f7`). Because `dirty[3] = 1`, `verify_dat_md5s` (`0xffeacc3f`) also pre-verifies Component 4's full MD5 **before** starting any flash erase.
+     - **Bank 1 (`3.31` → `3.32` in Beta 1, `3.33` in Beta 2):** DAT header Field 5 (`0x24..0x2b`), `component4.bin` Bank-1 marker (`0xeffff0..0xefffff`), and `component1.bin` `post_boot_version_audit` marker (`0x05444f..0x05445e`).
+   - **Essentials QOL (#29–#34) scope note:** All six Essentials features remain strictly offline prototypes and are **not** included in UI-only beta builds (`0` executable code changes). See [docs/essentials-status.md](essentials-status.md) for the full feature status matrix and native prerequisite audit.
 
 ---
 
@@ -33,17 +34,26 @@ All offline readiness prerequisites are implemented and verified:
 
 ### Local build command (output stays in ignored `work/beta/`)
 
+Beta 2 (`52E127B2.dat`) bumps Bank 0 to `1.82` and Bank 1 to `3.33` so it upgrades cleanly over **either** stock `1.27` (`1.80`/`3.31`) **or** Beta 1 (`1.81`/`3.32`) in a single flash while keeping direct bit-for-bit rollback to unmodified stock `52E127.dat`:
+
 ```sh
-python3 tools/id52_pack_beta.py work/input/52E127.dat work/beta/52E127B1.dat \
+python3 tools/id52_pack_beta.py work/input/52E127.dat work/beta/52E127B2.dat \
   --font work/assets/Inter-SemiBold.otf \
   --profile current \
-  --bank0-version 1.81 \
-  --bank1-version 3.32 \
+  --bank0-version 1.82 \
+  --bank1-version 3.33 \
   --accept-hardware-risk
 
 # Independently verify round-trip unpack of the generated beta DAT:
-python3 tools/id52_unpack.py work/beta/52E127B1.dat work/beta/unpacked_check
+python3 tools/id52_unpack.py work/beta/52E127B2.dat work/beta/unpacked_b2
 ```
+
+### Observed hardware test log
+
+| Build | Date | Bank 0 / Bank 1 | Observed hardware status | Notes |
+|---|---|---|---|---|
+| **Beta 1** (`52E127B1.dat`) | 2026-12-06 | `1.81` / `3.32` | **Booted on physical ID-52**; UI-07 acceptance failed with defects logged in [Issue #48](https://github.com/grayhex/ID52Mod/issues/48) | First on-device boot confirmed; exposed half-height selected row stripe, stock cyan/blue selected icon boxes & text ramps, and confusing `Japanese`-labeled two-step language switch. |
+| **Beta 2** (`52E127B2.dat`) | 2026-12-06 | `1.82` / `3.33` | **Offline verified (`10/10` UI-06 gates + updater/rollback simulation); pending owner hardware re-test** | Fixes selected list rows across both themes, isolates `English / Russian` (`English / Русский`) for Display & System Language (`SPEECH Language` untouched), and documents Essentials status in [essentials-status.md](essentials-status.md). |
 
 ---
 
@@ -52,7 +62,7 @@ python3 tools/id52_unpack.py work/beta/52E127B1.dat work/beta/unpacked_check
 Every item below must pass before inserting the microSD card into a physical transceiver:
 
 - [ ] **Model match:** Confirm the physical radio is an **original ID-52A or ID-52E** (not ID-52A PLUS / ID-52E PLUS), currently running verified stock firmware **1.26** or **1.27**.
-- [ ] **Offline UI-06 & simulation sign-off:** `tools/id52_pack_beta.py` completes with `ui_regression_passed: true` (`9/9` UI-06 checks), `forward_post_boot_audit_passed: true`, `rollback_restored_stock_exact: true`, and `boot_block_untouched: true` in the `.audit.json` report.
+- [ ] **Offline UI-06 & simulation sign-off:** `tools/id52_pack_beta.py` completes with `ui_regression_passed: true` (`10/10` UI-06 checks, including `selected_row_coherence`), `forward_post_boot_audit_passed: true`, `rollback_restored_stock_exact: true`, and `boot_block_untouched: true` in the `.audit.json` report.
 - [ ] **Independent unpack check:** `python3 tools/id52_unpack.py <beta.dat> <outdir>` succeeds cleanly with `trailer_hex: "3867"`, `autokey_roundtrip: true`, `lzss_consumed_all_bytes: true`, and byte-identical `component2.bin` / `component3.bin`.
 - [ ] **Complete owner backup:** Save all radio settings, memories, repeater lists, and callsigns to a known-good microSD card (`SET -> SD Card -> Save Setting`) and copy the backup off-card per [backup-restore.md](backup-restore.md).
 - [ ] **Stock rollback media ready:** Keep an unmodified official Icom `52E127.dat` (verified SHA-256 `e89a917dc934fcb975f1021babf449006901f464fd0816d8a2c564403b67c9ce`, or `52E126.dat` for 1.26) in the microSD `/ID-52/` folder ready for immediate rollback if any defect appears.
@@ -95,11 +105,16 @@ Verify zero clipping, clean Inter digit baselines, and legible icons across both
 6. **Active Scan:** Blinking decimal point during sweep, `SKIP`/`PSKIP` (Ramp 2), `ATT`, `A⚡`, S-meter `MUTE` badge.
 7. **Alert / Status states:** Low-battery red icon (`#9e1f19` Day / `#e85444` Night), GPS searching/receive/fix icons, Bluetooth, SD idle/mounted, VOX/USB-COM, and active voice recording red dot (`rec-small` at `(302, 26)`).
 
-### Phase C — Menus, Russian display branch & speech isolation
-1. **3×3 Main Menu:** Navigate all 10 Phosphor Duotone tiles across both themes; verify 1 px normal / 2 px selected card borders and centered English & Russian labels.
-2. **English display branch:** Confirm stock English menus and settings remain completely intact (`Display Language = English`).
-3. **Russian partial display branch:** Set `System Language = Japanese` and `Display Language = Japanese`. Verify all 97 patched Russian titles across `SET` (confirming matching list row & header pairs including `Спектр` and `Позыв.`), Quick Menu (`TX реч.`, `Все SKIP+`/`Все SKIP-`, `Play папка`/`Play файлы`), Scan, DR, Display, Sounds, Time, SD Card, Bluetooth, Recording, and Band Scope render cleanly without clipping or missing glyphs.
-4. **Speech isolation:** Trigger voice announcements (`SPEECH`) and confirm `SPEECH Language` remains untouched and functional.
+### Phase C — Menus, selected list rows, Russian display branch & speech isolation
+1. **Selected list rows (both themes):** Open `MENU -> SET` and `SET -> Display` in both **White** (Daylight / Teal) and **Black** (Night / Amber). Verify full-height smooth teal/amber selection highlight across the entire row (icon, text, and right chevron) with zero half-height split, zero residual stock cyan/royal-blue icon boxes, and crisp high-contrast text without cyan/blue halos.
+2. **3×3 Main Menu:** Navigate all 10 Phosphor Duotone tiles across both themes; verify 1 px normal / 2 px selected card borders and centered English & Russian labels.
+3. **English display branch:** Confirm stock English menus and settings remain completely intact (`Display Language = English`).
+4. **Russian partial display branch (two-step native switch, no reboot required):**
+   - Open `MENU -> SET -> Display -> System Language` and select **`Russian`** (this unlocks the `Display Language` item directly above it — stock firmware hides `Display Language` whenever `System Language == 0`).
+   - Still inside `SET -> Display`, move up one row to `Display Language` and select **`Russian`** (`Русский` once active). The UI switches immediately without rebooting, and the setting persists across power cycles.
+   - Verify all 97 patched Russian titles across `SET` (confirming matching list row & header pairs including `Спектр` and `Позыв.`), Quick Menu (`TX реч.`, `Все SKIP+`/`Все SKIP-`, `Play папка`/`Play файлы`), Scan, DR, Display, Sounds, Time, SD Card, Bluetooth, Recording, and Band Scope render cleanly without clipping or missing glyphs.
+   - **Recovery back to English:** In `SET -> Экран` (`Display`), select `Язык` (`Display Language`) -> **`English`** (and optionally `Сис. яз` -> **`English`**). Both `English` choices remain in plain ASCII so you can always recover even if Cyrillic glyphs are unfamiliar.
+5. **Speech isolation:** Open `SET -> SPEECH -> SPEECH Language` and confirm it still shows stock `English` / `Japanese` and spoken announcements remain completely untouched.
 
 ### Phase D — Controls, recordings & settings persistence
 1. **Physical controls:** Verify every key and encoder: `DIAL`, `MAIN/BAND`, `QUICK`, `MENU`, `BACK`, `V/M`, `CALL/DR`, `SCAN`, `SCOPE`, `LOCK`, volume, squelch, softkeys (`QUICK`/`PTT`/`ENT`).

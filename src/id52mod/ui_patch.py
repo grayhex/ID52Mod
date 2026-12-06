@@ -12,7 +12,11 @@ from .container import digest
 from .frequency import read_frequency_glyphs
 from .localization import read_fonts
 from .resources import Raster
-from .ui_labels import resolve_label
+from .ui_labels import (
+    resolve_label,
+    resolve_language_option_pointer,
+    resolve_language_option_table,
+)
 
 
 FORMAT = "id52mod-offline-ui-v1"
@@ -32,6 +36,8 @@ FIELDS = {
     "glyph": {"kind", "font", "character"},
     "frequency-glyph": {"kind", "size", "character"},
     "label": {"kind", "id"},
+    "language-option-table": {"kind", "id"},
+    "language-option-pointer": {"kind", "id"},
     "ramp": {"kind", "theme", "ramp"},
     "palette-color": {"kind", "theme", "id"},
     "waterfall": {"kind", "bank"},
@@ -143,6 +149,12 @@ class Layout:
 
         if kind == "label":
             return resolve_label(self.originals["component1"], selector["id"])
+
+        if kind == "language-option-table":
+            return resolve_language_option_table(self.originals["component1"], selector["id"])
+
+        if kind == "language-option-pointer":
+            return resolve_language_option_pointer(self.originals["component1"], selector["id"])
 
         if kind == "waterfall":
             bank = index(selector["bank"], 2, "Waterfall palette bank")

@@ -13,7 +13,12 @@ from id52mod.localization import measure, read_fonts
 from id52mod.menu_proof import menu_proof, render_menu
 from id52mod.ui_artwork import compile_artwork
 from id52mod.ui_inventory import export_inventory, inventory
-from id52mod.ui_labels import LabelTarget, label_text
+from id52mod.ui_labels import (
+    LabelTarget,
+    LanguageOptionPointerTarget,
+    LanguageOptionTableTarget,
+    label_text,
+)
 from id52mod.ui_patch import COMPONENTS, Layout, checked_patch, create_patch
 from id52mod.ui_regression import audit_patch
 
@@ -61,6 +66,16 @@ def review(args, components):
                 **target.audit(), "id": target.label,
                 "before": label_text(before), "after": label_text(after),
             })
+            continue
+        if isinstance(target, LanguageOptionTableTarget):
+            for idx, text in enumerate(target.decode_labels(after)):
+                labels.append({
+                    **target.audit(), "id": f"language-option[{idx}]",
+                    "before": ("English", "Japanese", "英語", "日本語")[idx],
+                    "after": text,
+                })
+            continue
+        if isinstance(target, LanguageOptionPointerTarget):
             continue
 
         for label, data in (("Before", before), ("After", after)):

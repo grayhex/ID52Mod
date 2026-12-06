@@ -5,9 +5,13 @@ import struct
 
 from PIL import Image, ImageDraw, ImageFont
 
+from id52mod.localization import measure
 from id52mod.resources import rgb_row
 from id52mod.ui_inventory import THEME_ROLES
-from id52mod.ui_patch import THEME_BASE, THEME_STRIDE
+from id52mod.ui_labels import LanguageOptionTableTarget
+from id52mod.ui_patch import RAMP_LENGTH, RAMP_START, THEME_BASE, THEME_STRIDE
+
+from icons import selected_row_gradient
 
 
 SET_CONCEPTS = (
@@ -213,7 +217,9 @@ def draw_ui03_widget(role, label, kind, size, bank, style, base_image, font):
     if kind == "set-normal":
         return draw_set_icon(label, base_image, style["ink"], style["accent"], style["muted"], font)
     if kind == "set-selected":
-        return draw_set_icon(label, base_image, sel_fg, sel_fg, sel_fg, font)
+        sel_accent = "#ffffff" if bank == 0 else "#0e1012"
+        sel_muted = "#c8e8e8" if bank == 0 else "#4a3310"
+        return draw_set_icon(label, base_image, sel_fg, sel_accent, sel_muted, font)
     if kind == "header":
         return draw_set_icon("folder", base_image, "#ffffff" if bank == 0 else "#f5a623",
                              "#d8eef0" if bank == 0 else "#f2c46d", style["muted"], font)
@@ -228,7 +234,9 @@ def draw_ui03_widget(role, label, kind, size, bank, style, base_image, font):
         if label == "checked":
             draw.line((12, 17, 16, 22, 24, 11), fill=accent, width=3, joint="curve")
     elif kind == "list-selected":
-        draw.line((3, cy - 5, w - 3, cy, 3, cy + 5), fill=sel_fg, width=2)
+        # Crisp filled triangle matching unselected chevrons with 1-px inset vs Bank-0 role 12
+        # (so distinct stock pairs 11 vs 194 and 30 vs 582 stay distinct under UI-06).
+        draw.polygon(((2, cy - 6), (w - 3, cy), (2, cy + 6)), fill=sel_fg)
     elif kind == "rec-small":
         if label == "rec":
             draw.ellipse((2, 2, 13, 13), fill=style["low"])
@@ -299,7 +307,7 @@ def ui03_edits(outdir, layout, font_path, styles):
             if (target.raster.width, target.raster.height) != size:
                 raise ValueError(f"Unexpected UI-03 geometry for role {role} (ID {image_id})")
             if kind in ("set-selected", "checkbox-selected", "list-selected"):
-                base = _stock_row_gradient(c4, target.raster)
+                base = selected_row_gradient(size, bank, y_offset=1, row_height=37)
             elif kind in ("header", "softkey"):
                 base = Image.new("RGB", size, _stock_corner_rgb(c4, target.raster))
             else:
@@ -346,3 +354,123 @@ def write_ui03_comparisons(outdir, layout, modified, font_path):
                 board.paste(orig, (x0 + 195, y0 + max(0, (36 - orig.height) // 2)))
                 board.paste(mod, (x0 + 290, y0 + max(0, (36 - mod.height) // 2)))
             board.save(outdir / f"{sheet_name}-bank-{bank}.png")
+
+    _write_native_list_proofs(outdir, layout, modified)
+
+
+def _draw_ramp_text(canvas, layout, modified, font, text, x, y, bank, ramp_idx):
+    """Composite native 4-bpp Font 3 glyphs using the actual patched component 1 RGB565 ramp."""
+    c1, c4 = modified["component1"], modified["component4"]
+    ramp_off = THEME_BASE + bank * THEME_STRIDE + RAMP_START + ramp_idx * RAMP_LENGTH
+    ramp_rgb = rgb_row(c1[ramp_off:ramp_off + RAMP_LENGTH], "rgb565be")
+    palette = [tuple(ramp_rgb[i * 3:i * 3 + 3]) for i in range(16)]
+    glyphs, _ = measure(font, c4, text)
+    px = canvas.load()
+    cx = x
+    for glyph in glyphs:
+        if glyph is None:
+            cx += 6
+            continue
+        if glyph.raster is None:
+            cx += glyph.advance
+            continue
+        r = glyph.raster
+        data = c4[r.offset:r.offset + r.row_size * r.height]
+        for gy in range(r.height):
+            row_start = gy * r.row_size
+            for gx in range(r.width):
+                byte = data[row_start + (gx // 2)]
+                nibble = (byte >> 4) if (gx % 2 == 0) else (byte & 0x0F)
+                dx, dy = cx + gx, y + glyph.top + gy
+                if 0 <= dx < canvas.width and 0 <= dy < canvas.height and nibble < 15:
+                    px[dx, dy] = palette[nibble]
+        cx += glyph.advance + 1
+
+
+def _render_native_list_screen(layout, modified, bank, title, page_label, rows, selected_idx, *, with_icons=True):
+    """Render a 1x (320x280) native list screen from patched component1 & component4 bytes."""
+    c1, c4 = modified["component1"], modified["component4"]
+    font3 = layout.fonts[3]
+    bg = (255, 255, 255) if bank == 0 else (0, 0, 0)
+    hdr_bg = (90, 118, 122) if bank == 0 else (56, 62, 68)
+    divider = (196, 206, 208) if bank == 0 else (56, 56, 60)
+
+    def load_img(img_id):
+        with Image.open(BytesIO(layout.images[img_id].png(c4))) as im:
+            return im.copy()
+
+    canvas = Image.new("RGB", (320, 280), bg)
+    draw = ImageDraw.Draw(canvas)
+    # Header bar (top 36 px)
+    draw.rectangle((0, 0, 319, 35), fill=hdr_bg)
+    draw.line((0, 36, 319, 36), fill=divider)
+    _draw_ramp_text(canvas, layout, modified, font3, title, 8, 7, bank, 14 if bank == 0 else 4)
+    _draw_ramp_text(canvas, layout, modified, font3, page_label, 272, 9, bank, 14 if bank == 0 else 4)
+
+    strip_id = 15 if bank == 0 else 34
+    strip_img = load_img(strip_id)
+    chev_norm_id = 10 if bank == 0 else 29
+    chev_sel_id = 11 if bank == 0 else 30
+    chev_norm = load_img(chev_norm_id)
+    chev_sel = load_img(chev_sel_id)
+    # Color-key matte for unselected chevron (img 10 preserves 0xFFFF, img 29 preserves 0x0000)
+    row_y0 = 37
+    row_h = 38
+    for idx, (label, set_concept_idx) in enumerate(rows):
+        y = row_y0 + idx * row_h
+        is_sel = idx == selected_idx
+        if is_sel:
+            for x in range(304):
+                canvas.paste(strip_img, (x, y))
+        else:
+            draw.line((0, y + row_h - 1, 303, y + row_h - 1), fill=divider)
+        text_x = 10
+        if with_icons and set_concept_idx is not None:
+            role = (283 if is_sel else 257) + set_concept_idx
+            icon_id, = struct.unpack_from(">I", c1, THEME_BASE + bank * THEME_STRIDE + THEME_ROLES + role * 4)
+            canvas.paste(load_img(icon_id), (4, y + 1))
+            text_x = 46
+        _draw_ramp_text(canvas, layout, modified, font3, label, text_x, y + 8, bank, 12 if is_sel else 10)
+        if with_icons:
+            canvas.paste(chev_sel if is_sel else chev_norm, (288, y + 1))
+
+    # Right scrollbar track
+    draw.rectangle((305, 37, 319, 279), fill=(224, 232, 232) if bank == 0 else (28, 32, 36))
+    draw.rectangle((307, 48, 317, 136), fill=(13, 122, 122) if bank == 0 else (180, 150, 96))
+    return canvas
+
+
+def _write_native_list_proofs(outdir, layout, modified):
+    """Export 1x (320x280) SET 2/3 & Language list proofs reproducing Issue #48 owner photos."""
+    set_rows_en = [
+        ("SPEECH", SET_CONCEPTS.index("speech")),
+        ("DTMF/T-CALL", SET_CONCEPTS.index("dtmf")),
+        ("QSO/RX Log", SET_CONCEPTS.index("qso-log")),
+        ("Function", SET_CONCEPTS.index("function")),
+        ("Display", SET_CONCEPTS.index("display")),
+        ("Sounds", SET_CONCEPTS.index("sounds")),
+    ]
+    # Reproduces Owner Photo 3 (Daylight, Function selected) and Owner Photo 1 (Night, SPEECH selected)
+    _render_native_list_screen(
+        layout, modified, 0, "SET", "2/3", set_rows_en, selected_idx=3, with_icons=True,
+    ).save(outdir / "list-proof-set-bank-0.png")
+    _render_native_list_screen(
+        layout, modified, 1, "SET", "2/3", set_rows_en, selected_idx=0, with_icons=True,
+    ).save(outdir / "list-proof-set-bank-1.png")
+
+    # Decode live option strings from the patched isolated language table when present.
+    table_target = LanguageOptionTableTarget()
+    c1_mod = modified["component1"]
+    table_bytes = c1_mod[table_target.offset:table_target.offset + table_target.size]
+    if table_bytes != b"\xff" * table_target.size:
+        en0, en1, ru0, ru1 = table_target.decode_labels(table_bytes)
+    else:
+        en0, en1, ru0, ru1 = ("English", "Japanese", "English", "Русский")
+
+    # Reproduces Owner Photo 2 (Night System Language) & Daylight Russian Display Language
+    _render_native_list_screen(
+        layout, modified, 0, "Язык", "1/1", [(ru0, None), (ru1, None)], selected_idx=1, with_icons=False,
+    ).save(outdir / "list-proof-lang-bank-0.png")
+    _render_native_list_screen(
+        layout, modified, 1, "System Language", "1/1", [(en0, None), (en1, None)], selected_idx=1, with_icons=False,
+    ).save(outdir / "list-proof-lang-bank-1.png")
