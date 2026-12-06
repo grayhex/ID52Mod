@@ -8,7 +8,7 @@
 - [x] Document the official settings backup and restoration workflow.
 - [x] Expand container verification to official 1.23, 1.25, 1.26 and 1.27. Add reproducible header-marker and trailer-control reports with decoded component identity groups.
 - [x] Locate vendor guidance for interrupted updates. The Advanced Manual directs damaged-firmware cases to Icom distributor repair. See [the reviewed recovery sources](docs/reverse-engineering/update-recovery.md).
-- [ ] Determine the meaning of the DAT trailer and the runtime roles of the payload banks associated with header fields 5–7. The four-release audit preserves both candidates for the repeated fields 6 and 7.
+- [x] Determine the meaning of the DAT trailer and the runtime roles of the payload banks associated with header fields 5–7. Disassembly confirms `38 67` is a static 2-byte `memcmp` constant (`0xffe034b4`), resolves header fields 4–7 to four exact 128 KiB-aligned external NOR flash banks (`0x05000000`–`0x05fbffff`), and documents the full update validation and resident boot-block behavior in [the firmware update audit](docs/reverse-engineering/firmware-update.md).
 
 ## P1 · Reverse engineering
 
@@ -18,6 +18,7 @@
 - [x] Identify the separate speech, display and system language records and their shared option directory.
 - [ ] Follow individual menu call sites to determine their font IDs, decoder modes, text ownership and clipping constraints.
 - [x] Trace the reset-to-application transfer in official 1.23, 1.25, 1.26 and 1.27. The bounded RX probe verifies the direct call at 0xffffe2ed to 0xffe00430 and the application vector-base setup.
+- [x] Trace the Firmware Update path, DAT authenticity checks, Autokey key derivation, and resident 8 KiB boot-block recovery behavior across official 1.25, 1.26 and 1.27 ([issue #18](https://github.com/grayhex/ID52Mod/issues/18)). Confirmed unkeyed per-component MD5 + static constants (no cryptographic signature on the Main CPU path) and power-loss bank-copy resume only (no owner SD/USB recovery loader in `0xffffe000`–`0xffffffff`). See [the firmware update audit](docs/reverse-engineering/firmware-update.md).
 - [ ] Confirm component 3 architecture and exact hardware identities. The [four-release container and startup study](docs/reverse-engineering/container-and-startup.md) records the current evidence and unresolved version-bank roles.
 - [x] Trace the component 1 image-ID lookup into both component 4 image tables and verify the image record boundaries.
 - [x] Trace native image descriptors into opaque and color-keyed draws, the 320 × 280 framebuffer geometry, and theme-dependent image selection.
