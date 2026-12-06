@@ -173,3 +173,15 @@ The new [inventory workflow](reverse-engineering/ui-inventory.md) records all 84
 Both official archives passed the release SHA-256 checks. All 842 inventory rows matched across 1.26 and 1.27. The current report qualifies 186 images by screen caller and leaves 656 screen assignments open. It found 24 identical-pixel groups, six groups containing both selected and stock descriptors, and zero shared image extents. Exact duplicate pixels alone leave each descriptor's caller open.
 
 The `inventory --recipe` command validated the combined recipe and exported 842 stock previews per release. The integrated generator produced the same report. Both regenerated patch JSON files and all 405 artwork/proof PNGs matched the merged PR #12 baseline exactly. All 53 synthetic tests passed, including alias-versus-duplicate handling, unresolved replacement coverage, invalid bindings and private gallery metadata.
+
+## 2026-12-06 · Four-release container audit and RX application entry
+
+Downloaded official original ID-52A/E 1.23 and 1.25 from the vendor pages linked in the [container and startup study](reverse-engineering/container-and-startup.md). Added their DAT manifests and reproduced verification alongside the existing 1.26/1.27 inputs. The derived four-release audit contains input/component SHA-256 values, version-marker offsets, identity groups and three trailer checksum controls in both byte orders.
+
+Component 2 and component 4 are byte-identical across all four releases. Component 3 changes twice while its UTF-16BE version advances from 3.41-000 through 3.51-000 to 3.61-000. Header fields 6 and 7 both match the same two component 4 markers. The tool retains that ambiguity. All trailers are 3867 and all three tested checksum controls differ from it. Trailer meaning and the runtime roles of the final versioned banks remain open.
+
+The bounded Ghidra probe reproduced all four reset paths. Each reset vector targets 0xffffe281 and each path directly calls 0xffe00430 from 0xffffe2ed. The reset blocks match byte-for-byte and instruction-for-instruction. The application installs INTB from 0xffe00030 before its release-specific initialization calls. Component 3 architecture and exact physical processor identities remain open.
+
+The [recovery-source review](reverse-engineering/update-recovery.md) located the original Advanced Manual's interruption guidance on printed page 16-4, PDF page 252. It directs damaged-firmware cases to Icom distributor repair. The reviewed update-information sheet adds no owner recovery sequence. The document hashes and source links are recorded for reproduction.
+
+All 56 synthetic tests passed, including repeated-marker ambiguity, different version numbering spaces, trailer controls, component grouping, CLI reporting and stored-stream corruption. Both newly acquired releases also passed the in-memory four-component codec round trip. Repeated container audit output matched the committed derived report exactly.

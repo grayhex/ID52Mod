@@ -6,7 +6,9 @@
 - [x] Match complete reference manifests for official 1.26 and 1.27 and compare stored hashes and decoded bytes.
 - [x] Verify experimental in-memory codec round trips and run synthetic tests in GitHub Actions.
 - [x] Document the official settings backup and restoration workflow.
-- [ ] Determine the meaning of the DAT trailer and confirm the roles of the remaining header version fields across more releases. Locate any documented interrupted-update recovery procedure.
+- [x] Expand container verification to official 1.23, 1.25, 1.26 and 1.27. Add reproducible header-marker and trailer-control reports with decoded component identity groups.
+- [x] Locate vendor guidance for interrupted updates. The Advanced Manual directs damaged-firmware cases to Icom distributor repair. See [the reviewed recovery sources](docs/reverse-engineering/update-recovery.md).
+- [ ] Determine the meaning of the DAT trailer and the runtime roles of the payload banks associated with header fields 5–7. The four-release audit preserves both candidates for the repeated fields 6 and 7.
 
 ## P1 · Reverse engineering
 
@@ -15,7 +17,8 @@
 - [x] Trace the generic text decoder, font lookup and measurement code, plus a 4 bpp text compositing path.
 - [x] Identify the separate speech, display and system language records and their shared option directory.
 - [ ] Follow individual menu call sites to determine their font IDs, decoder modes, text ownership and clipping constraints.
-- [ ] Confirm the application entry transfer, component 3 architecture and exact hardware identities.
+- [x] Trace the reset-to-application transfer in official 1.23, 1.25, 1.26 and 1.27. The bounded RX probe verifies the direct call at 0xffffe2ed to 0xffe00430 and the application vector-base setup.
+- [ ] Confirm component 3 architecture and exact hardware identities. The [four-release container and startup study](docs/reverse-engineering/container-and-startup.md) records the current evidence and unresolved version-bank roles.
 - [x] Trace the component 1 image-ID lookup into both component 4 image tables and verify the image record boundaries.
 - [x] Trace native image descriptors into opaque and color-keyed draws, the 320 × 280 framebuffer geometry, and theme-dependent image selection.
 - [ ] Trace individual screens and callers for image roles, keys and horizontal clipping.

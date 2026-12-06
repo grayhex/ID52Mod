@@ -30,3 +30,5 @@ python3 examples/night-amber/artwork.py work/1.27/component1.bin work/1.27/compo
 ```
 
 See the [artwork workflow](docs/night-amber.md) for preview, apply and reverse commands. For implementation details, see the [UI trace](docs/reverse-engineering/themes-and-typography.md), [research log](docs/RESEARCH_LOG.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
+
+The [container and startup study](docs/reverse-engineering/container-and-startup.md) extends read-only research to official 1.23 and 1.25, traces the RX application entry and records the [vendor repair guidance](docs/reverse-engineering/update-recovery.md) for interrupted updates.

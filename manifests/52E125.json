@@ -1,0 +1,61 @@
+{
+  "input_size": 8875371,
+  "input_sha256": "279a326de2b301ee66a7ebc4b20e30c90e0ee457bca76efd57e373ebae766567",
+  "input_md5": "91235ef50c6d03d6ac4162a477076d56",
+  "header_versions": [
+    "3.81",
+    "3.02-E00",
+    "3.51-000",
+    "1.80",
+    "3.31",
+    "1.00",
+    "1.00"
+  ],
+  "components": [
+    {
+      "file": "component1.bin",
+      "offset": 92,
+      "stored_size": 1409652,
+      "decoded_size": 2097152,
+      "stored_md5": "c0adbd8c543ad29a90d5c486dbbe6797",
+      "decoded_sha256": "086d1b4c30c01b8abb7de151c8c2ade30d067ee4d49b67e0267d9623d84265ee",
+      "initial_feedback": 74,
+      "autokey_roundtrip": true,
+      "lzss_consumed_all_bytes": true
+    },
+    {
+      "file": "component2.bin",
+      "offset": 1409760,
+      "stored_size": 19814,
+      "decoded_size": 32768,
+      "stored_md5": "45825bd96a5ed0fa4a5b6750957285e5",
+      "decoded_sha256": "c405174d5613c04231fbbbd47494a2238d022fe4f3db4c09344223a830827e8f",
+      "initial_feedback": 149,
+      "autokey_roundtrip": true,
+      "lzss_consumed_all_bytes": true
+    },
+    {
+      "file": "component3.bin",
+      "offset": 1429590,
+      "stored_size": 145891,
+      "decoded_size": 262144,
+      "stored_md5": "ff58e13b4d5be1a83755840ad7b1c8e4",
+      "decoded_sha256": "abbdb6c76a4e73c0164263b89448c64db895d1ea18efa147b7d6096c59d4bc4a",
+      "initial_feedback": 132,
+      "autokey_roundtrip": true,
+      "lzss_consumed_all_bytes": true
+    },
+    {
+      "file": "component4.bin",
+      "offset": 1575497,
+      "stored_size": 7299856,
+      "decoded_size": 16777216,
+      "stored_md5": "017145d9a29b50f766de7c9e02c12e40",
+      "decoded_sha256": "ab2e0c1535faffc23d36bc49a85c07a7a96ad037ead93fbffe2b9fb5f754ff94",
+      "initial_feedback": 10,
+      "autokey_roundtrip": true,
+      "lzss_consumed_all_bytes": true
+    }
+  ],
+  "trailer_hex": "3867"
+}

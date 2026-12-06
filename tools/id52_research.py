@@ -15,6 +15,7 @@ from id52mod.component4 import (
     GLYPH_TABLE, IMAGE_COUNT, glyph_entries, native_images, verify_component,
 )
 from id52mod.container import digest, read_source, unpack
+from id52mod.container_audit import audit_many
 from id52mod.explorer import export_sheet
 from id52mod.language_menu import language_preview
 from id52mod.localization import font_inventory
@@ -43,6 +44,10 @@ def verify(args):
         raise ValueError("Reference manifest mismatch")
     return {"verified": str(args.reference), "input_sha256": actual["input_sha256"],
             "components": len(actual["components"])}
+
+
+def audit_containers(args):
+    return audit_many(read_source(source) for source in args.sources)
 
 
 def compare_inputs(args):
@@ -164,6 +169,10 @@ def main():
     command.add_argument("left", type=Path)
     command.add_argument("right", type=Path)
     command.set_defaults(run=compare_inputs)
+
+    command = commands.add_parser("container-audit", help="compare header markers and trailer controls")
+    command.add_argument("sources", type=Path, nargs="+")
+    command.set_defaults(run=audit_containers)
 
     command = commands.add_parser("roundtrip", help="re-encode streams in memory and verify the decoded bytes")
     command.add_argument("source", type=Path)
