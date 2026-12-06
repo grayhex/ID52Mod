@@ -30,14 +30,19 @@ Physical alias groups require the same byte extent. Identical-pixel groups requi
 | Traced surface | Images | Selected by combined recipe | Stock |
 |---|---:|---:|---:|
 | Main menu | 120 | 120 | 0 |
-| Operating badges | 38 | 38 | 0 |
+| Settings list & checkboxes | 106 | 106 | 0 |
 | Operating D-STAR / DR (`TO` & `FROM`) | 64 | 64 | 0 |
+| Operating badges (`band`, `mode`, `144`/`430`) | 46 | 46 | 0 |
 | Status strip | 38 | 38 | 0 |
-| Shared chrome indicators (roles 11, 175) | 4 | 4 | 0 |
-| Channel-detail compact badges (roles 148, 174) | 4 | 4 | 0 |
-| Unresolved screen caller | 574 | 54 | 520 |
-| Total | 842 | 322 | 520 |
+| Recording & voice playback | 12 | 12 | 0 |
+| Audio speaker (`ON` / `MUTE`) | 8 | 8 | 0 |
+| Channel-detail compact badges (`MR`, `CALL`, `144`, `430`) | 8 | 8 | 0 |
+| Shared chrome right-indicators (roles 11, 175, 176) | 6 | 6 | 0 |
+| Softkey caps (`QUICK`, `PTT`, `ENT`) | 6 | 6 | 0 |
+| FM Radio headers (`FM RADIO` / `FM РАДИО`) | 4 | 4 | 0 |
+| Unresolved screen caller | 424 | 54 | 370 |
+| Total | 842 | 472 | 370 |
 
-The four shared chrome indicators cover role 11 (IDs `10` / `29`, color-keyed path) and role 175 (IDs `193` / `581`, opaque list-style-2 path at `0xfff091d6`); both retain the declared matte words. The [complete status-strip registry](status-strip.md) adds six newly traced widget families, and the [operating-layouts trace](operating-layouts.md) qualifies the channel-detail compact `MR` and `CALL` pairs (roles 174 and 148, IDs `192` / `580` and `166` / `554`) as well as all 32 D-STAR / DR `TO` and `FROM` widget roles (64 rasters across both banks, roles `179–190`, `201–210`, `221–230`). Other chrome and motif screen uses remain open. The table counts image IDs. Future images used by multiple traced surfaces will appear in each relevant surface count.
+The six shared chrome indicators cover role 11 (IDs `10` / `29`, color-keyed path), role 175 (IDs `193` / `581`, opaque list-style-2 unselected), and role 176 (IDs `194` / `582`, opaque list-style-2 selected at `0xfff091c3`). The [complete status-strip registry](status-strip.md) qualifies all 38 header rasters, the [operating-layouts trace](operating-layouts.md) qualifies all 64 D-STAR / DR `TO` & `FROM` rasters and channel-detail `MR`/`CALL` badges, and the [UI-03 chrome trace](ui03-chrome.md) qualifies all 150 settings-list, checkbox, recording, speaker, FM Radio, `144`/`430`, and softkey-cap rasters.
 
-The current stock data contains 24 identical-pixel groups and no shared image extents. All six previously partially patched duplicate groups are resolved (`partially_patched_duplicates == []`) with corroborated call-site traces in both 1.26 and 1.27; the remaining 18 identical-pixel groups remain completely stock until their callers are traced. Settings and scan icon assignments remain research targets.
+The current stock data contains 24 identical-pixel groups and no shared image extents. All patched identical-pixel groups are completely resolved (`partially_patched_duplicates == []`, including the four `144`/`430` compact pairs `[150, 167]`, `[538, 555]`, `[152, 168]`, `[540, 556]`); the remaining 14 identical-pixel groups remain completely stock until their callers are traced.

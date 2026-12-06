@@ -104,3 +104,23 @@ class InventoryTests(unittest.TestCase):
         for _, roles in tables:
             for role in roles:
                 self.assertTrue(any(u["screen"] == "operating-dr" for u in uses[role]), f"Missing DR role {role}")
+
+    def test_known_uses_qualifies_ui03_chrome_and_settings_roles(self):
+        component = bytearray(0x50000)
+        for base, roles in (
+            (0x40C60, (406, 407)),
+            (0x40DB8, (131, 133)),
+            (0x40DD0, (132, 134)),
+            (0x433F8, (427, 426, 429, 428)),
+        ):
+            for idx, role in enumerate(roles):
+                struct.pack_into(">I2H", component, base + idx * 8, role, 0, 0)
+        uses = known_uses(component)
+        for role in (*range(257, 309), 369):
+            self.assertTrue(any(u["screen"] == "settings-list" for u in uses[role]), f"Missing SET role {role}")
+        for role, screen in (
+            (176, "shared-chrome"), (406, "recording"), (408, "recording"),
+            (426, "audio"), (421, "fm-radio"), (422, "fm-radio"),
+            (131, "operating"), (149, "channel-detail"), (244, "key-hints"),
+        ):
+            self.assertTrue(any(u["screen"] == screen for u in uses[role]), f"Missing {screen} role {role}")

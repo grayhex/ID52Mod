@@ -247,3 +247,26 @@ class OperatorProofTests(unittest.TestCase):
         # Both cells contain visible dark ink inside their native bounds.
         self.assertLess(min(cell_h.tobytes()), 128)
         self.assertLess(min(cell_c.tobytes()), 128)
+
+    def test_ui03_settings_and_chrome_icons_are_distinct_and_keep_mattes(self):
+        from PIL import Image, ImageFont
+        from operator_ui import STYLES
+        from ui03_chrome import SET_CONCEPTS, draw_ui03_widget
+
+        font = ImageFont.load_default(size=11)
+        for bank, style in enumerate(STYLES):
+            idle_bg = Image.new("RGB", (36, 34), style["matte"])
+            sel_bg = Image.new("RGB", (36, 34), (24, 109, 222) if bank == 0 else (156, 214, 255))
+            idle_set = [draw_ui03_widget(257 + i, name, "set-normal", (36, 34), bank, style, idle_bg, font).tobytes()
+                        for i, name in enumerate(SET_CONCEPTS)]
+            sel_set = [draw_ui03_widget(283 + i, name, "set-selected", (36, 34), bank, style, sel_bg, font).tobytes()
+                       for i, name in enumerate(SET_CONCEPTS)]
+            self.assertEqual(len(set(idle_set)), len(SET_CONCEPTS))
+            self.assertEqual(len(set(sel_set)), len(SET_CONCEPTS))
+            self.assertNotEqual(idle_set[0], sel_set[0])
+            rec = draw_ui03_widget(406, "rec", "rec-small", (16, 16), bank, style,
+                                   Image.new("RGB", (16, 16), style["matte"]), font)
+            pause = draw_ui03_widget(407, "pause", "rec-small", (16, 16), bank, style,
+                                     Image.new("RGB", (16, 16), style["matte"]), font)
+            self.assertNotEqual(rec.tobytes(), pause.tobytes())
+            self.assertEqual(rec.getpixel((0, 0)), (255, 255, 255) if bank == 0 else (0, 0, 0))
