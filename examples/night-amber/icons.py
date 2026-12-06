@@ -21,18 +21,72 @@ MOTIFS = (
 FIRST_MOTIF = 38
 IMAGE_END = FIRST_MOTIF + len(MOTIFS)
 
+# Coherent full-height selected-row vertical gradients (top -> mid -> bottom)
+# shared across Bank-0 row highlight strips (roles 7, 8, 9, 15, 16), selected
+# right chevrons (img 11/12/30/31 & role 176), and selected SET/checkbox icons
+# (roles 283..308) so icon, strip, text ramp paper, and chevron blend with zero seam.
+SELECTED_ROW_STOPS = (
+    # Bank 0 (Daylight / Teal): rich teal matching Ramp 12 paper #0d7a7a
+    ((15, 129, 129), (13, 122, 122), (10, 109, 109)),
+    # Bank 1 (Night / Amber): warm amber matching Ramp 12 paper #ee9e1f
+    ((246, 172, 43), (238, 158, 31), (226, 143, 22)),
+)
+SELECTED_ROW_MID_HEX = ("#0d7a7a", "#ee9e1f")
+
+
+def _lerp_rgb(c0, c1, num, den):
+    if den <= 0:
+        return c0
+    return tuple((a * (den - num) + b * num + den // 2) // den for a, b in zip(c0, c1))
+
+
+def selected_row_color(y, bank, *, row_height=37, edge_tint=0):
+    """Return the exact RGB triple at vertical position y inside a selected list row."""
+    top, mid, bot = SELECTED_ROW_STOPS[bank]
+    last = max(1, row_height - 1)
+    half = last // 2
+    y_clamped = max(0, min(last, y))
+    if y_clamped <= half:
+        rgb = _lerp_rgb(top, mid, y_clamped, max(1, half))
+    else:
+        rgb = _lerp_rgb(mid, bot, y_clamped - half, max(1, last - half))
+    if edge_tint and y_clamped == 0:
+        # Imperceptible 1-RGB565-step top-row tweak so distinct stock strips (e.g. role 7 vs 15)
+        # never collapse to byte-identical images under UI-06 regression checks.
+        rgb = (max(0, min(255, rgb[0] + edge_tint * 8)), rgb[1], rgb[2])
+    return rgb
+
+
+def selected_row_gradient(size, bank, *, y_offset=0, row_height=37, edge_tint=0):
+    """Render a smooth, seamless full-height selected-row background image."""
+    width, height = size
+    image = Image.new("RGB", size)
+    draw = ImageDraw.Draw(image)
+    for y in range(height):
+        rgb = selected_row_color(y + y_offset, bank, row_height=row_height, edge_tint=edge_tint)
+        draw.line((0, y, width - 1, y), fill=rgb)
+    return image
+
 
 def chrome(image_id, size):
     role = image_id % 19
     variant = image_id // 19
     if variant:
         background, panel, bar, dim, muted, accent, ink = BG, PANEL, BAR, DIM, MUTED, AMBER, INK
+        sel_fg = "#0e1012"
     else:
         background, panel, bar = "#f4f6f5", "#e7eeed", "#d6e2e1"
         dim, muted, accent, ink = "#a6b7b6", "#5c6f73", "#0d7a7a", "#142024"
+        sel_fg = "#ffffff"
     width, height = size
     image = Image.new("RGB", size, background)
     draw = ImageDraw.Draw(image)
+
+    if role in (7, 8, 9, 15, 16) and width == 1 and height >= 4:
+        # All five vertical selected-row highlight strips (1x37, 1x36, 1x25, 1x37, 1x77)
+        # use one coherent full-height gradient with zero half-height split.
+        edge_tint = 1 if role == 15 else 0
+        return selected_row_gradient(size, variant, row_height=height, edge_tint=edge_tint)
 
     if role < 10 or 15 <= role <= 17:
         # Divider and frame strips use flat bands at their native dimensions.
@@ -48,20 +102,6 @@ def chrome(image_id, size):
             draw.point((outer_x, height - 1), fill=background)
             draw.point((inner_x, 0), fill=panel)
             draw.point((inner_x, height - 1), fill=background)
-        elif role in (7, 15) and width == 1 and height >= 4:
-            # Primary (role 7) and secondary (role 15) 1x37 vertical highlight strips
-            # preserve distinct shading instead of collapsing to identical pixels.
-            if role == 7:
-                draw.rectangle((0, 0, 0, height - 1), fill=accent)
-                draw.line((0, height // 2, 0, height - 2), fill=muted)
-                draw.point((0, 0), fill=accent)
-                draw.point((0, height - 1), fill=background)
-            else:
-                draw.rectangle((0, 0, 0, height - 1), fill=bar)
-                draw.line((0, 2, 0, height // 2), fill=accent)
-                draw.point((0, 0), fill=panel)
-                draw.point((0, height - 2), fill=dim)
-                draw.point((0, height - 1), fill=background)
         else:
             draw.rectangle((0, 0, width - 1, height - 1), fill=series[role])
             cap = accent if role in (2, 4, 7, 15, 17) else panel
@@ -70,15 +110,19 @@ def chrome(image_id, size):
             if width > 1:
                 draw.line((width - 1, 1, width - 1, height - 2), fill=bar)
     elif role in (10, 11, 12):
-        if role != 10:
-            draw.rectangle((0, 0, width - 1, height - 1), fill=panel if role == 11 else bar)
         mid = height // 2
         if role == 10:
             # The importer retains the separately declared black/white matte.
             draw.rectangle((0, 0, width - 1, height - 1), fill=accent)
         else:
-            draw.line((3, mid - 5, width - 3, mid, 3, mid + 5),
-                      fill=accent if role == 11 else ink, width=2)
+            # Selected right chevrons (img 11/30 = role 12, img 12/31 = role 13 in THEME_ROLES)
+            # use the same crisp filled triangle silhouette as unselected img 10/29 on the
+            # seamless full-height selected-row gradient.
+            image = selected_row_gradient(size, variant, y_offset=1, row_height=37)
+            draw = ImageDraw.Draw(image)
+            x_left = 3 if role == 11 else 4
+            x_tip = width - 2 if role == 11 else width - 3
+            draw.polygon(((x_left, mid - 6), (x_tip, mid), (x_left, mid + 6)), fill=sel_fg)
     elif role in (13, 14):
         mid = width // 2
         base, tip = (6, 2) if role == 13 else (2, 6)

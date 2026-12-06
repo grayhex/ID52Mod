@@ -6,11 +6,20 @@ import struct
 from .localization import measure
 from .resources import rgb_row
 from .ui_inventory import THEME_ROLES, inventory
-from .ui_labels import LabelTarget, label_text
+from .ui_labels import (
+    LabelTarget,
+    LanguageOptionPointerTarget,
+    LanguageOptionTableTarget,
+    SHARED_LANGUAGE_TABLE_VA,
+    SPEECH_LANGUAGE_OPTIONS_POINTER,
+    label_text,
+)
 from .ui_patch import (
     COMPONENTS,
     Layout,
     PALETTE_COLORS,
+    RAMP_LENGTH,
+    RAMP_START,
     THEME_BASE,
     THEME_STRIDE,
     checked_patch,
@@ -219,6 +228,47 @@ def audit_patch(originals, patch, *, strict=True, allowed_collapsed_pairs=()):
             if advance_px is not None and advance_px > MAX_LABEL_ADVANCE_PX:
                 failures.append(f"Label {selector['id']} ({text!r}) width {advance_px} px > {MAX_LABEL_ADVANCE_PX} px")
 
+        elif kind == "language-option-table":
+            if not isinstance(target, LanguageOptionTableTarget):
+                failures.append(f"Unexpected non-table target for {selector['id']}")
+                continue
+            after_bytes = c1_mod[target.offset:target.offset + target.size]
+            for opt_idx, text in enumerate(target.decode_labels(after_bytes)):
+                advance_px = None
+                missing_fonts = []
+                if len(layout.fonts) >= 5:
+                    for font_id in (3, 4):
+                        glyphs, metrics = measure(layout.fonts[font_id], c4_mod, text)
+                        if None in glyphs:
+                            missing_fonts.append(font_id)
+                        if font_id == 3:
+                            advance_px = metrics["advance_px"]
+                            max_label_px = max(max_label_px, advance_px)
+                ok = not missing_fonts and (advance_px is None or advance_px <= MAX_LABEL_ADVANCE_PX)
+                label_results.append({
+                    "id": f"{selector['id']}[{opt_idx}]", "text": text,
+                    "advance_px_font3": advance_px, "missing_fonts": missing_fonts, "passed": ok,
+                })
+                if missing_fonts:
+                    failures.append(
+                        f"Language option {selector['id']}[{opt_idx}] ({text!r}) has missing glyphs in fonts {missing_fonts}"
+                    )
+                if advance_px is not None and advance_px > MAX_LABEL_ADVANCE_PX:
+                    failures.append(
+                        f"Language option {selector['id']}[{opt_idx}] ({text!r}) width {advance_px} px > {MAX_LABEL_ADVANCE_PX} px"
+                    )
+            if len(c1_mod) >= SPEECH_LANGUAGE_OPTIONS_POINTER + 4:
+                speech_ptr, = struct.unpack_from(">I", c1_mod, SPEECH_LANGUAGE_OPTIONS_POINTER)
+                if speech_ptr != SHARED_LANGUAGE_TABLE_VA:
+                    failures.append(
+                        f"SPEECH Language option pointer 0x{speech_ptr:08x} was unexpectedly altered"
+                    )
+
+        elif kind == "language-option-pointer":
+            if not isinstance(target, LanguageOptionPointerTarget):
+                failures.append(f"Unexpected non-pointer target for {selector['id']}")
+                continue
+
         elif kind in ("glyph", "frequency-glyph"):
             glyph_count += 1
             raw = c4_mod[target.offset:target.offset + target.size]
@@ -317,6 +367,62 @@ def audit_patch(originals, patch, *, strict=True, allowed_collapsed_pairs=()):
                             f"contrast {ratio:.2f}:1 < {MIN_ICON_CONTRAST}:1"
                         )
 
+    # Check selected-row coherence when selected-row strips and icons are patched together:
+    # 1) 1x37 highlight strips (img 7/15 Daylight, 26/34 Night) must have no half-height split;
+    # 2) selected SET icons (roles 283..308) and selected chevrons (img 11/12/30/31, role 176)
+    #    must match the selected-row strip midpoint color (no residual stock blue/cyan boxes);
+    # 3) Ramp 12 paper endpoint must match the selected-row strip midpoint color.
+    selected_row_issues = []
+    if len(c1_mod) >= THEME_BASE + 2 * THEME_STRIDE and len(layout.images) > 35:
+        for bank, strip_ids, chev_ids in ((0, (7, 15), (11, 12)), (1, (26, 34), (30, 31))):
+            if not any(sid in patched_image_bytes for sid in strip_ids):
+                continue
+            ref_mid_rgb = None
+            for sid in strip_ids:
+                if sid not in patched_image_bytes:
+                    continue
+                w, h, _, mod_raw = patched_image_bytes[sid]
+                if w != 1 or h < 8:
+                    continue
+                col = [tuple(rgb_row(mod_raw[y * 2:y * 2 + 2], "rgb565be")) for y in range(h)]
+                ref_mid_rgb = col[h // 2]
+                # Check interior smoothness (y=2..h-3): reject abrupt half-height stripes!
+                for y in range(2, h - 3):
+                    delta = max(abs(col[y][c] - col[y + 1][c]) for c in range(3))
+                    if delta > 24:
+                        selected_row_issues.append(
+                            f"Bank {bank} strip img {sid} has abrupt vertical jump ({delta}) at y={y}->{y + 1}"
+                        )
+                        break
+            if ref_mid_rgb is not None:
+                # Check Ramp 12 paper matches strip midpoint when Ramp 12 is edited.
+                if any(r["theme"] == bank and r["ramp"] == 12 for r in ramp_results):
+                    r12_off = THEME_BASE + bank * THEME_STRIDE + RAMP_START + 12 * RAMP_LENGTH
+                    r12_row = rgb_row(c1_mod[r12_off:r12_off + RAMP_LENGTH], "rgb565be")
+                    paper_rgb = tuple(r12_row[-3:])
+                    if max(abs(paper_rgb[c] - ref_mid_rgb[c]) for c in range(3)) > 20:
+                        selected_row_issues.append(
+                            f"Bank {bank} Ramp 12 paper {hex_rgb(paper_rgb)} mismatches strip midpoint {hex_rgb(ref_mid_rgb)}"
+                        )
+                # Check selected chevrons & selected SET/checkbox icons match strip midpoint on x=0, y=h//2.
+                sel_check_ids = list(chev_ids)
+                for role in (*range(283, 309), 176):
+                    img_id, = struct.unpack_from(">I", c1_mod, THEME_BASE + bank * THEME_STRIDE + THEME_ROLES + role * 4)
+                    sel_check_ids.append(img_id)
+                for img_id in sel_check_ids:
+                    if img_id not in patched_image_bytes:
+                        continue
+                    w, h, _, mod_raw = patched_image_bytes[img_id]
+                    row_off = (h // 2) * w * 2
+                    edge_rgb = tuple(rgb_row(mod_raw[row_off:row_off + 2], "rgb565be"))
+                    if max(abs(edge_rgb[c] - ref_mid_rgb[c]) for c in range(3)) > 24:
+                        selected_row_issues.append(
+                            f"Bank {bank} selected asset img {img_id} edge {hex_rgb(edge_rgb)} "
+                            f"mismatches strip {hex_rgb(ref_mid_rgb)}"
+                        )
+    if selected_row_issues:
+        failures.extend(selected_row_issues)
+
     if not exact_reverse:
         failures.append("Byte-exact reversal failed")
     if not outside_unchanged:
@@ -339,6 +445,7 @@ def audit_patch(originals, patch, *, strict=True, allowed_collapsed_pairs=()):
             "internal contrast" in f or "flat color" in f or "key pixels" in f or "color-keyed foreground" in f
             for f in failures
         ),
+        "selected_row_coherence": not selected_row_issues,
         "zero_partial_duplicates": not partial_duplicates,
         "zero_half_patched_theme_pairs": not half_patched_theme_pairs,
         "zero_collapsed_distinct_pairs": not collapsed_distinct_pairs,

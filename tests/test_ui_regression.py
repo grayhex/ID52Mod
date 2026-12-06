@@ -12,7 +12,24 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from id52mod.resources import Raster
 from id52mod.ui_artwork import color, rgb565, rgb565_ramp
-from id52mod.ui_patch import Layout, THEME_BASE, THEME_STRIDE, create_patch
+from id52mod.ui_labels import (
+    ISOLATED_LANGUAGE_TABLE_OFFSET,
+    ISOLATED_LANGUAGE_TABLE_SIZE,
+    ISOLATED_LANGUAGE_TABLE_VA,
+    LANGUAGE_OPTION_POINTERS,
+    SHARED_LANGUAGE_TABLE_VA,
+    SPEECH_LANGUAGE_OPTIONS_POINTER,
+    LanguageOptionPointerTarget,
+    LanguageOptionTableTarget,
+)
+from id52mod.ui_inventory import THEME_ROLES
+from id52mod.ui_patch import (
+    Layout,
+    THEME_BASE,
+    THEME_STRIDE,
+    checked_patch,
+    create_patch,
+)
 from id52mod.ui_regression import (
     MIN_ICON_CONTRAST,
     MIN_TEXT_CONTRAST,
@@ -225,6 +242,139 @@ class UIRegressionTests(unittest.TestCase):
                 self.base,
             )
             self.assertFalse(soft["passed"])
+
+    def test_isolated_language_option_table_and_speech_protection(self):
+        # Build a synthetic component1 buffer extending past 0x18fe30 with 0xFF slack
+        # and stock 0xffe29d70 pointers at SPEECH, Display, and System Language offsets.
+        c1 = bytearray(ISOLATED_LANGUAGE_TABLE_OFFSET + ISOLATED_LANGUAGE_TABLE_SIZE)
+        c1[ISOLATED_LANGUAGE_TABLE_OFFSET:] = b"\xff" * ISOLATED_LANGUAGE_TABLE_SIZE
+        for ptr_off in (
+            SPEECH_LANGUAGE_OPTIONS_POINTER,
+            LANGUAGE_OPTION_POINTERS["display.language-options"],
+            LANGUAGE_OPTION_POINTERS["system.language-options"],
+        ):
+            struct.pack_into(">I", c1, ptr_off, SHARED_LANGUAGE_TABLE_VA)
+        base = {"component1": bytes(c1), "component4": self.base["component4"]}
+        layout = Layout(base)
+
+        table_target = LanguageOptionTableTarget()
+        encoded_table = table_target.encode({"en": ["English", "Russian"], "ru": ["English", "Русский"]})
+        self.assertEqual(len(encoded_table), ISOLATED_LANGUAGE_TABLE_SIZE)
+        self.assertEqual(table_target.decode_labels(encoded_table), ["English", "Russian", "English", "Русский"])
+
+        ptr_bytes = LanguageOptionPointerTarget(
+            LANGUAGE_OPTION_POINTERS["display.language-options"],
+            "Display Language option table pointer",
+        ).encode("display-system-en-ru")
+        self.assertEqual(ptr_bytes, struct.pack(">I", ISOLATED_LANGUAGE_TABLE_VA))
+
+        patch_data = create_patch(layout, [
+            ({"kind": "language-option-table", "id": "display-system-en-ru"}, encoded_table),
+            ({"kind": "language-option-pointer", "id": "display.language-options"}, ptr_bytes),
+            ({"kind": "language-option-pointer", "id": "system.language-options"}, ptr_bytes),
+        ])
+        report = audit_patch(base, patch_data, strict=True)
+        self.assertTrue(report["passed"])
+        self.assertTrue(report["checks"]["clipping_and_labels"])
+
+        # Apply & exact reverse must leave SPEECH Language pointer untouched and round-trip bit-for-bit.
+        _, patched, _ = checked_patch(base, patch_data)
+        self.assertEqual(
+            struct.unpack_from(">I", patched["component1"], SPEECH_LANGUAGE_OPTIONS_POINTER)[0],
+            SHARED_LANGUAGE_TABLE_VA,
+        )
+        self.assertEqual(
+            struct.unpack_from(">I", patched["component1"], LANGUAGE_OPTION_POINTERS["display.language-options"])[0],
+            ISOLATED_LANGUAGE_TABLE_VA,
+        )
+        self.assertEqual(
+            struct.unpack_from(">I", patched["component1"], LANGUAGE_OPTION_POINTERS["system.language-options"])[0],
+            ISOLATED_LANGUAGE_TABLE_VA,
+        )
+        restored, _, _ = checked_patch(patched, patch_data, reverse=True)
+        self.assertEqual(restored["component1"], base["component1"])
+
+        # Non-erased flash slack must be rejected by validation.
+        non_erased = bytearray(c1)
+        non_erased[ISOLATED_LANGUAGE_TABLE_OFFSET] = 0x00
+        with self.assertRaisesRegex(ValueError, "not erased 0xFF"):
+            create_patch(Layout({"component1": bytes(non_erased), "component4": self.base["component4"]}), [
+                ({"kind": "language-option-table", "id": "display-system-en-ru"}, encoded_table),
+            ])
+
+        # Corrupting SPEECH Language pointer outside the patch must fail the audit check.
+        bad_speech = bytearray(c1)
+        struct.pack_into(">I", bad_speech, SPEECH_LANGUAGE_OPTIONS_POINTER, ISOLATED_LANGUAGE_TABLE_VA)
+        bad_base = {"component1": bytes(bad_speech), "component4": self.base["component4"]}
+        bad_report = audit_patch(bad_base, create_patch(Layout(bad_base), [
+            ({"kind": "language-option-table", "id": "display-system-en-ru"}, encoded_table),
+        ]), strict=False)
+        self.assertFalse(bad_report["passed"])
+        self.assertTrue(any("SPEECH Language" in msg for msg in bad_report["failures"]))
+
+    def test_selected_row_coherence_gate(self):
+        # Synthetic 38-image layout with Bank 0 strip (id 7), chevron (id 11),
+        # Bank 1 strip (id 26), chevron (id 30), and selected SET icon (role 283 -> id 36 / 37).
+        c1 = bytearray(THEME_BASE + 2 * THEME_STRIDE)
+        struct.pack_into(">H", c1, THEME_BASE + 4, 0xFFFF)
+        struct.pack_into(">H", c1, THEME_BASE + THEME_STRIDE + 4, 0x0000)
+        # Bind role 283 -> id 36 (Bank 0) and id 37 (Bank 1); other roles default to id 0.
+        struct.pack_into(">I", c1, THEME_BASE + THEME_ROLES + 283 * 4, 36)
+        struct.pack_into(">I", c1, THEME_BASE + THEME_STRIDE + THEME_ROLES + 283 * 4, 37)
+
+        c4 = bytearray()
+        rasters = []
+        for idx in range(38):
+            off = len(c4)
+            if idx in (7, 15, 26, 34):
+                w, h = 1, 37
+                c4.extend(struct.pack(">37H", *([0x1111 + idx] * 37)))
+            elif idx in (11, 12, 30, 31):
+                w, h = 10, 37
+                c4.extend(_icon_bytes(w, h, 0x1111, 0xFFFF))
+            else:
+                w, h = 12, 12
+                c4.extend(_icon_bytes(w, h, 0x2222, 0xFFFF))
+            rasters.append((Raster(off, w, h), {}))
+        base = {"component1": bytes(c1), "component4": bytes(c4)}
+
+        teal_word = rgb565(color("#0d7a7a"))
+        amber_word = rgb565(color("#ee9e1f"))
+        stock_blue_word = rgb565(color("#085dcd"))
+
+        with patch("id52mod.ui_patch.native_images", return_value=rasters):
+            layout = Layout(base)
+            # 1. Coherent full-height teal strip + matching Ramp 12 + matching selected icon & chevron PASSES.
+            good_patch = create_patch(layout, [
+                ({"kind": "ramp", "theme": 0, "ramp": 12}, rgb565_ramp(color("#ffffff"), color("#0d7a7a"))),
+                ({"kind": "image", "id": 7, "preserve": []}, struct.pack(">37H", *([teal_word] * 37))),
+                ({"kind": "image", "id": 11, "preserve": []}, _icon_bytes(10, 37, teal_word, 0xFFFF)),
+                ({"kind": "image", "id": 36, "preserve": []}, _icon_bytes(12, 12, teal_word, 0xFFFF)),
+            ])
+            good_report = audit_patch(base, good_patch, strict=True)
+            self.assertTrue(good_report["passed"])
+            self.assertTrue(good_report["checks"]["selected_row_coherence"])
+
+            # 2. Half-height split strip (Beta 1 bug) FAILS selected_row_coherence.
+            split_strip = struct.pack(">37H", *([rgb565(color("#161b22"))] * 18 + [amber_word] * 19))
+            split_patch = create_patch(layout, [
+                ({"kind": "image", "id": 26, "preserve": []}, split_strip),
+            ])
+            split_report = audit_patch(base, split_patch, strict=False)
+            self.assertFalse(split_report["passed"])
+            self.assertFalse(split_report["checks"]["selected_row_coherence"])
+            self.assertTrue(any("abrupt vertical jump" in msg for msg in split_report["failures"]))
+
+            # 3. Residual stock royal-blue box on selected SET icon FAILS selected_row_coherence.
+            blue_box_patch = create_patch(layout, [
+                ({"kind": "ramp", "theme": 1, "ramp": 12}, rgb565_ramp(color("#0e1012"), color("#ee9e1f"))),
+                ({"kind": "image", "id": 26, "preserve": []}, struct.pack(">37H", *([amber_word] * 37))),
+                ({"kind": "image", "id": 37, "preserve": []}, _icon_bytes(12, 12, stock_blue_word, 0xFFFF)),
+            ])
+            blue_report = audit_patch(base, blue_box_patch, strict=False)
+            self.assertFalse(blue_report["passed"])
+            self.assertFalse(blue_report["checks"]["selected_row_coherence"])
+            self.assertTrue(any("mismatches strip" in msg for msg in blue_report["failures"]))
 
 
 if __name__ == "__main__":

@@ -2,36 +2,48 @@
 
 The [ID-52A/E Advanced Manual](https://www.icomjapan.com/support/manual/3412/), pages 12-13 and 12-28, distinguishes three settings. **SPEECH Language** controls spoken announcements. **System Language** enables the double-byte character path when set to Japanese. **Display Language** becomes visible in that system mode and selects the English or Japanese UI strings. The existing Japanese display branch can use the Cyrillic glyphs identified in the [font study](localization.md). In the stock flow, Japanese must be selected for both system and display language to use this branch.
 
-## Shared option records
+## Shared option records & runtime visibility trace
 
-The verified 1.26 and 1.27 component 1 images contain these records at identical file offsets. The last column is a raw field. Its differing value alone does not establish a third locale.
+The verified 1.26 and 1.27 `component1.bin` images contain the 68-byte (`0x44`) settings descriptor table starting at `0x2af58` (`VA 0xffe2af58`). Indexing `0x2af58 + idx * 0x44` yields the exact record starts for all three language settings (`SPEECH Language`, `Display Language`, and `System Language`), and disassembly of `0xffe75f74`–`0xffe773a0` establishes their exact RAM bytes, visibility gating, and effective-language logic:
 
-| Setting | Record | Option pointer field | Setting field at +0x2c | Raw byte at +0x3c |
-|---|---:|---:|---:|---:|
-| SPEECH Language | `0x2bd84` | `0x2bdac` | `0x0003d6b1` | 1 |
-| Display Language | `0x2e6f4` | `0x2e71c` | `0x0003d684` | 1 |
-| System Language | `0x2e738` | `0x2e760` | `0x0003d6ba` | 2 |
+| Setting | Table idx | Record base (`0x2af58 + idx*0x44`) | RAM byte (`0x3bbd4 + off`) | Title pointers (`+0x2c` EN / `+0x38` JP) | Option-table pointer (`+0x40`) |
+|---|---:|---:|---:|---|---:|
+| `SPEECH Language` | `53` (`0x35`) | `0x2bd6c` | `0x0003d67b` (`+0x1aa7`) | `0xffe5720f` / `0xffe5721f` | `0x2bdac` (`0xffe29d70`) |
+| `Display Language` | `209` (`0xd1`) | `0x2e6dc` | `0x0003d683` (`+0x1aaf`) | `0xffe57d99` / `0xffe57daa` | `0x2e71c` (`0xffe29d70`) |
+| `System Language` | `210` (`0xd2`) | `0x2e720` | `0x0003d684` (`+0x1ab0`) | `0xffe57db3` / `0xffe57dc3` | `0x2e760` (`0xffe29d70`) |
 
-All three pointers reference `0xffe29d70`, component 1 offset `0x29d70`. That area contains English and Japanese label pairs `["English", "Japanese", "英語", "日本語"]`. The two words immediately after that pair point to `Date` and `GPS Information`. Extending the table in place would consume neighboring records. Changing its existing Japanese labels would also rename the speech option.
+*(Note: earlier notes shifted record bases by `+0x18`, reading fields from the adjacent record's header; the three option-table pointer file offsets `0x2bdac`, `0x2e71c`, and `0x2e760` are unchanged.)*
 
-### Exact 68-byte settings record structure & isolation / relocation feasibility
+### Runtime switching behavior (Ghidra-verified on 1.27)
 
-Inspecting the 68-byte (`0x44`) settings descriptor records at `0x2bd84` (`SPEECH Language`), `0x2e6f4` (`Display Language`), and `0x2e738` (`System Language`) together with exhaustive code-literal scans across both 1.26 and 1.27 ([tools/ghidra/InspectId52PalettesAndMenus.py](../../tools/ghidra/InspectId52PalettesAndMenus.py)) establishes:
+1. **Visibility gate (`0xffe7606d` inside `0xffe75f74`):** When building the `SET -> Display` list, item `0xd1` (`Display Language`) calls `0xffe77343` (`get_system_language()`, reading RAM `0x3d684`). Whenever `System Language == 0`, `Display Language` is **hidden** from the menu.
+2. **Effective display language (`0xffe7738a`):**
+   ```c
+   uint8_t get_effective_display_language(void) {
+       if (RAM[0x3d684] == 0) return 0;   // System Language == English -> force English UI
+       return RAM[0x3d683];               // Otherwise use Display Language (0 = English, 1 = localized branch)
+   }
+   ```
+   This explains why selecting `System Language = 1` (`Russian`, formerly `Japanese`) alone does **not** switch the UI immediately: it unlocks `Display Language` directly above it in `SET -> Display`, while `Display Language` still defaults to `0` (`English`). Setting **both** `System Language = Russian` and `Display Language = Russian` activates the Russian display branch immediately with **no reboot required**, and both bytes persist via the normal settings writer (`0xffe89b03`).
+3. **Why stock `0xffe29d70` cannot be edited in place:** All three option-table pointers (`0x2bdac`, `0x2e71c`, `0x2e760`) reference `0xffe29d70` (`component1.bin` offset `0x29d70`), which holds the four 32-bit pointers `["English", "Japanese", "英語", "日本語"]`. Immediately following those 16 bytes are the option tables for `Date` and `GPS Information`, and editing `0xffe29d70` or its strings in place would also rename `SPEECH Language`.
 
-| Field offset | Meaning | `SPEECH Language` (`0x2bd84`) | `Display Language` (`0x2e6f4`) | `System Language` (`0x2e738`) |
-|---:|---|---|---|---|
-| `+0x14` | English title pointer | `0xffe5720f` (`SPEECH Language`) | `0xffe57d99` (`Display Language`) | `0xffe57db3` (`System Language`) |
-| `+0x20` | Japanese title pointer | `0xffe5721f` (`スピーチ言語`) | `0xffe57daa` (`表示言語`) | `0xffe57dc3` (`システム言語`) |
-| `+0x28` | Option-table pointer | `0xffe29d70` | `0xffe29d70` | `0xffe29d70` |
-| `+0x2c` | RAM setting byte address | `0x0003d6b1` | `0x0003d684` | `0x0003d6ba` |
-| `+0x3c` | Setting flags / mode word | `0x01000000` | `0x01000000` | `0x02000000` |
+### Data-only isolation implemented in Beta 2 ([Issue #48](https://github.com/grayhex/ID52Mod/issues/48))
 
-1. **Zero direct code literals:** Across the entire executable code space (`0xffe80000`–`0xfff90000`) of both 1.26 and 1.27, there are **0** direct 32-bit references to `0xffe29d70`, `0xffe2bd84`, `0xffe2e6f4`, `0xffe2e738`, `0x0003d6b1`, `0x0003d684`, or `0x0003d6ba`. In data space (`0xffe00000`–`0xffe80000`), `0xffe29d70` is referenced **exclusively** by the three `+0x28` option-table pointer fields (`0x2bdac`, `0x2e71c`, `0x2e760`).
-2. **Candidate erased `0xFF` flash space in `component1.bin`:** Offset `0x18fdcc`–`0x1fd800` (`449,076` bytes, `VA 0xfff8fdcc`–`0xffffd800`, below the `0xffffe000` resident boot block) is pure `0xFF` erased flash in both 1.26 and 1.27, with `0` direct 32-bit literals observed in the main `0xffe80000`–`0xfff90000` code scan. Because startup/data (`0xffe00430`–`0xffe80000`), resident boot (`0xffffe000`–`0xffffffff`), and computed/table-based flash-layout checks must also be audited before writing outside original string spans, treat `0xfff8fdcc`–`0xffffd800` as a **candidate relocation area pending full cross-image audit and hardware validation** rather than a proven-unreferenced region.
-3. **Pointer-only design for selector isolation & longer Russian strings:**
-   - **Isolating `Display Language` from `SPEECH Language`:** Once the relocation range passes full cross-image and hardware checks, writing a 4-pointer option table (`["English", "Russian", "Английский", "Русский"]`) into candidate `0xfff8fdcc+` space and repointing **only** `0x2e71c` (`Display Language +0x28`) would isolate the display selector label without touching `0x2bdac` (`SPEECH Language`), `0x2e760` (`System Language`), RAM storage (`0x0003d684`, two-value `0/1` validation preserved), or executable code.
-   - **Safe relocation for longer Russian titles:** Because the menu renderer (`0xfff121d7 -> 0xfff10fae`) dereferences each 32-bit big-endian string pointer and clips horizontally to `rect.right`, longer NUL-terminated Shift-JIS strings can be relocated once the target flash window is verified end-to-end by updating only their single aligned pointer word.
-4. **Hardware gate:** The default offline `current` recipe currently keeps all 95 Russian substitutions strictly **in-place within original byte capacities** (zero pointer relocation, zero flash-slack writes) until pointer relocation and selector renaming are validated on physical hardware under [UI-07](../hardware-acceptance.md).
+1. **Full 2 MiB reference audit of `0x18fe00`–`0x18fe7f` (`VA 0xfff8fe00`):** Across the entire 2,097,152-byte `component1.bin` image (including startup/data `0xffe00000`–`0xffe80000`, executable code `0xffe80000`–`0xfff90000`, and resident boot block `0xffffe000`–`0xffffffff`) in **both** official `1.26` and `1.27`:
+   - `0x18fe00`–`0x18fe7f` is 100% pure `0xFF` erased flash (well below the `0xffffe000` resident boot block).
+   - There are **0** big-endian or little-endian 32-bit references to `0xfff8fe00`–`0xfff8fe7f` or `0x18fe00`–`0x18fe7f`, and **0** code literals referencing `0xffe29d70`.
+   - In data space, `0xffe29d70` is referenced **exclusively** by the three `+0x40` option-table pointer words (`0x2bdac`, `0x2e71c`, `0x2e760`).
+2. **48-byte isolated option table at `0x18fe00` (`VA 0xfff8fe00`):**
+   - `0x18fe00..0x18fe0f`: 4 big-endian 32-bit string pointers (`en[0]`, `en[1]`, `ru[0]`, `ru[1]`) pointing to:
+     - `0x18fe10`: `"English\0"` (ASCII, keeps recovery always readable in both branches)
+     - `0x18fe18`: `"Russian\0"` (ASCII)
+     - `0x18fe20`: `"Русский\0"` (Shift-JIS `84 51 84 84 84 82 84 82 84 7b 84 79 84 7a 00`, 15 bytes, all glyphs verified in Inter Font 3)
+   - `en[0]` and `ru[0]` both point to `0xfff8fe10` (`"English\0"`), `en[1]` points to `0xfff8fe18` (`"Russian\0"`), and `ru[1]` points to `0xfff8fe20` (`"Русский\0"`).
+3. **Surgical pointer isolation (`0` code changes):**
+   - `0x2e71c` (`Display Language +0x40`): `0xffe29d70` → `0xfff8fe00`
+   - `0x2e760` (`System Language +0x40`): `0xffe29d70` → `0xfff8fe00`
+   - `0x2bdac` (`SPEECH Language +0x40`): **untouched** (`0xffe29d70`), verified automatically by `ui_regression.py` (`clipping_and_labels`).
+4. **Hardware status:** Verified offline across both official `1.26` and `1.27` with 1× native list proofs (`list-proof-lang-bank-{0,1}.png`), automated 10-gate UI-06 regression audit, and updater/rollback simulation; pending physical hardware confirmation in Beta 2 ([UI-07](../hardware-acceptance.md)).
 
 ## Bounded Russian label patch
 

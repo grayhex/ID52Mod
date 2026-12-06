@@ -111,10 +111,26 @@ LABEL_POINTERS = {
     "audio.fm-save": 0x30160,
 }
 BASE = 0xFFE00000
+SHARED_LANGUAGE_TABLE_VA = 0xFFE29D70
+ISOLATED_LANGUAGE_TABLE_OFFSET = 0x18FE00
+ISOLATED_LANGUAGE_TABLE_VA = BASE + ISOLATED_LANGUAGE_TABLE_OFFSET
+ISOLATED_LANGUAGE_TABLE_SIZE = 48
+SPEECH_LANGUAGE_OPTIONS_POINTER = 0x2BDAC
+LANGUAGE_OPTION_POINTERS = {
+    "display.language-options": 0x2E71C,
+    "system.language-options": 0x2E760,
+}
 
 
 def label_text(span):
     return span.split(b"\0", 1)[0].decode("shift_jis")
+
+
+def _encode_ui_string(text, label):
+    if (not isinstance(text, str) or not text or not text.isprintable()
+            or any(not character.isascii() and character not in RUSSIAN for character in text)):
+        raise ValueError(f"{label}: use printable ASCII and Russian letters")
+    return text.encode("shift_jis") + b"\0"
 
 
 @dataclass(frozen=True)
@@ -128,10 +144,7 @@ class LabelTarget:
         return {"component": self.component, "offset": self.offset, "size": self.size}
 
     def encode(self, text):
-        if (not isinstance(text, str) or not text or not text.isprintable()
-                or any(not character.isascii() and character not in RUSSIAN for character in text)):
-            raise ValueError(f"{self.label}: use printable ASCII and Russian letters")
-        encoded = text.encode("shift_jis") + b"\0"
+        encoded = _encode_ui_string(text, self.label)
         if len(encoded) > self.size:
             raise ValueError(f"{self.label}: needs {len(encoded)} bytes, slot holds {self.size}")
         return encoded.ljust(self.size, b"\0")
@@ -141,6 +154,114 @@ class LabelTarget:
             raise ValueError(f"{self.label}: expected an actual, same-size byte replacement")
         if self.encode(label_text(after)) != after:
             raise ValueError(f"{self.label}: invalid terminator or padding")
+
+
+@dataclass(frozen=True)
+class LanguageOptionTableTarget:
+    """Isolated 4-pointer option table written into verified 0xFF flash slack at 0x18FE00."""
+
+    offset: int = ISOLATED_LANGUAGE_TABLE_OFFSET
+    size: int = ISOLATED_LANGUAGE_TABLE_SIZE
+    label: str = "Isolated Display/System Language option table"
+    component: str = "component1"
+
+    def audit(self):
+        return {"component": self.component, "offset": self.offset, "size": self.size}
+
+    def encode(self, options):
+        if not isinstance(options, dict) or set(options) != {"en", "ru"}:
+            raise ValueError(f"{self.label}: expected {{'en': [opt0, opt1], 'ru': [opt0, opt1]}}")
+        en_opts, ru_opts = options["en"], options["ru"]
+        if (not isinstance(en_opts, list) or not isinstance(ru_opts, list)
+                or len(en_opts) != 2 or len(ru_opts) != 2):
+            raise ValueError(f"{self.label}: each branch requires exactly 2 option strings")
+        strings = [en_opts[0], en_opts[1], ru_opts[0], ru_opts[1]]
+        pool = bytearray()
+        intern = {}
+        pointers = []
+        for idx, text in enumerate(strings):
+            raw = _encode_ui_string(text, f"{self.label}[{idx}]")
+            if raw not in intern:
+                intern[raw] = ISOLATED_LANGUAGE_TABLE_VA + 16 + len(pool)
+                pool.extend(raw)
+            pointers.append(intern[raw])
+        if 16 + len(pool) > self.size:
+            raise ValueError(
+                f"{self.label}: encoded table ({16 + len(pool)} B) exceeds {self.size} B"
+            )
+        out = bytearray(struct.pack(">4I", *pointers))
+        out.extend(pool)
+        return bytes(out).ljust(self.size, b"\xff")
+
+    def decode_labels(self, block):
+        if len(block) != self.size:
+            raise ValueError(f"{self.label}: unexpected block length")
+        ptrs = struct.unpack_from(">4I", block, 0)
+        labels = []
+        for ptr in ptrs:
+            rel = ptr - ISOLATED_LANGUAGE_TABLE_VA
+            if not 16 <= rel < self.size:
+                raise ValueError(f"{self.label}: pointer 0x{ptr:08x} outside table string pool")
+            end = block.find(b"\0", rel)
+            if end == -1:
+                raise ValueError(f"{self.label}: unterminated string at +0x{rel:x}")
+            text = block[rel:end].decode("shift_jis")
+            _encode_ui_string(text, self.label)
+            labels.append(text)
+        return labels
+
+    def validate_bytes(self, before, after):
+        if len(before) != self.size or len(after) != self.size or before == after:
+            raise ValueError(f"{self.label}: expected same-size replacement")
+        if before != b"\xff" * self.size:
+            raise ValueError(f"{self.label}: target slack span 0x{self.offset:x} is not erased 0xFF")
+        self.decode_labels(after)
+
+
+@dataclass(frozen=True)
+class LanguageOptionPointerTarget:
+    """Single 4-byte aligned option-table pointer in Display or System Language record."""
+
+    offset: int
+    label: str
+    size: int = 4
+    component: str = "component1"
+
+    def audit(self):
+        return {"component": self.component, "offset": self.offset, "size": self.size}
+
+    def encode(self, target_id):
+        if target_id != "display-system-en-ru":
+            raise ValueError(f"{self.label}: unsupported target table {target_id!r}")
+        return struct.pack(">I", ISOLATED_LANGUAGE_TABLE_VA)
+
+    def validate_bytes(self, before, after):
+        if before != struct.pack(">I", SHARED_LANGUAGE_TABLE_VA):
+            raise ValueError(
+                f"{self.label}: expected stock shared table pointer 0x{SHARED_LANGUAGE_TABLE_VA:08x}"
+            )
+        if after != struct.pack(">I", ISOLATED_LANGUAGE_TABLE_VA):
+            raise ValueError(
+                f"{self.label}: expected isolated table pointer 0x{ISOLATED_LANGUAGE_TABLE_VA:08x}"
+            )
+
+
+def resolve_language_option_table(data, table_id):
+    if table_id != "display-system-en-ru":
+        raise ValueError(f"Unknown language option table ID: {table_id!r}")
+    end = ISOLATED_LANGUAGE_TABLE_OFFSET + ISOLATED_LANGUAGE_TABLE_SIZE
+    if end > len(data):
+        raise ValueError("Isolated language option table offset is outside component 1")
+    return LanguageOptionTableTarget()
+
+
+def resolve_language_option_pointer(data, pointer_id):
+    if not isinstance(pointer_id, str) or pointer_id not in LANGUAGE_OPTION_POINTERS:
+        raise ValueError(f"Unknown language option pointer ID: {pointer_id!r}")
+    offset = LANGUAGE_OPTION_POINTERS[pointer_id]
+    if offset + 4 > len(data):
+        raise ValueError("Language option pointer is outside component 1")
+    return LanguageOptionPointerTarget(offset=offset, label=pointer_id)
 
 
 def resolve_label(data, label):

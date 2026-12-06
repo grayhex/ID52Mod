@@ -104,6 +104,14 @@ def compile_artwork(layout, recipe, directory):
             if set(edit) != {"selector", "text"}:
                 raise ValueError("A Japanese label edit requires replacement text")
             yield selector, target.encode(edit["text"])
+        elif selector["kind"] == "language-option-table":
+            if set(edit) != {"selector", "options"}:
+                raise ValueError("A language option table edit requires options")
+            yield selector, target.encode(edit["options"])
+        elif selector["kind"] == "language-option-pointer":
+            if set(edit) != {"selector", "target"}:
+                raise ValueError("A language option pointer edit requires target table ID")
+            yield selector, target.encode(edit["target"])
         elif selector["kind"] == "ramp":
             if set(edit) != {"selector", "ink", "paper"}:
                 raise ValueError("A text ramp requires ink and paper colors")

@@ -30,6 +30,78 @@
     {
       "selector": {
         "kind": "ramp",
+        "theme": 0,
+        "ramp": 5
+      },
+      "ink": "#ffffff",
+      "paper": "#0d7a7a"
+    },
+    {
+      "selector": {
+        "kind": "ramp",
+        "theme": 0,
+        "ramp": 6
+      },
+      "ink": "#ffffff",
+      "paper": "#0d7a7a"
+    },
+    {
+      "selector": {
+        "kind": "ramp",
+        "theme": 0,
+        "ramp": 7
+      },
+      "ink": "#ffffff",
+      "paper": "#0d7a7a"
+    },
+    {
+      "selector": {
+        "kind": "ramp",
+        "theme": 0,
+        "ramp": 10
+      },
+      "ink": "#142024",
+      "paper": "#ffffff"
+    },
+    {
+      "selector": {
+        "kind": "ramp",
+        "theme": 0,
+        "ramp": 12
+      },
+      "ink": "#ffffff",
+      "paper": "#0d7a7a"
+    },
+    {
+      "selector": {
+        "kind": "ramp",
+        "theme": 0,
+        "ramp": 13
+      },
+      "ink": "#ebf7f7",
+      "paper": "#0d7a7a"
+    },
+    {
+      "selector": {
+        "kind": "ramp",
+        "theme": 0,
+        "ramp": 21
+      },
+      "ink": "#ffffff",
+      "paper": "#0d7a7a"
+    },
+    {
+      "selector": {
+        "kind": "ramp",
+        "theme": 0,
+        "ramp": 27
+      },
+      "ink": "#ffffff",
+      "paper": "#0d7a7a"
+    },
+    {
+      "selector": {
+        "kind": "ramp",
         "theme": 1,
         "ramp": 0
       },
@@ -62,6 +134,108 @@
       },
       "ink": "#f5a623",
       "paper": "#171a1e"
+    },
+    {
+      "selector": {
+        "kind": "ramp",
+        "theme": 1,
+        "ramp": 5
+      },
+      "ink": "#0e1012",
+      "paper": "#ee9e1f"
+    },
+    {
+      "selector": {
+        "kind": "ramp",
+        "theme": 1,
+        "ramp": 6
+      },
+      "ink": "#0e1012",
+      "paper": "#ee9e1f"
+    },
+    {
+      "selector": {
+        "kind": "ramp",
+        "theme": 1,
+        "ramp": 7
+      },
+      "ink": "#0e1012",
+      "paper": "#ee9e1f"
+    },
+    {
+      "selector": {
+        "kind": "ramp",
+        "theme": 1,
+        "ramp": 10
+      },
+      "ink": "#d8cfc0",
+      "paper": "#000000"
+    },
+    {
+      "selector": {
+        "kind": "ramp",
+        "theme": 1,
+        "ramp": 12
+      },
+      "ink": "#0e1012",
+      "paper": "#ee9e1f"
+    },
+    {
+      "selector": {
+        "kind": "ramp",
+        "theme": 1,
+        "ramp": 13
+      },
+      "ink": "#2a1e0e",
+      "paper": "#ee9e1f"
+    },
+    {
+      "selector": {
+        "kind": "ramp",
+        "theme": 1,
+        "ramp": 21
+      },
+      "ink": "#0e1012",
+      "paper": "#ee9e1f"
+    },
+    {
+      "selector": {
+        "kind": "ramp",
+        "theme": 1,
+        "ramp": 27
+      },
+      "ink": "#0e1012",
+      "paper": "#ee9e1f"
+    },
+    {
+      "selector": {
+        "kind": "language-option-table",
+        "id": "display-system-en-ru"
+      },
+      "options": {
+        "en": [
+          "English",
+          "Russian"
+        ],
+        "ru": [
+          "English",
+          "Русский"
+        ]
+      }
+    },
+    {
+      "selector": {
+        "kind": "language-option-pointer",
+        "id": "display.language-options"
+      },
+      "target": "display-system-en-ru"
+    },
+    {
+      "selector": {
+        "kind": "language-option-pointer",
+        "id": "system.language-options"
+      },
+      "target": "display-system-en-ru"
     },
     {
       "selector": {
