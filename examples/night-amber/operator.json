@@ -1,189 +1,45 @@
 {
-  "labels": {
-    "scope.quick.open": "Спектр",
-    "scope.quick.off": "Выкл.",
-    "scope.quick.mode": "Режим",
-    "scope.quick.single": "Разово",
-    "scope.quick.continuous": "Циклом",
-    "scope.quick.stop": "Стоп",
-    "scope.setup.mode": "Режим",
-    "scope.setup.steps": "Шаги",
-    "scope.setup.waterfall": "Водопад",
-    "scope.setup.waterfall-speed": "Темп строк",
-    "scope.setup.fix-center": "Центр FIX",
-    "set.tone.hdr": "DUP/Тон",
-    "set.tone.item": "DUP/Тон",
-    "set.scan.hdr": "Сканер",
-    "set.scan.item": "Сканер",
-    "set.scope.hdr": "Спектр",
-    "set.scope.item": "Спектр",
-    "set.function.hdr": "Опц.",
-    "set.function.item": "Опц.",
-    "set.speech.hdr": "Речь",
-    "set.speech.item": "Речь",
-    "set.callsign.hdr": "Позыв.",
-    "set.callsign.item": "Позыв.",
-    "set.mystation.hdr": "Своя",
-    "set.mystation.item": "Своя",
-    "set.dv.hdr": "DV",
-    "set.dv.item": "DV",
-    "set.log.hdr": "Журнал",
-    "set.log.item": "Журнал",
-    "set.display.hdr": "Дисплей",
-    "set.display.item": "Дисплей",
-    "set.sounds.hdr": "Звуки",
-    "set.sounds.item": "Звуки",
-    "set.time.hdr": "Часы",
-    "set.time.item": "Часы",
-    "set.sd.hdr": "SD",
-    "set.sd.item": "SD",
-    "set.bluetooth.hdr": "BT опции",
-    "set.bluetooth.item": "BT опции",
-    "set.others.hdr": "Ещё",
-    "set.others.item": "Ещё",
-    "quick.dup-freq": "DUP част.",
-    "quick.tx-power": "Мощн.",
-    "quick.gps-pos": "GPS поз.",
-    "quick.voltage": "АКБ",
-    "quick.temp-skip-set": "Пропуск",
-    "quick.temp-skip-clr": "Сброс SKIP",
-    "quick.prio-watch": "Приор.",
-    "quick.rec-start": "Запись",
-    "quick.rec-stop": "Стоп",
-    "quick.voice-tx": "TX реч.",
-    "quick.home-ch": "Дом. CH",
-    "quick.fm-on": "FM ВКЛ",
-    "quick.fm-open": "FM радио",
-    "quick.fm-off": "FM ВЫКЛ",
-    "quick.fm-mode": "FM режим",
-    "quick.rpt-detail": "Репитер",
-    "quick.skip-all-on": "Все SKIP+",
-    "quick.skip-all-off": "Все SKIP-",
-    "quick.direct-input": "Ввод",
-    "quick.play-folder": "Play папка",
-    "quick.play-files": "Play файлы",
-    "quick.compass-dir": "Компас",
-    "quick.copy-vfo": "В VFO",
-    "quick.manage-mem": "Память",
-    "sd.format": "Формат",
-    "sd.save-setting": "Сохр.",
-    "sd.load-setting": "Загр.",
-    "sd.fw-update": "Прошив.",
-    "display.bl-timer": "Таймер св.",
-    "display.dim-timer": "Затемн.",
-    "display.dim-bright": "Яркость",
-    "display.rx-cs": "RX позывной",
-    "display.scroll": "Темп",
-    "display.open-msg": "Приветствие",
-    "display.voltage-on": "Напряжение",
-    "display.single-band": "1 диапазон",
-    "sounds.vol-select": "Громк.",
-    "sounds.fm-level": "Ур. FM",
-    "sounds.beep-level": "Ур. тон",
-    "sounds.scan-beep": "Тон сканера",
-    "sounds.sub-mute": "Тихий SUB",
-    "time.gps-correct": "GPS авт.",
-    "time.auto-off": "Автовыкл",
-    "dr.your-cs": "Позыв. YOUR",
-    "dr.rpt1-cs": "Репитер 1",
-    "dr.rpt2-cs": "Репитер 2",
-    "dr.rpt-edit": "Репитеры",
-    "dr.auto-detect": "DV авт",
-    "audio.auto-mute": "Тишина",
-    "audio.fm-save": "Эконом FM"
-  },
   "scope_palettes": [
     {
       "scope.grid": "#8fa6a8",
-      "scope.center": "#142024",
-      "scope.signal": "#0d7a7a",
-      "scope.sweep": "#d96b1f",
-      "scope.border": "#0d7a7a",
-      "operator.meter-idle": "#cfd9d8",
-      "operator.meter-active": "#14877c"
+      "scope.center": "#1b2a31",
+      "scope.signal": "#0b5e65",
+      "scope.sweep": "#df6442",
+      "scope.border": "#0b5e65",
+      "operator.meter-idle": "#c8d6d4",
+      "operator.meter-active": "#0e7573"
     },
     {
-      "scope.grid": "#595045",
-      "scope.center": "#d6ab62",
-      "scope.signal": "#f5a623",
-      "scope.sweep": "#ffe394",
-      "scope.border": "#f5a623",
-      "operator.meter-idle": "#332a21",
-      "operator.meter-active": "#f5a623"
+      "scope.grid": "#4f3d24",
+      "scope.center": "#d89d38",
+      "scope.signal": "#f5ad1e",
+      "scope.sweep": "#fff0a8",
+      "scope.border": "#e0981c",
+      "operator.meter-idle": "#382b1c",
+      "operator.meter-active": "#f29018"
     }
   ],
   "waterfall_palettes": [
     [
-      [
-        0,
-        "#0a0b0d"
-      ],
-      [
-        32,
-        "#15110d"
-      ],
-      [
-        76,
-        "#432610"
-      ],
-      [
-        124,
-        "#8f4e16"
-      ],
-      [
-        168,
-        "#d9821c"
-      ],
-      [
-        204,
-        "#f5a623"
-      ],
-      [
-        232,
-        "#f07424"
-      ],
-      [
-        255,
-        "#e64f24"
-      ]
+      [0, "#090a0d"],
+      [28, "#161022"],
+      [68, "#331a30"],
+      [112, "#6b2e26"],
+      [156, "#b85f1e"],
+      [196, "#e8921e"],
+      [228, "#f7be38"],
+      [255, "#fff0a6"]
     ],
     [
-      [
-        0,
-        "#f6f8f7"
-      ],
-      [
-        36,
-        "#e3efee"
-      ],
-      [
-        80,
-        "#b9dcd9"
-      ],
-      [
-        128,
-        "#68b0ae"
-      ],
-      [
-        172,
-        "#1f7f82"
-      ],
-      [
-        198,
-        "#14676b"
-      ],
-      [
-        222,
-        "#e8a648"
-      ],
-      [
-        242,
-        "#e66e36"
-      ],
-      [
-        255,
-        "#df4a32"
-      ]
+      [0, "#f4f7f5"],
+      [34, "#ddeceb"],
+      [76, "#b0dad8"],
+      [124, "#5faead"],
+      [168, "#156d72"],
+      [196, "#0d575e"],
+      [220, "#e69f44"],
+      [240, "#e46d3d"],
+      [255, "#dc4932"]
     ]
   ]
 }

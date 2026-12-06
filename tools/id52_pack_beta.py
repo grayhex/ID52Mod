@@ -56,6 +56,11 @@ def _parse_args(argv=None):
         help="8-char ASCII Bank-1 version tag when Bank 1 UI assets are edited (default: 3.32)",
     )
     parser.add_argument(
+        "--beta-label",
+        default="beta 3",
+        help="Version suffix rendered on the Opening Picture splash banner (default: 'beta 3')",
+    )
+    parser.add_argument(
         "--report",
         type=Path,
         help="Optional path for the JSON forensic audit report (default: <out_dat>.audit.json)",
@@ -84,10 +89,19 @@ def main(argv=None):
     if args.patch is not None:
         patch = json.loads(args.patch.read_text(encoding="utf-8"))
     else:
-        with tempfile.TemporaryDirectory(prefix="id52mod-beta-ui-") as tmpdir:
-            bundle_dir = Path(tmpdir) / "bundle"
-            build_ui_bundle(args.source, args.font, bundle_dir, profile=args.profile)
-            patch = json.loads((bundle_dir / "patch.json").read_text(encoding="utf-8"))
+        import os
+        prev_beta_label = os.environ.get("ID52_BETA_LABEL")
+        os.environ["ID52_BETA_LABEL"] = args.beta_label
+        try:
+            with tempfile.TemporaryDirectory(prefix="id52mod-beta-ui-") as tmpdir:
+                bundle_dir = Path(tmpdir) / "bundle"
+                build_ui_bundle(args.source, args.font, bundle_dir, profile=args.profile)
+                patch = json.loads((bundle_dir / "patch.json").read_text(encoding="utf-8"))
+        finally:
+            if prev_beta_label is None:
+                os.environ.pop("ID52_BETA_LABEL", None)
+            else:
+                os.environ["ID52_BETA_LABEL"] = prev_beta_label
 
     beta_dat, report = build_beta_dat(
         args.source,

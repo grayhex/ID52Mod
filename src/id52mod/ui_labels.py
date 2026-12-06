@@ -120,17 +120,57 @@ LANGUAGE_OPTION_POINTERS = {
     "display.language-options": 0x2E71C,
     "system.language-options": 0x2E760,
 }
+# Verified pure-0xFF flash slack in component1.bin across official 1.26 and 1.27
+# (well below the resident 0xffffe000 boot block; 0 data-space references).
+STRING_POOL_OFFSET = 0x190000
+STRING_POOL_VA = BASE + STRING_POOL_OFFSET
+STRING_POOL_MAX_SIZE = 0x00F000
+PROTECTED_STRING_POINTERS = frozenset({
+    SPEECH_LANGUAGE_OPTIONS_POINTER,
+    *LANGUAGE_OPTION_POINTERS.values(),
+})
 
 
 def label_text(span):
     return span.split(b"\0", 1)[0].decode("shift_jis")
 
 
-def _encode_ui_string(text, label):
-    if (not isinstance(text, str) or not text or not text.isprintable()
-            or any(not character.isascii() and character not in RUSSIAN for character in text)):
+def _encode_ui_string(text, label, *, allow_newline=False):
+    allowed_ctrl = ("\n",) if allow_newline else ()
+    if (not isinstance(text, str) or not text
+            or any(not (ch.isprintable() or ch in allowed_ctrl) for ch in text)
+            or any(not ch.isascii() and ch not in RUSSIAN for ch in text)):
         raise ValueError(f"{label}: use printable ASCII and Russian letters")
     return text.encode("shift_jis") + b"\0"
+
+
+def encode_prefixed_ui_string(text, label, *, prefix=0, allow_newline=True):
+    """Encode an optional 1-byte SET icon prefix (0x01..0x1f) plus Shift-JIS text + NUL."""
+    if not (isinstance(prefix, int) and 0 <= prefix <= 0x1F):
+        raise ValueError(f"{label}: icon prefix must be 0 or 0x01..0x1f")
+    encoded = _encode_ui_string(text, label, allow_newline=allow_newline)
+    return (bytes([prefix]) if prefix else b"") + encoded
+
+
+def decode_relocated_string(component1, va):
+    """Decode and validate a NUL-terminated string inside the verified 0x190000 pool."""
+    rel = va - STRING_POOL_VA
+    if not (0 <= rel < STRING_POOL_MAX_SIZE):
+        raise ValueError(f"Relocated string VA 0x{va:08x} is outside verified string pool")
+    start = STRING_POOL_OFFSET + rel
+    limit = min(len(component1), STRING_POOL_OFFSET + STRING_POOL_MAX_SIZE)
+    end = component1.find(b"\0", start, limit)
+    if end == -1 or end == start:
+        raise ValueError(f"Relocated string VA 0x{va:08x} is empty or unterminated")
+    raw = component1[start:end]
+    prefix = raw[0] if len(raw) > 1 and 1 <= raw[0] <= 0x1F else 0
+    body = raw[1:] if prefix else raw
+    try:
+        text = body.decode("shift_jis")
+    except UnicodeDecodeError as error:
+        raise ValueError(f"Relocated string VA 0x{va:08x} is not valid Shift-JIS") from error
+    _encode_ui_string(text, f"relocated@0x{va:08x}", allow_newline=True)
+    return prefix, text
 
 
 @dataclass(frozen=True)
@@ -262,6 +302,102 @@ def resolve_language_option_pointer(data, pointer_id):
     if offset + 4 > len(data):
         raise ValueError("Language option pointer is outside component 1")
     return LanguageOptionPointerTarget(offset=offset, label=pointer_id)
+
+
+@dataclass(frozen=True)
+class StringPoolTarget:
+    """Contiguous relocated Russian UI string pool in verified 0xFF flash slack at 0x190000."""
+
+    size: int
+    offset: int = STRING_POOL_OFFSET
+    label: str = "Relocated Russian UI string pool"
+    component: str = "component1"
+
+    def audit(self):
+        return {"component": self.component, "offset": self.offset, "size": self.size}
+
+    def encode(self, raw_blob):
+        if not isinstance(raw_blob, (bytes, bytearray)) or len(raw_blob) != self.size:
+            raise ValueError(f"{self.label}: expected {self.size} bytes")
+        return bytes(raw_blob)
+
+    def validate_bytes(self, before, after):
+        if len(before) != self.size or len(after) != self.size or before == after:
+            raise ValueError(f"{self.label}: expected same-size replacement")
+        if before != b"\xff" * self.size:
+            raise ValueError(f"{self.label}: target slack span 0x{self.offset:x} is not erased 0xFF")
+        pos = 0
+        count = 0
+        while pos < self.size and after[pos] != 0xFF:
+            end = after.find(b"\0", pos)
+            if end == -1 or end == pos:
+                raise ValueError(f"{self.label}: unterminated or empty entry at +0x{pos:x}")
+            raw = after[pos:end]
+            body = raw[1:] if len(raw) > 1 and 1 <= raw[0] <= 0x1F else raw
+            try:
+                text = body.decode("shift_jis")
+            except UnicodeDecodeError as error:
+                raise ValueError(f"{self.label}: invalid Shift-JIS entry at +0x{pos:x}") from error
+            _encode_ui_string(text, f"{self.label}[+0x{pos:x}]", allow_newline=True)
+            pos = end + 1
+            count += 1
+        if count == 0:
+            raise ValueError(f"{self.label}: pool contains no strings")
+        if after[pos:] != b"\xff" * (self.size - pos):
+            raise ValueError(f"{self.label}: non-0xFF trailing bytes after +0x{pos:x}")
+
+
+@dataclass(frozen=True)
+class StringPointerTarget:
+    """Single 4-byte aligned big-endian string pointer redirected into the 0x190000 pool."""
+
+    offset: int
+    expected_target: int
+    label: str
+    size: int = 4
+    component: str = "component1"
+
+    def audit(self):
+        return {"component": self.component, "offset": self.offset, "size": self.size}
+
+    def encode(self, va):
+        if not (isinstance(va, int) and STRING_POOL_VA <= va < STRING_POOL_VA + STRING_POOL_MAX_SIZE):
+            raise ValueError(f"{self.label}: target VA 0x{va:08x} outside string pool")
+        return struct.pack(">I", va)
+
+    def validate_bytes(self, before, after):
+        expected_before = struct.pack(">I", BASE + self.expected_target)
+        if before != expected_before:
+            raise ValueError(
+                f"{self.label}: expected stock pointer 0x{BASE + self.expected_target:08x}"
+            )
+        after_va, = struct.unpack(">I", after)
+        if not (STRING_POOL_VA <= after_va < STRING_POOL_VA + STRING_POOL_MAX_SIZE):
+            raise ValueError(
+                f"{self.label}: relocated pointer 0x{after_va:08x} outside verified string pool"
+            )
+
+
+def resolve_string_pool(data, pool_id, size):
+    if pool_id != "ru-ui-strings":
+        raise ValueError(f"Unknown string pool ID: {pool_id!r}")
+    if type(size) is not int or not (1 <= size <= STRING_POOL_MAX_SIZE):
+        raise ValueError(f"String pool size must be 1..{STRING_POOL_MAX_SIZE}")
+    if STRING_POOL_OFFSET + size > len(data):
+        raise ValueError("String pool offset is outside component 1")
+    return StringPoolTarget(size=size)
+
+
+def resolve_string_pointer(data, offset, expected_target):
+    if type(offset) is not int or offset < 0 or offset % 4 != 0 or offset + 4 > 0x80000 or offset + 4 > len(data):
+        raise ValueError(f"String pointer offset 0x{offset:x} must be 4-byte aligned in data space (<0x80000)")
+    if offset in PROTECTED_STRING_POINTERS:
+        raise ValueError(f"String pointer 0x{offset:x} is protected (language/speech option table)")
+    if type(expected_target) is not int or not (0x4F000 <= expected_target < 0x65000):
+        raise ValueError(f"Expected stock string target 0x{expected_target:x} outside UI string section")
+    if expected_target in (0x55B18, 0x55B1D):
+        raise ValueError("Cannot redirect SPEECH Language shared option strings")
+    return StringPointerTarget(offset, expected_target, f"UI string pointer 0x{offset:05x}")
 
 
 def resolve_label(data, label):

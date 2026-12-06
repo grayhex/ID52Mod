@@ -19,8 +19,11 @@ from id52mod.ui_labels import (
     LANGUAGE_OPTION_POINTERS,
     SHARED_LANGUAGE_TABLE_VA,
     SPEECH_LANGUAGE_OPTIONS_POINTER,
+    STRING_POOL_OFFSET,
+    STRING_POOL_VA,
     LanguageOptionPointerTarget,
     LanguageOptionTableTarget,
+    encode_prefixed_ui_string,
 )
 from id52mod.ui_inventory import THEME_ROLES
 from id52mod.ui_patch import (
@@ -294,6 +297,12 @@ class UIRegressionTests(unittest.TestCase):
         restored, _, _ = checked_patch(patched, patch_data, reverse=True)
         self.assertEqual(restored["component1"], base["component1"])
 
+        # Dangling language-option-pointer without a valid populated table must be rejected (PR #49 Codex P2).
+        with self.assertRaisesRegex(ValueError, "outside table string pool"):
+            create_patch(layout, [
+                ({"kind": "language-option-pointer", "id": "system.language-options"}, ptr_bytes),
+            ])
+
         # Non-erased flash slack must be rejected by validation.
         non_erased = bytearray(c1)
         non_erased[ISOLATED_LANGUAGE_TABLE_OFFSET] = 0x00
@@ -375,6 +384,44 @@ class UIRegressionTests(unittest.TestCase):
             self.assertFalse(blue_report["passed"])
             self.assertFalse(blue_report["checks"]["selected_row_coherence"])
             self.assertTrue(any("mismatches strip" in msg for msg in blue_report["failures"]))
+
+    def test_relocated_string_pool_and_pointer_invariants(self):
+        c1 = bytearray(STRING_POOL_OFFSET + 64)
+        c1[STRING_POOL_OFFSET:] = b"\xff" * 64
+        stock_target = 0x525B7
+        ptr_off = 0x20000
+        struct.pack_into(">I", c1, ptr_off, 0xFFE00000 + stock_target)
+        base = {"component1": bytes(c1), "component4": self.base["component4"]}
+        layout = Layout(base)
+
+        entry = encode_prefixed_ui_string("Настройки", "test", prefix=0x04)
+        pool_blob = entry.ljust(32, b"\xff")
+
+        # 1. Valid pool + pointer passes create_patch, checked_patch, reverse, and audit_patch.
+        patch_data = create_patch(layout, [
+            ({"kind": "string-pool", "id": "ru-ui-strings", "size": len(pool_blob)}, pool_blob),
+            ({"kind": "string-pointer", "offset": ptr_off, "expected_target": stock_target},
+             struct.pack(">I", STRING_POOL_VA)),
+        ])
+        report = audit_patch(base, patch_data, strict=True)
+        self.assertTrue(report["passed"])
+        _, mod, _ = checked_patch(base, patch_data)
+        self.assertEqual(struct.unpack_from(">I", mod["component1"], ptr_off)[0], STRING_POOL_VA)
+        restored, _, _ = checked_patch(mod, patch_data, reverse=True)
+        self.assertEqual(restored["component1"], base["component1"])
+
+        # 2. Dangling string-pointer without populated pool is rejected.
+        with self.assertRaisesRegex(ValueError, "empty or unterminated"):
+            create_patch(layout, [
+                ({"kind": "string-pointer", "offset": ptr_off, "expected_target": stock_target},
+                 struct.pack(">I", STRING_POOL_VA)),
+            ])
+
+        # 3. Protected SPEECH Language pointer (0x2bdac) and shared speech strings are forbidden.
+        with self.assertRaisesRegex(ValueError, "protected"):
+            layout.resolve({"kind": "string-pointer", "offset": SPEECH_LANGUAGE_OPTIONS_POINTER, "expected_target": 0x525B7})
+        with self.assertRaisesRegex(ValueError, "SPEECH Language"):
+            layout.resolve({"kind": "string-pointer", "offset": ptr_off, "expected_target": 0x55B18})
 
 
 if __name__ == "__main__":

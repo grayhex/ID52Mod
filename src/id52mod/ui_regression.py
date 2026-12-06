@@ -7,11 +7,16 @@ from .localization import measure
 from .resources import rgb_row
 from .ui_inventory import THEME_ROLES, inventory
 from .ui_labels import (
+    ISOLATED_LANGUAGE_TABLE_OFFSET,
+    ISOLATED_LANGUAGE_TABLE_SIZE,
     LabelTarget,
     LanguageOptionPointerTarget,
     LanguageOptionTableTarget,
     SHARED_LANGUAGE_TABLE_VA,
     SPEECH_LANGUAGE_OPTIONS_POINTER,
+    StringPointerTarget,
+    StringPoolTarget,
+    decode_relocated_string,
     label_text,
 )
 from .ui_patch import (
@@ -268,6 +273,45 @@ def audit_patch(originals, patch, *, strict=True, allowed_collapsed_pairs=()):
             if not isinstance(target, LanguageOptionPointerTarget):
                 failures.append(f"Unexpected non-pointer target for {selector['id']}")
                 continue
+            tbl_end = ISOLATED_LANGUAGE_TABLE_OFFSET + ISOLATED_LANGUAGE_TABLE_SIZE
+            if tbl_end > len(c1_mod):
+                failures.append(f"{selector['id']}: isolated language option table outside component 1")
+            else:
+                try:
+                    LanguageOptionTableTarget().decode_labels(c1_mod[ISOLATED_LANGUAGE_TABLE_OFFSET:tbl_end])
+                except ValueError as error:
+                    failures.append(f"{selector['id']}: destination table invalid ({error})")
+            if len(c1_mod) >= SPEECH_LANGUAGE_OPTIONS_POINTER + 4:
+                speech_ptr, = struct.unpack_from(">I", c1_mod, SPEECH_LANGUAGE_OPTIONS_POINTER)
+                if speech_ptr != SHARED_LANGUAGE_TABLE_VA:
+                    failures.append(
+                        f"SPEECH Language option pointer 0x{speech_ptr:08x} was unexpectedly altered"
+                    )
+
+        elif kind == "string-pool":
+            if not isinstance(target, StringPoolTarget):
+                failures.append(f"Unexpected non-pool target for {selector['id']}")
+                continue
+
+        elif kind == "string-pointer":
+            if not isinstance(target, StringPointerTarget):
+                failures.append(f"Unexpected non-string-pointer target for 0x{selector['offset']:x}")
+                continue
+            va, = struct.unpack_from(">I", c1_mod, target.offset)
+            _, text = decode_relocated_string(c1_mod, va)
+            if len(layout.fonts) >= 5:
+                for line in text.split("\n"):
+                    if not line:
+                        continue
+                    missing_fonts = []
+                    for font_id in (3, 4):
+                        glyphs, _ = measure(layout.fonts[font_id], c4_mod, line)
+                        if None in glyphs:
+                            missing_fonts.append(font_id)
+                    if missing_fonts:
+                        failures.append(
+                            f"Relocated string 0x{target.offset:05x} ({text!r}) has missing glyphs in fonts {missing_fonts}"
+                        )
 
         elif kind in ("glyph", "frequency-glyph"):
             glyph_count += 1

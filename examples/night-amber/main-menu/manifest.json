@@ -2,6 +2,11 @@
   "schema": 1,
   "surface": "main-menu",
   "sources": {
+    "id52mod-rich": {
+      "name": "ID52Mod Rich Tactile Vector Icons",
+      "license": "MIT",
+      "description": "Original multi-gradient SVG icons styled for ID-52A/E Daylight Teal and Night Amber themes"
+    },
     "phosphor": {
       "name": "Phosphor Icons",
       "tag": "v2.0.8",
@@ -29,23 +34,23 @@
     "renderer": "CairoSVG 2.8.2",
     "supersample": 4,
     "icon_fit": [
-      36,
-      36
+      42,
+      42
     ],
     "icon_center": [
       53,
-      31
+      30
     ],
     "label_font": "Inter SemiBold 4.1 static OTF",
     "label_font_sha256": "0a4d30778fa2dc239368d90fd854b88b27e7ede737450da72686a90eca66f02c",
     "label_font_size": 14,
     "label_fit": [
-      92,
+      94,
       18
     ],
     "label_center": [
       53,
-      8
+      9
     ],
     "color_keys": [],
     "card_inset": 2,
@@ -56,46 +61,46 @@
       "name": "Daylight / Teal",
       "matte": "#ffffff",
       "normal": {
-        "card_top": "#f2f5f3",
-        "card_bottom": "#f2f5f3",
-        "edge": "#cad6d5",
+        "card_top": "#f7f6ef",
+        "card_bottom": "#f0eee5",
+        "edge": "#d2d0c5",
         "edge_width": 1,
         "ink": "#142024",
         "fill": "#b4caca",
-        "text": "#142024"
+        "text": "#163339"
       },
       "selected": {
-        "card_top": "#dff0ef",
-        "card_bottom": "#cbe5e4",
-        "edge": "#0d7a7a",
+        "card_top": "#edf8f8",
+        "card_bottom": "#e4f4f4",
+        "edge": "#0c6d76",
         "edge_width": 2,
+        "inner_glow": "#8fd4d8",
         "ink": "#142024",
         "fill": "#86bbbb",
-        "text": "#10282c",
-        "highlight": "#ebf7f6"
+        "text": "#0d4a52"
       }
     },
     {
       "name": "Night / Amber",
       "matte": "#000000",
       "normal": {
-        "card_top": "#19191b",
-        "card_bottom": "#19191b",
-        "edge": "#36332e",
+        "card_top": "#27292e",
+        "card_bottom": "#1d1f23",
+        "edge": "#3d4048",
         "edge_width": 1,
         "ink": "#ebaa42",
         "fill": "#6d4e24",
-        "text": "#d8cfc0"
+        "text": "#ede3cf"
       },
       "selected": {
-        "card_top": "#2f2213",
-        "card_bottom": "#1d160e",
-        "edge": "#f5a623",
+        "card_top": "#3e2e19",
+        "card_bottom": "#251c12",
+        "edge": "#f7b32b",
         "edge_width": 2,
+        "inner_glow": "#c48420",
         "ink": "#ffe5b4",
         "fill": "#a87028",
-        "text": "#f7e7cc",
-        "highlight": "#6e471a"
+        "text": "#ffebc2"
       }
     }
   ],
@@ -114,13 +119,13 @@
         "english": "VOICE",
         "japanese": "Голос"
       },
-      "status": "reused",
+      "status": "custom",
       "icon": {
-        "source": "phosphor",
-        "name": "microphone",
-        "variant": "duotone",
-        "file": "phosphor/microphone-duotone.svg",
-        "sha256": "c143cf146810a593b8900725cebfbdc11ef2246589b9ab0bbdf6b6f7e8951a5a"
+        "source": "id52mod-rich",
+        "name": "voice",
+        "variant": "rich-rgba",
+        "file": "rich/voice.svg",
+        "sha256": "7bcbcf3186d6231ee2b274f62266fe43f429ba5771d5e6188dca9cfe03a3c7a5"
       },
       "ids": [
         [
@@ -147,13 +152,13 @@
         "english": "RECORD",
         "japanese": "Запись"
       },
-      "status": "reused",
+      "status": "custom",
       "icon": {
-        "source": "phosphor",
+        "source": "id52mod-rich",
         "name": "record",
-        "variant": "duotone",
-        "file": "phosphor/record-duotone.svg",
-        "sha256": "1d427e9511c62cdce35d6cf75d4664a99eb1b724063cc2894bca19d701e1c63e"
+        "variant": "rich-rgba",
+        "file": "rich/record.svg",
+        "sha256": "b1f6301c3df2360184352bea8a5c449edbb1d3f3dfdda1a9d614825eeca3229b"
       },
       "ids": [
         [
@@ -180,13 +185,13 @@
         "english": "FM RADIO",
         "japanese": "FM-радио"
       },
-      "status": "reused",
+      "status": "custom",
       "icon": {
-        "source": "phosphor",
-        "name": "radio",
-        "variant": "duotone",
-        "file": "phosphor/radio-duotone.svg",
-        "sha256": "fcc7453a6078db4f662887ccc629501fd043941c9ae32fddb7523a71e1b3e44c"
+        "source": "id52mod-rich",
+        "name": "fm-radio",
+        "variant": "rich-rgba",
+        "file": "rich/fm-radio.svg",
+        "sha256": "0418b04ff41c19d272c64930eb882d607fc172104feaa6e213454b2c90fdb22a"
       },
       "ids": [
         [
@@ -213,13 +218,13 @@
         "english": "MEMORY",
         "japanese": "Память"
       },
-      "status": "reused",
+      "status": "custom",
       "icon": {
-        "source": "phosphor",
-        "name": "notebook",
-        "variant": "duotone",
-        "file": "phosphor/notebook-duotone.svg",
-        "sha256": "909853345ec23bad2a2266140eb18666dac70824651a350a8af38fefe46367e2"
+        "source": "id52mod-rich",
+        "name": "memory",
+        "variant": "rich-rgba",
+        "file": "rich/memory.svg",
+        "sha256": "d4fb9c303b0a13ddc1ee9cc6806e920c9c7f629074d220bcf4d91c5d2407e204"
       },
       "ids": [
         [
@@ -246,13 +251,13 @@
         "english": "CD",
         "japanese": "История"
       },
-      "status": "reused",
+      "status": "custom",
       "icon": {
-        "source": "phosphor",
-        "name": "clock-counter-clockwise",
-        "variant": "duotone",
-        "file": "phosphor/clock-counter-clockwise-duotone.svg",
-        "sha256": "4de8888a05bd3b4cabcce6135f48d89f8606c3b237ac1b2e9fbcc90cc17fd855"
+        "source": "id52mod-rich",
+        "name": "receive-history",
+        "variant": "rich-rgba",
+        "file": "rich/receive-history.svg",
+        "sha256": "ae55378f29981880e1701681fe9e970b284955fb4cd56a2ba8d193bb84fd45b4"
       },
       "ids": [
         [
@@ -279,13 +284,15 @@
         "english": "DV GW",
         "japanese": "DV-шлюз"
       },
-      "status": "reused",
+      "status": "custom",
       "icon": {
-        "source": "phosphor",
-        "name": "cloud-arrow-up",
-        "variant": "duotone",
-        "file": "phosphor/cloud-arrow-up-duotone.svg",
-        "sha256": "c19805679056e4c3859a5781fec3ceddbd6c2b8b05f292ce90a1f80f382e9821"
+        "source": "id52mod-rich",
+        "name": "dv-gateway",
+        "variant": "rich-rgba",
+        "file": "rich/dv-gateway-day.svg",
+        "sha256": "2bdd33952046049223f5c33783e054835dcf7c76114b636f19bdf9bd9e717661",
+        "file_night": "rich/dv-gateway-night.svg",
+        "sha256_night": "c204f50f364c4981926ae13558d96c00c7e3dff24a689aee31a9982a25fac53d"
       },
       "ids": [
         [
@@ -312,13 +319,13 @@
         "english": "GPS",
         "japanese": "GPS"
       },
-      "status": "reused",
+      "status": "custom",
       "icon": {
-        "source": "phosphor",
-        "name": "crosshair",
-        "variant": "duotone",
-        "file": "phosphor/crosshair-duotone.svg",
-        "sha256": "0ec929c7d60c416ccdbf7956f817123567ebd4554bcf52cff5acb3e35fbb7623"
+        "source": "id52mod-rich",
+        "name": "gps",
+        "variant": "rich-rgba",
+        "file": "rich/gps.svg",
+        "sha256": "a4954c8fe79b36d45c00ddaa41635c2e2a0126701247c29c17544c37e6004d3f"
       },
       "ids": [
         [
@@ -345,13 +352,13 @@
         "english": "SET",
         "japanese": "Настройки"
       },
-      "status": "reused",
+      "status": "custom",
       "icon": {
-        "source": "phosphor",
-        "name": "gear",
-        "variant": "duotone",
-        "file": "phosphor/gear-duotone.svg",
-        "sha256": "844f6e041e4622283f651e76882c784af0627f950a6a2536e923b12e4ae5e590"
+        "source": "id52mod-rich",
+        "name": "settings",
+        "variant": "rich-rgba",
+        "file": "rich/settings.svg",
+        "sha256": "fc92c9ee051a505208f34b1dd57ad725d8c12b4f8e34983f76390acc118cd033"
       },
       "ids": [
         [
@@ -378,13 +385,13 @@
         "english": "PICTURE",
         "japanese": "Фото"
       },
-      "status": "reused",
+      "status": "custom",
       "icon": {
-        "source": "phosphor",
-        "name": "image",
-        "variant": "duotone",
-        "file": "phosphor/image-duotone.svg",
-        "sha256": "32c9e73a6a35d9a34649c21549737b7d129dc191836d93975d921f41184edb14"
+        "source": "id52mod-rich",
+        "name": "picture",
+        "variant": "rich-rgba",
+        "file": "rich/picture.svg",
+        "sha256": "9ff14a129aaac778c233ee518a24e863ea01a8fd2a45356c315b36d139c8239c"
       },
       "ids": [
         [
@@ -411,13 +418,13 @@
         "english": "SCOPE",
         "japanese": "Спектр"
       },
-      "status": "reused",
+      "status": "custom",
       "icon": {
-        "source": "phosphor",
-        "name": "chart-bar",
-        "variant": "duotone",
-        "file": "phosphor/chart-bar-duotone.svg",
-        "sha256": "7c53ca5599782f50da2591abafd76d04d9fc9388877041911cb97ea585373d2f"
+        "source": "id52mod-rich",
+        "name": "scope",
+        "variant": "rich-rgba",
+        "file": "rich/scope.svg",
+        "sha256": "d1682a3908dba19aeece98d6563540145b9514ca5ce08d5182deba6a5f65e83b"
       },
       "ids": [
         [

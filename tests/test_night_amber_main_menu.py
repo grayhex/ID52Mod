@@ -35,9 +35,11 @@ class ManifestTests(unittest.TestCase):
                 self.assertEqual(concept["ids"][bank], [first_id + start + index for start in starts])
         for concept in manifest["concepts"]:
             icon = concept["icon"]
-            self.assertEqual(concept["status"], "reused")
-            self.assertEqual((icon["source"], icon["variant"]), ("phosphor", "duotone"))
+            self.assertEqual(concept["status"], "custom")
+            self.assertEqual((icon["source"], icon["variant"]), ("id52mod-rich", "rich-rgba"))
             self.assertEqual(sha256((directory / icon["file"]).read_bytes()).hexdigest(), icon["sha256"])
+            if "file_night" in icon:
+                self.assertEqual(sha256((directory / icon["file_night"]).read_bytes()).hexdigest(), icon["sha256_night"])
 
 
 @unittest.skipUnless(find_spec("PIL") and find_spec("cairosvg"), "requires Pillow and CairoSVG")
@@ -47,18 +49,18 @@ class RenderTests(unittest.TestCase):
 
         manifest = read_manifest()
         geometry, settings = manifest["geometry"], manifest["rasterization"]
-        svg = (ASSETS / "phosphor/microphone-duotone.svg").read_bytes()
-        masks = fit_icon(svg, settings)
-        self.assertEqual(masks[0].size, masks[1].size)
-        self.assertLess(masks[0].width, masks[0].height)
-        self.assertEqual(masks[0].height, 36 * 4)
+        svg = (ASSETS / "rich/voice.svg").read_bytes()
+        masks = fit_icon(svg, settings, rich=True)
+        self.assertEqual(len(masks), 1)
+        self.assertEqual(masks[0].mode, "RGBA")
+        self.assertEqual(masks[0].height, settings["icon_fit"][1] * settings["supersample"])
         with tempfile.TemporaryDirectory() as temp:
             output = Path(temp) / "icon.png"
             variants = (
-                (0xFFFF, (0x1104, 0xB659, 0xCEBA), (0x1104, 0x85D7, 0x13CF)),
-                (0, (0xED48, 0x6A64, 0x39A6), (0xFF36, 0xA385, 0xF524)),
+                (0xFFFF, 0xD678, 0x0B6E),
+                (0x0000, 0x3A09, 0xF585),
             )
-            for bank, (matte_word, normal_words, selected_words) in zip(manifest["banks"], variants):
+            for bank, (matte_word, normal_edge_word, selected_edge_word) in zip(manifest["banks"], variants):
                 matte = struct.pack(">H", matte_word)
                 self.assertEqual((bank["normal"]["edge_width"], bank["selected"]["edge_width"]), (1, 2))
                 normal = render(masks, "icon_normal", bank, geometry, settings)
@@ -72,22 +74,19 @@ class RenderTests(unittest.TestCase):
                 self.assertEqual(normal_native[:106 * 2], matte * 106)
                 self.assertTrue(all(row[:4] == row[-4:] == matte * 2 for row in target.raster.rows(normal_native)))
                 normal_mid = struct.unpack_from(">5H", normal_native, 27 * 106 * 2)
-                self.assertEqual(normal_mid[:3], (matte_word, matte_word, normal_words[2]))
-                self.assertNotEqual(normal_mid[3], normal_words[2])
-                self.assertTrue(set(normal_words).issubset({word for word, in struct.iter_unpack(">H", normal_native)}))
+                self.assertEqual(normal_mid[:3], (matte_word, matte_word, normal_edge_word))
+                self.assertNotEqual(normal_mid[3], normal_edge_word)
                 selected.save(output)
                 native = import_png(output, target, original)
                 self.assertEqual(len(native), 11660)
                 self.assertEqual(native[:106 * 2], matte * 106)
                 self.assertTrue(all(row[:4] == row[-4:] == matte * 2 for row in target.raster.rows(native)))
                 selected_mid = struct.unpack_from(">5H", native, 27 * 106 * 2)
-                self.assertEqual(selected_mid[:4], (matte_word, matte_word, selected_words[2], selected_words[2]))
-                words = {word for word, in struct.iter_unpack(">H", native)}
-                self.assertTrue(set(selected_words).issubset(words))
-                repeat = render(fit_icon(svg, settings), "icon_selected", bank, geometry, settings)
+                self.assertEqual(selected_mid[:4], (matte_word, matte_word, selected_edge_word, selected_edge_word))
+                repeat = render(fit_icon(svg, settings, rich=True), "icon_selected", bank, geometry, settings)
                 repeat.save(output)
                 self.assertEqual(import_png(output, target, original), native)
-                label = render((masks[1].resize((40, 42)),), "japanese_selected", bank, geometry, settings)
+                label = render((masks[0].getchannel("A").resize((40, 42)),), "japanese_selected", bank, geometry, settings)
                 self.assertEqual(label.size, (106, 24))
                 self.assertEqual(selected.crop((0, 54, 4, 55)).tobytes(),
                                  label.crop((0, 0, 4, 1)).tobytes())

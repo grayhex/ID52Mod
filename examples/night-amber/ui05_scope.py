@@ -67,10 +67,10 @@ def draw_ui05_widget(label, kind, size, style, font):
     draw = ImageDraw.Draw(image)
 
     if kind == "scope-badge":
-        draw.rounded_rectangle((1, 1, w - 2, h - 2), radius=2,
-                               fill=style["well"], outline=style["accent"], width=1)
+        draw.rounded_rectangle((1, 1, w - 2, h - 2), radius=3,
+                               fill=style["mode"], outline=style["mode_edge"], width=1)
         badge_font = font.font_variant(size=10)
-        draw.text((cx, cy), label, font=badge_font, anchor="mm", fill=style["accent"])
+        draw.text((cx, cy), label, font=badge_font, anchor="mm", fill=style["mode_ink"])
     elif kind == "meter-mute":
         draw.rounded_rectangle((1, 2, w - 2, h - 3), radius=3,
                                fill=style["well"], outline=style["low"], width=1)

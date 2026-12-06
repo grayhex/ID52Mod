@@ -105,6 +105,8 @@ def generate_current(outdir, font_path, component1, component4):
         for edit in recipe["edits"]:
             if "png" in edit:
                 edit["png"] = (Path(section) / edit["png"]).as_posix()
+            if "bin" in edit:
+                edit["bin"] = (Path(section) / edit["bin"]).as_posix()
             edits.append(edit)
     coverage = inventory(layout, [edit["selector"] for edit in edits
                                   if edit["selector"]["kind"] == "image"])

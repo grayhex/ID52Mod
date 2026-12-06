@@ -112,6 +112,14 @@ def compile_artwork(layout, recipe, directory):
             if set(edit) != {"selector", "target"}:
                 raise ValueError("A language option pointer edit requires target table ID")
             yield selector, target.encode(edit["target"])
+        elif selector["kind"] == "string-pool":
+            if set(edit) != {"selector", "bin"} or not isinstance(edit["bin"], str):
+                raise ValueError("A string pool edit requires a binary file path")
+            yield selector, target.encode((Path(directory) / edit["bin"]).read_bytes())
+        elif selector["kind"] == "string-pointer":
+            if set(edit) != {"selector", "va"}:
+                raise ValueError("A string pointer edit requires a target VA")
+            yield selector, target.encode(edit["va"])
         elif selector["kind"] == "ramp":
             if set(edit) != {"selector", "ink", "paper"}:
                 raise ValueError("A text ramp requires ink and paper colors")
