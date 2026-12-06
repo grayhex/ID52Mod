@@ -83,6 +83,66 @@ def known_uses(component):
             uses[role].append({"screen": "operating-dr", "role": role_name, "state": state,
                                "priority": "high", "render_mode": "opaque", "table_offset": offset,
                                "evidence": "docs/reverse-engineering/operating-layouts.md"})
+
+    # UI-03 traced settings, list chrome, recording, audio, FM radio, band and key-hint roles
+    set_concepts = (
+        "tone-control", "scan", "dtmf", "function", "my-station", "dv-memory",
+        "dv-set", "speech", "qso-log", "connectors", "display", "sounds",
+        "time-set", "sd-card", "bluetooth", "others", "folder",
+        "bt-headset", "bt-headset-connected", "bt-icom-headset", "bt-icom-headset-connected",
+        "bt-tablet", "bt-tablet-connected", "scope-set",
+    )
+    for idx, name in enumerate(set_concepts):
+        uses[257 + idx].append({"screen": "settings-list", "role": name, "state": "normal",
+                                "priority": "high", "render_mode": "opaque",
+                                "evidence": "docs/reverse-engineering/ui03-chrome.md"})
+        uses[283 + idx].append({"screen": "settings-list", "role": name, "state": "selected",
+                                "priority": "high", "render_mode": "opaque",
+                                "evidence": "docs/reverse-engineering/ui03-chrome.md"})
+    for role, state in ((281, "unchecked-normal"), (282, "checked-normal"),
+                        (307, "unchecked-selected"), (308, "checked-selected")):
+        uses[role].append({"screen": "settings-list", "role": "checkbox", "state": state,
+                           "priority": "high", "render_mode": "opaque",
+                           "evidence": "docs/reverse-engineering/ui03-chrome.md"})
+    uses[369].append({"screen": "settings-list", "role": "folder", "state": "header",
+                      "priority": "high", "render_mode": "opaque",
+                      "evidence": "docs/reverse-engineering/ui03-chrome.md"})
+    uses[176].append({"screen": "shared-chrome", "role": "right-indicator", "state": "list-style-2-selected",
+                      "priority": "high", "render_mode": "opaque",
+                      "evidence": "docs/reverse-engineering/ui03-chrome.md"})
+
+    ui03_tables = (
+        (0x40C60, "recording", "status", ("rec", "pause")),
+        (0x40DB8, "operating", "band-freq", ("144", "430")),
+        (0x40DD0, "operating", "compact-band-freq", ("144", "430")),
+        (0x433F8, "audio", "speaker", ("mute", "on", "compact-mute", "compact-on")),
+    )
+    for base, screen, role_name, states in ui03_tables:
+        for index, state in enumerate(states):
+            offset = base + index * 8
+            role, x, y = struct.unpack_from(">I2H", component, offset)
+            if x or y:
+                raise ValueError(f"Unexpected UI-03 widget adjustment at 0x{offset:x}")
+            uses[role].append({"screen": screen, "role": role_name, "state": state,
+                               "priority": "high", "render_mode": "opaque", "table_offset": offset,
+                               "evidence": "docs/reverse-engineering/ui03-chrome.md"})
+
+    for role, screen, role_name, state in (
+        (149, "channel-detail", "compact-band-freq", "144"),
+        (150, "channel-detail", "compact-band-freq", "430"),
+        (244, "key-hints", "softkey", "quick"),
+        (245, "key-hints", "softkey", "ptt"),
+        (246, "key-hints", "softkey", "ent"),
+        (408, "recording", "transport", "rec"),
+        (409, "recording", "transport", "play"),
+        (410, "recording", "transport", "mic"),
+        (411, "recording", "transport", "cancel"),
+        (421, "fm-radio", "header", "english"),
+        (422, "fm-radio", "header", "japanese-branch"),
+    ):
+        uses[role].append({"screen": screen, "role": role_name, "state": state,
+                           "priority": "high", "render_mode": "opaque",
+                           "evidence": "docs/reverse-engineering/ui03-chrome.md"})
     return uses
 
 

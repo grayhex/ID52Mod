@@ -8,14 +8,14 @@ The illustration above shows the two native theme directions and compiled main-m
 
 ## Current UI coverage
 
-| Area | Verified offline patch coverage (847 reversible edits) |
+| Area | Verified offline patch coverage (997 reversible edits) |
 |---|---|
 | Themes | **Daylight / Teal** (via native **White** background) and **Night / Amber** (via native **Black** background) with five harmonized RGB565 text ramps (primary, secondary and accent). |
 | Typography | Unified **Inter 4.1 SemiBold** across the entire interface: **414** baseline-locked glyphs across native 4-bpp UI Fonts 2 (`18 px` ASCII), 3 (`21 px` ASCII + Russian) and 4 (`27 px` ASCII + Russian), plus **77** Inter frequency masks across all seven native readout sizes. |
-| Main menu | All **120** icon and label rasters across both theme banks: Phosphor Duotone tiles with 1 px normal / 2 px selected borders and crisp English or Russian Inter labels. |
-| Operating & DR screens | All **38** status-strip states (battery, USB COM, VOX, Bluetooth, GPS, SD, radio, picture, sound, clock), **38** band/mode badges, **64** D-STAR / DR `TO` & `FROM` widgets (all idle/selected normal, compact and enlarged variants), **4** channel-detail compact badges (`MR`/`CALL`), **4** shared chrome right-indicators, and S-meter colors. |
+| Main menu & Settings | All **120** main-menu tiles (Phosphor Duotone + English/Russian Inter labels) and all **106** Settings (`SET`) list icons, checkboxes and header folder (normal & selected with seamless stock row-gradient matching). |
+| Operating, DR & Media | All **38** status-strip states, **46** band/mode/`144`/`430` badges, **64** D-STAR / DR `TO` & `FROM` widgets, **12** voice recording/playback icons, **8** speaker `ON`/`MUTE` icons, **8** channel-detail compact badges, **6** shared list right-indicators, **6** softkey caps (`QUICK`/`PTT`/`ENT`), **4** FM Radio headers (`FM RADIO` / `FM РАДИО`), and S-meter colors. |
 | Band Scope | Subdued grid, center marker, signal bars, dark/light 256-entry waterfall palettes and 11 Russian Quick/scope settings. |
-| Inventory & integrity | **322 of 842** native rasters (38.2%, **268** caller-qualified), **17** fixed-width Russian titles, **0** partially patched identical-pixel duplicates (`partially_patched_duplicates == []`), zero bytes modified outside approved UI spans, and byte-exact reverse verified on both 1.26 and 1.27. |
+| Inventory & integrity | **472 of 842** native rasters (56.1%, **418** caller-qualified), **17** fixed-width Russian titles, **0** partially patched identical-pixel duplicates (`partially_patched_duplicates == []`), zero bytes modified outside approved UI spans, and byte-exact reverse verified on both 1.26 and 1.27. |
 
 Russian labels reuse the stock **Japanese** display branch (selected via **Japanese** under both **System Language** and **Display Language**); English strings and stock speech/language options remain untouched. See the [operating-layouts trace](docs/reverse-engineering/operating-layouts.md), [status-strip study](docs/reverse-engineering/status-strip.md), and [resource inventory](docs/reverse-engineering/ui-inventory.md) for exact 1.26/1.27 coordinates and coverage details.
 
@@ -35,6 +35,7 @@ python3 tools/id52_builder.py serve --output-root work/builder
 - [Operating-screen layouts & duplicate resolution](docs/reverse-engineering/operating-layouts.md) — Single/Dual VFO, Memory, D-STAR/DR, Band Scope draw order and exact coordinates.
 - [Firmware update & boot recovery audit](docs/reverse-engineering/firmware-update.md) — DAT validation, `38 67` trailer, external NOR flash bank map, and resident boot-block analysis across 1.25–1.27.
 - [Container & startup study](docs/reverse-engineering/container-and-startup.md) and [vendor recovery guidance](docs/reverse-engineering/update-recovery.md) — read-only research across 1.23–1.27.
+- [UI-03 chrome, settings & media trace](docs/reverse-engineering/ui03-chrome.md) — 150 settings-list, checkbox, recording, speaker, FM Radio, `144`/`430`, and softkey-cap rasters.
 - [Themes & typography](docs/reverse-engineering/themes-and-typography.md), [main menu](docs/reverse-engineering/main-menu.md), [operator & Band Scope](docs/reverse-engineering/operator.md), [status strip](docs/reverse-engineering/status-strip.md), [language selector](docs/reverse-engineering/language-selector.md), and [UI inventory](docs/reverse-engineering/ui-inventory.md).
 - [Roadmap](ROADMAP.md), [research log](docs/RESEARCH_LOG.md), and [third-party notices](THIRD_PARTY_NOTICES.md).
 

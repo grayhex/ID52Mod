@@ -14,6 +14,7 @@ from id52mod.ui_patch import Layout, THEME_BASE, THEME_STRIDE, create_patch, che
 
 from operator_preview import comparisons, widget_comparisons
 from typography import frequency_edits
+from ui03_chrome import ui03_edits, write_ui03_comparisons
 
 
 GEOMETRY_TABLE = 0x159A8
@@ -441,6 +442,7 @@ def generate(outdir, font_path, component1, component4, *, compare=True):
                 raise ValueError(f"Font {font_id} has missing glyphs for {key}")
         edits.append({"selector": {"kind": "label", "id": key}, "text": russian})
     edits.extend(frequency_edits(outdir, layout, font_path))
+    edits.extend(ui03_edits(outdir, layout, font_path, STYLES))
 
     recipe = {"edits": edits}
     (outdir / "recipe.json").write_text(json.dumps(recipe, ensure_ascii=False, indent=2) + "\n",
@@ -463,3 +465,4 @@ def write_comparisons(outdir, font_path, layout, modified):
     small = ImageFont.truetype(str(font_path), 11)
     comparisons(outdir / "comparison", layout, modified, ids, layouts, small)
     widget_comparisons(outdir / "comparison", layout, modified, native_widgets(c1), small)
+    write_ui03_comparisons(outdir / "comparison", layout, modified, font_path)
