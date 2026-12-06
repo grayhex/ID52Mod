@@ -231,6 +231,38 @@ class StudioLiveAndSerialTransportTests(unittest.TestCase):
             self.assertEqual(len(sess.rf_logger.events), 1)
             self.assertEqual(sess.rf_logger.events[0].duration_ms, 1050)
 
+    def test_pr45_codex_fallback_preserves_timestamps_and_full_dataset_above_history_len(self):
+        from id52mod.companion_io import LogEntry
+
+        # Build 150 imported log entries exceeding the default history_len=60 live ring.
+        entries = [
+            LogEntry(
+                source_kind="qso_log",
+                timestamp_iso=f"2026-12-06T12:{idx // 60:02d}:{idx % 60:02d}",
+                frequency_mhz=145.500,
+                mode="FM",
+                receiver="A",
+            )
+            for idx in range(150)
+        ]
+        sess = LiveTelemetrySession(None, fallback_entries=entries, history_len=60)
+        self.assertEqual(len(sess.samples), 0)  # Bounded live deque stays clean.
+
+        bench = sess.run_owner_benchmark(sample_count=10)
+        self.assertEqual(bench["sample_count"], 150)
+        self.assertEqual(bench["samples"][0]["timestamp_iso"], "2026-12-06T12:00:00")
+        self.assertEqual(bench["samples"][149]["timestamp_iso"], "2026-12-06T12:02:29")
+
+        snap = sess.snapshot()
+        self.assertEqual(snap["stats"]["samples_collected"], 150)
+        self.assertEqual(snap["latest_sample"]["timestamp_iso"], "2026-12-06T12:02:29")
+        self.assertEqual(len(snap["recent_samples"]), 15)
+
+        csv_lines = [line for line in sess.export_live_csv().splitlines() if line.strip()]
+        self.assertEqual(len(csv_lines), 151)  # 1 header + all 150 imported rows
+        self.assertIn("2026-12-06T12:00:00", csv_lines[1])
+        self.assertIn("2026-12-06T12:02:29", csv_lines[-1])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -78,6 +78,7 @@ class LiveTelemetrySession:
             self.fallback_entries = ()
             self.fallback_source = "imported_log_fallback"
         self.samples: deque[CivTelemetrySample] = deque(maxlen=history_len)
+        self._fallback_samples: tuple[CivTelemetrySample, ...] = ()
         self.rf_logger = RfEventLogger(capacity=128, min_active_ms=150, merge_gap_ms=3000)
         self._sample_seq = 0
         self._clock_fn: Callable[[], float] = clock_fn if clock_fn is not None else time.monotonic
@@ -98,31 +99,39 @@ class LiveTelemetrySession:
         self._last_ts_ms = ts
         return ts
 
-    def _populate_fallback_samples(self) -> list[CivTelemetrySample]:
+    def _populate_fallback_samples(self) -> tuple[CivTelemetrySample, ...]:
         loaded: list[CivTelemetrySample] = []
-        self.samples.clear()
         for idx, entry in enumerate(self.fallback_entries):
-            sample = CivTelemetrySample(
-                sample_index=idx,
-                frequency_mhz=entry.frequency_mhz,
-                mode=entry.mode,
-                squelch_open=True,
-                smeter_relative_255=None,
-                latency_ms=None,
-                source=self.fallback_source,
-                complete=False,
-                missing_fields=("smeter", "live_civ_transport"),
-                receiver_attribution=f"log:{entry.receiver or 'unknown'}",
+            loaded.append(
+                CivTelemetrySample(
+                    sample_index=idx,
+                    frequency_mhz=entry.frequency_mhz,
+                    mode=entry.mode,
+                    squelch_open=True,
+                    smeter_relative_255=None,
+                    latency_ms=None,
+                    source=self.fallback_source,
+                    complete=False,
+                    missing_fields=("smeter", "live_civ_transport"),
+                    receiver_attribution=f"log:{entry.receiver or 'unknown'}",
+                    timestamp_iso=entry.timestamp_iso,
+                )
             )
-            self.samples.append(sample)
-            loaded.append(sample)
-        return loaded
+        self._fallback_samples = tuple(loaded)
+        return self._fallback_samples
+
+    def _active_records(self) -> Sequence[CivTelemetrySample]:
+        if self.fallback_active:
+            if not self._fallback_samples and self.fallback_entries:
+                self._populate_fallback_samples()
+            return self._fallback_samples
+        return self.samples
 
     def poll_step(self, *, step_ms: int | None = None) -> dict[str, Any]:
         """Execute one read-only telemetry poll (or return consistent imported/demo fallback records)."""
         if self.transport is None:
             self.fallback_active = True
-            loaded = self._populate_fallback_samples() if not self.samples and self.fallback_entries else list(self.samples)
+            loaded = self._active_records()
             return {
                 "mode": "fallback",
                 "source": self.fallback_source,
@@ -156,7 +165,8 @@ class LiveTelemetrySession:
         if sample_count <= 0:
             raise ValueError("sample_count must be positive")
         if self.transport is None:
-            loaded = self._populate_fallback_samples() if not self.samples and self.fallback_entries else list(self.samples)
+            self.fallback_active = True
+            loaded = self._active_records()
             return {
                 "notice": LIVE_SAFETY_NOTICE,
                 "source": self.fallback_source,
@@ -204,14 +214,15 @@ class LiveTelemetrySession:
         }
 
     def snapshot(self) -> dict[str, Any]:
-        latest = self.samples[-1] if self.samples else None
+        records = self._active_records()
+        latest = records[-1] if records else None
         matched_ch = (
             [c.name for c in self.catalog.find_by_frequency(latest.frequency_mhz)]
             if (latest and latest.frequency_mhz is not None)
             else []
         )
-        latencies = [s.latency_ms for s in self.samples if s.latency_ms is not None]
-        complete = sum(1 for s in self.samples if s.complete)
+        latencies = [s.latency_ms for s in records if s.latency_ms is not None]
+        complete = sum(1 for s in records if s.complete)
         transport_status = (
             self.transport.status()
             if (self.transport is not None and hasattr(self.transport, "status"))
@@ -225,29 +236,30 @@ class LiveTelemetrySession:
             "latest_sample": asdict(latest) if latest else None,
             "matched_channel_names": matched_ch,
             "stats": {
-                "samples_collected": len(self.samples),
+                "samples_collected": len(records),
                 "complete_samples": complete,
-                "missing_samples": len(self.samples) - complete,
+                "missing_samples": len(records) - complete,
                 "latency_avg_ms": round(sum(latencies) / len(latencies), 2) if latencies else None,
                 "rf_events_logged": len(self.rf_logger.events),
             },
             "smeter_units_note": "Relative CI-V S-meter 0..255 (uncalibrated — NOT dBm)",
             "capability_matrix_size": len(CIV_CAPABILITY_MATRIX),
-            "recent_samples": [asdict(s) for s in list(self.samples)[-15:]],
+            "recent_samples": [asdict(s) for s in list(records)[-15:]],
         }
 
     def export_live_csv(self) -> str:
         buf = io.StringIO()
         fields = [
-            "sample_index", "source", "frequency_mhz", "mode", "squelch_open",
+            "sample_index", "timestamp_iso", "source", "frequency_mhz", "mode", "squelch_open",
             "smeter_relative_255", "latency_ms", "complete", "missing_fields", "receiver_attribution",
         ]
         writer = csv.DictWriter(buf, fieldnames=fields, lineterminator="\n")
         writer.writeheader()
-        for s in self.samples:
+        for s in self._active_records():
             writer.writerow(
                 {
                     "sample_index": s.sample_index,
+                    "timestamp_iso": s.timestamp_iso or "",
                     "source": s.source,
                     "frequency_mhz": f"{s.frequency_mhz:.6f}" if s.frequency_mhz is not None else "",
                     "mode": s.mode or "",

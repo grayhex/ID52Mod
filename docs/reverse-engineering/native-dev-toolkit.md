@@ -15,6 +15,10 @@
 - **Instruction fetch vs data byte order:** Internal flash (`0xffe00000`–`0xffffffff`) stores **big-endian data** (MSB at lowest address), while Renesas RX big-endian instruction fetch reads **32-bit word-swapped** streams (`logical[0..3] = raw[3,2,1,0]`, implemented reversibly in `word_unswap_rx_be()`).
 - **Registers:** `R0` = stack pointer (`SP`, descending; reset handler `0xffffe281` initializes `ISP = 0x00000404`), `R1–R4` = arguments, `R1` = return value, `R6–R13` = callee-saved (`PUSHM`/`POPM`/`RTSD`), `R14–R15` = caller-saved scratch.
 - **Interrupt & Exception Tables:** Application `INTB = 0xffe00030` (256-entry table, 232 default `RTE` vectors); resident boot `INTB = 0xfffffb00`, `EXTB = 0xffffff00`.
+- **RTOS & Filesystem Identity (Verified across `1.26` & `1.27`):**
+  - Main CPU kernel banner at `0x00000474`: **`Smalight OS for RX600(BIG) Ver3.10`** (commercial µITRON4.0 real-time kernel for Renesas RX600 Big-Endian).
+  - Filesystem error string at `0x0592ed`: **`GRP_FS: no task environment(%d)`** (Grape Systems `GRP-FS` FAT stack bound to per-task RTOS contexts).
+  - Sub CPU (`component2.bin`, `32 KiB`, byte-identical across `1.23`–`1.27`): **ARM Cortex-M0+ STM32L0xx** (`SP = 0x20002000`, `Reset = 0x08001019`, `32` IRQs, IOPORT GPIO banks `0x50000000–0x50001C00`, `SPI1` `0x40013000`, `ADC1` `0x40012400`, `RCC` `0x40021000`, `FLASH` `0x40022000`).
 - **Traced Global RAM Bases:**
   - `0x0003BBD4` — settings & scanner RAM base (indexed via `+0x1A6A..+0x1B80`)
   - `0x0003F754` — Quick Menu RAM state
