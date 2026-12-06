@@ -53,7 +53,21 @@ The bounded reset block initializes ISP, INTB, EXTB and FPSW, performs calls to 
 
 At `0xffe00430`, the application startup clears the interrupt-enable flag. After its status-bit loop, it loads `0xffe00030` at `0xffe00439` and writes it to INTB at `0xffe0043f`. The application then calls its initialization routines. Those call targets differ by release. The reset block through the startup call is byte-identical across all four inputs. This establishes the transfer from the reset code to the previously identified application vector directory.
 
-This path corroborates the RX component 1 map. Component 2 retains its independently observed Cortex-M startup evidence. Component 3 architecture and exact physical MCU/DSP part numbers remain open. The payload version strings supply identifiers for comparison with future hardware evidence.
+This path corroborates the RX component 1 map.
+
+## Component 2 (Sub CPU) & Component 3 (DSP) architecture evidence
+
+Independent binary inspection of `component2.bin` (`32 KiB`) and `component3.bin` (`256 KiB`) across official releases 1.25, 1.26, and 1.27 resolves both secondary processor architectures and matches Icom's published release-note version numbers:
+
+- **Component 2 (`32 KiB`, DAT header field 2 `3.02-E00`, byte-identical in 1.23–1.27):**
+  - ARM Cortex-M Thumb firmware with little-endian vector table at offset `0x0000`: initial stack pointer `0x20002000` (8 KiB SRAM) and Thumb reset vector `0x08001019` (STM32-style `0x08000000` flash base + 4 KiB offset).
+  - Tail strings at `0x7fe8` and `0x7ff0` carry **`1.01-E00`** (matching the official Icom **Sub CPU 1.01** release note) followed by **`3.02-E00`** (DAT header field 2).
+- **Component 3 (`256 KiB`, DAT header field 3 `3.51-000` in 1.25 / `3.61-000` in 1.26–1.27):**
+  - **Texas Instruments TMS320C55x (`C5505` / `C5515` / `C5535` family)** DSP firmware in standard TI C55x big-endian boot-image format (`0x09AA` boot signature, TI SPRABD7).
+  - Contains two `0x09AA` boot images:
+    1. Offset `0x00000`: entry point `0x00F1EE` with a 9-entry hardware register-initialization table writing `0x1C00 = 0x173F` (`EBSR`), `0x1C1F = 0x0000` (`CCR2` PLL bypass), `0x1C20..0x1C23` (`CGCR1–4` PLL configuration), `0xFFFF = 0xC000` (the C5515/C5535 ROM bootloader cycle-delay pseudo-register waiting for PLL lock), and `0x1C1F = 0x0001` (enable PLL clock), carrying `0.00-000` / `0.01-000`.
+    2. Offset `0x10000`: entry point `0x00A8AC` (`0` register entries) whose first boot section (`0x0012` bytes -> DSP word address `0x000060`) carries the 16-bit word-packed ASCII public DSP version string: **`1.04-000`** in 1.25 (matching official Icom **DSP 1.04**) and **`1.05-000`** in 1.26 & 1.27 (matching official Icom **DSP 1.05**), alongside `3.51-000` / `3.61-000` and D-STAR baseband framing strings (`DIRECT  DIRECT`).
+- **Remaining physical-hardware boundary:** Exact physical silicon package markings (e.g., exact STM32 / RX65N / TMS320C55xx suffix) require hardware teardown; the ISA families, boot formats, and release-note component identities (`Main CPU`, `Sub CPU`, `DSP`, and external NOR `component4`) are now fully corroborated.
 
 ## Reproduce
 

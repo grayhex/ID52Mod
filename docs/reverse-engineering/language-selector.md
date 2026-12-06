@@ -12,7 +12,26 @@ The verified 1.26 and 1.27 component 1 images contain these records at identical
 | Display Language | `0x2e6f4` | `0x2e71c` | `0x0003d684` | 1 |
 | System Language | `0x2e738` | `0x2e760` | `0x0003d6ba` | 2 |
 
-All three pointers reference `0xffe29d70`, component 1 offset `0x29d70`. That area contains English and Japanese label pairs `["English", "Japanese", "英語", "日本語"]`. The two words immediately after that pair point to `Date` and `GPS Information`. Extending the table in place would consume neighboring records. Changing its existing Japanese labels would also rename the speech option. Separating the display choices from speech requires proving space for a replacement option table and tracing the two display callers.
+All three pointers reference `0xffe29d70`, component 1 offset `0x29d70`. That area contains English and Japanese label pairs `["English", "Japanese", "英語", "日本語"]`. The two words immediately after that pair point to `Date` and `GPS Information`. Extending the table in place would consume neighboring records. Changing its existing Japanese labels would also rename the speech option.
+
+### Exact 68-byte settings record structure & isolation / relocation feasibility
+
+Inspecting the 68-byte (`0x44`) settings descriptor records at `0x2bd84` (`SPEECH Language`), `0x2e6f4` (`Display Language`), and `0x2e738` (`System Language`) together with exhaustive code-literal scans across both 1.26 and 1.27 ([tools/ghidra/InspectId52PalettesAndMenus.py](../../tools/ghidra/InspectId52PalettesAndMenus.py)) establishes:
+
+| Field offset | Meaning | `SPEECH Language` (`0x2bd84`) | `Display Language` (`0x2e6f4`) | `System Language` (`0x2e738`) |
+|---:|---|---|---|---|
+| `+0x14` | English title pointer | `0xffe5720f` (`SPEECH Language`) | `0xffe57d99` (`Display Language`) | `0xffe57db3` (`System Language`) |
+| `+0x20` | Japanese title pointer | `0xffe5721f` (`スピーチ言語`) | `0xffe57daa` (`表示言語`) | `0xffe57dc3` (`システム言語`) |
+| `+0x28` | Option-table pointer | `0xffe29d70` | `0xffe29d70` | `0xffe29d70` |
+| `+0x2c` | RAM setting byte address | `0x0003d6b1` | `0x0003d684` | `0x0003d6ba` |
+| `+0x3c` | Setting flags / mode word | `0x01000000` | `0x01000000` | `0x02000000` |
+
+1. **Zero direct code literals:** Across the entire executable code space (`0xffe80000`–`0xfff90000`) of both 1.26 and 1.27, there are **0** direct 32-bit references to `0xffe29d70`, `0xffe2bd84`, `0xffe2e6f4`, `0xffe2e738`, `0x0003d6b1`, `0x0003d684`, or `0x0003d6ba`. In data space (`0xffe00000`–`0xffe80000`), `0xffe29d70` is referenced **exclusively** by the three `+0x28` option-table pointer fields (`0x2bdac`, `0x2e71c`, `0x2e760`).
+2. **449 KiB unreferenced flash slack in `component1.bin`:** Offset `0x18fdcc`–`0x1fd800` (`449,076` bytes, `VA 0xfff8fdcc`–`0xffffd800`, well below the `0xffffe000` resident boot block) is pure `0xFF` erased flash with **0** instruction-operand references in both 1.26 and 1.27.
+3. **Pointer-only design for selector isolation & longer Russian strings:**
+   - **Isolating `Display Language` from `SPEECH Language`:** Writing a 4-pointer option table (`["English", "Russian", "Английский", "Русский"]`) into `0xfff8fdcc+` slack and repointing **only** `0x2e71c` (`Display Language +0x28`) isolates the display selector label without touching `0x2bdac` (`SPEECH Language`), `0x2e760` (`System Language`), RAM storage (`0x0003d684`, two-value `0/1` validation preserved), or executable code.
+   - **Safe relocation for longer Russian titles:** Because the menu renderer (`0xfff121d7 -> 0xfff10fae`) dereferences each 32-bit big-endian string pointer and clips horizontally to `rect.right`, longer NUL-terminated Shift-JIS strings can be placed in `0xfff8fdcc+` slack by updating only their single aligned pointer word.
+4. **Hardware gate:** The default offline `current` recipe currently keeps all 95 Russian substitutions strictly **in-place within original byte capacities** (zero pointer relocation, zero flash-slack writes) until pointer relocation and selector renaming are validated on physical hardware under [UI-07](../hardware-acceptance.md).
 
 ## Bounded Russian label patch
 
