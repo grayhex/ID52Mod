@@ -1,0 +1,618 @@
+{
+  "schema": 1,
+  "profile": "ID-52 header marker observations",
+  "samples": [
+    {
+      "input_sha256": "ab3b8436ff7a3a7455b1f8e77fb12d994e329f606203511608681cc93f4a193d",
+      "application_version": "1.23-000",
+      "components": [
+        {
+          "component": 1,
+          "size": 2097152,
+          "sha256": "20a3553f0b50bce8464d0a25d49cdf8c1f21ad5b6e392468ea8da356d5ec1e61"
+        },
+        {
+          "component": 2,
+          "size": 32768,
+          "sha256": "c405174d5613c04231fbbbd47494a2238d022fe4f3db4c09344223a830827e8f"
+        },
+        {
+          "component": 3,
+          "size": 262144,
+          "sha256": "26c3e98d085d458bb219105a3d58a194000f9f7f93110b9daa2b9701596cae5c"
+        },
+        {
+          "component": 4,
+          "size": 16777216,
+          "sha256": "ab2e0c1535faffc23d36bc49a85c07a7a96ad037ead93fbffe2b9fb5f754ff94"
+        }
+      ],
+      "version_links": [
+        {
+          "field": 1,
+          "value": "3.61",
+          "component": 1,
+          "encoding": "ascii",
+          "marker_prefix": "DX3867 V",
+          "matches": [
+            28,
+            13317,
+            340392,
+            343063
+          ],
+          "match_count": 4
+        },
+        {
+          "field": 2,
+          "value": "3.02-E00",
+          "component": 2,
+          "encoding": "ascii",
+          "marker_prefix": "",
+          "matches": [
+            32752
+          ],
+          "match_count": 1
+        },
+        {
+          "field": 3,
+          "value": "3.41-000",
+          "component": 3,
+          "encoding": "utf-16-be",
+          "marker_prefix": "",
+          "matches": [
+            65568,
+            262126
+          ],
+          "match_count": 2
+        },
+        {
+          "field": 4,
+          "value": "1.80",
+          "component": 4,
+          "encoding": "ascii",
+          "marker_prefix": "DX3867 V",
+          "matches": [
+            131056
+          ],
+          "match_count": 1
+        },
+        {
+          "field": 5,
+          "value": "3.31",
+          "component": 4,
+          "encoding": "ascii",
+          "marker_prefix": "DX3867 V",
+          "matches": [
+            15728624
+          ],
+          "match_count": 1
+        },
+        {
+          "field": 6,
+          "value": "1.00",
+          "component": 4,
+          "encoding": "ascii",
+          "marker_prefix": "DX3867 V",
+          "matches": [
+            16383984,
+            16515056
+          ],
+          "match_count": 2
+        },
+        {
+          "field": 7,
+          "value": "1.00",
+          "component": 4,
+          "encoding": "ascii",
+          "marker_prefix": "DX3867 V",
+          "matches": [
+            16383984,
+            16515056
+          ],
+          "match_count": 2
+        }
+      ],
+      "trailer": {
+        "hex": "3867",
+        "packed_decimal_candidate": "3867",
+        "checksum_controls": [
+          {
+            "algorithm": "sum16",
+            "value": "b68a",
+            "matches_big_endian": false,
+            "matches_little_endian": false
+          },
+          {
+            "algorithm": "crc16_xmodem",
+            "value": "8fa9",
+            "matches_big_endian": false,
+            "matches_little_endian": false
+          },
+          {
+            "algorithm": "crc16_ccitt_false",
+            "value": "3964",
+            "matches_big_endian": false,
+            "matches_little_endian": false
+          }
+        ]
+      }
+    },
+    {
+      "input_sha256": "279a326de2b301ee66a7ebc4b20e30c90e0ee457bca76efd57e373ebae766567",
+      "application_version": "1.25-000",
+      "components": [
+        {
+          "component": 1,
+          "size": 2097152,
+          "sha256": "086d1b4c30c01b8abb7de151c8c2ade30d067ee4d49b67e0267d9623d84265ee"
+        },
+        {
+          "component": 2,
+          "size": 32768,
+          "sha256": "c405174d5613c04231fbbbd47494a2238d022fe4f3db4c09344223a830827e8f"
+        },
+        {
+          "component": 3,
+          "size": 262144,
+          "sha256": "abbdb6c76a4e73c0164263b89448c64db895d1ea18efa147b7d6096c59d4bc4a"
+        },
+        {
+          "component": 4,
+          "size": 16777216,
+          "sha256": "ab2e0c1535faffc23d36bc49a85c07a7a96ad037ead93fbffe2b9fb5f754ff94"
+        }
+      ],
+      "version_links": [
+        {
+          "field": 1,
+          "value": "3.81",
+          "component": 1,
+          "encoding": "ascii",
+          "marker_prefix": "DX3867 V",
+          "matches": [
+            28,
+            13317,
+            340556,
+            343227
+          ],
+          "match_count": 4
+        },
+        {
+          "field": 2,
+          "value": "3.02-E00",
+          "component": 2,
+          "encoding": "ascii",
+          "marker_prefix": "",
+          "matches": [
+            32752
+          ],
+          "match_count": 1
+        },
+        {
+          "field": 3,
+          "value": "3.51-000",
+          "component": 3,
+          "encoding": "utf-16-be",
+          "marker_prefix": "",
+          "matches": [
+            65568,
+            262126
+          ],
+          "match_count": 2
+        },
+        {
+          "field": 4,
+          "value": "1.80",
+          "component": 4,
+          "encoding": "ascii",
+          "marker_prefix": "DX3867 V",
+          "matches": [
+            131056
+          ],
+          "match_count": 1
+        },
+        {
+          "field": 5,
+          "value": "3.31",
+          "component": 4,
+          "encoding": "ascii",
+          "marker_prefix": "DX3867 V",
+          "matches": [
+            15728624
+          ],
+          "match_count": 1
+        },
+        {
+          "field": 6,
+          "value": "1.00",
+          "component": 4,
+          "encoding": "ascii",
+          "marker_prefix": "DX3867 V",
+          "matches": [
+            16383984,
+            16515056
+          ],
+          "match_count": 2
+        },
+        {
+          "field": 7,
+          "value": "1.00",
+          "component": 4,
+          "encoding": "ascii",
+          "marker_prefix": "DX3867 V",
+          "matches": [
+            16383984,
+            16515056
+          ],
+          "match_count": 2
+        }
+      ],
+      "trailer": {
+        "hex": "3867",
+        "packed_decimal_candidate": "3867",
+        "checksum_controls": [
+          {
+            "algorithm": "sum16",
+            "value": "0e89",
+            "matches_big_endian": false,
+            "matches_little_endian": false
+          },
+          {
+            "algorithm": "crc16_xmodem",
+            "value": "3d12",
+            "matches_big_endian": false,
+            "matches_little_endian": false
+          },
+          {
+            "algorithm": "crc16_ccitt_false",
+            "value": "6673",
+            "matches_big_endian": false,
+            "matches_little_endian": false
+          }
+        ]
+      }
+    },
+    {
+      "input_sha256": "34be0c4eeb755e3c42dc4822c1b94e566327359fe30a4704f353075ee19dc8f2",
+      "application_version": "1.26-000",
+      "components": [
+        {
+          "component": 1,
+          "size": 2097152,
+          "sha256": "0f79d26ad3f407f67f7f6624cc4c5509bcf39a7a301bf24eff2e6e4fc858a5c9"
+        },
+        {
+          "component": 2,
+          "size": 32768,
+          "sha256": "c405174d5613c04231fbbbd47494a2238d022fe4f3db4c09344223a830827e8f"
+        },
+        {
+          "component": 3,
+          "size": 262144,
+          "sha256": "f082883682bc881a413ec5d7d13fc703fdafd7f3dec9545e40769aa2c17957dc"
+        },
+        {
+          "component": 4,
+          "size": 16777216,
+          "sha256": "ab2e0c1535faffc23d36bc49a85c07a7a96ad037ead93fbffe2b9fb5f754ff94"
+        }
+      ],
+      "version_links": [
+        {
+          "field": 1,
+          "value": "3.91",
+          "component": 1,
+          "encoding": "ascii",
+          "marker_prefix": "DX3867 V",
+          "matches": [
+            28,
+            13317,
+            340556,
+            343227
+          ],
+          "match_count": 4
+        },
+        {
+          "field": 2,
+          "value": "3.02-E00",
+          "component": 2,
+          "encoding": "ascii",
+          "marker_prefix": "",
+          "matches": [
+            32752
+          ],
+          "match_count": 1
+        },
+        {
+          "field": 3,
+          "value": "3.61-000",
+          "component": 3,
+          "encoding": "utf-16-be",
+          "marker_prefix": "",
+          "matches": [
+            65568,
+            262126
+          ],
+          "match_count": 2
+        },
+        {
+          "field": 4,
+          "value": "1.80",
+          "component": 4,
+          "encoding": "ascii",
+          "marker_prefix": "DX3867 V",
+          "matches": [
+            131056
+          ],
+          "match_count": 1
+        },
+        {
+          "field": 5,
+          "value": "3.31",
+          "component": 4,
+          "encoding": "ascii",
+          "marker_prefix": "DX3867 V",
+          "matches": [
+            15728624
+          ],
+          "match_count": 1
+        },
+        {
+          "field": 6,
+          "value": "1.00",
+          "component": 4,
+          "encoding": "ascii",
+          "marker_prefix": "DX3867 V",
+          "matches": [
+            16383984,
+            16515056
+          ],
+          "match_count": 2
+        },
+        {
+          "field": 7,
+          "value": "1.00",
+          "component": 4,
+          "encoding": "ascii",
+          "marker_prefix": "DX3867 V",
+          "matches": [
+            16383984,
+            16515056
+          ],
+          "match_count": 2
+        }
+      ],
+      "trailer": {
+        "hex": "3867",
+        "packed_decimal_candidate": "3867",
+        "checksum_controls": [
+          {
+            "algorithm": "sum16",
+            "value": "2d7f",
+            "matches_big_endian": false,
+            "matches_little_endian": false
+          },
+          {
+            "algorithm": "crc16_xmodem",
+            "value": "a4db",
+            "matches_big_endian": false,
+            "matches_little_endian": false
+          },
+          {
+            "algorithm": "crc16_ccitt_false",
+            "value": "6e41",
+            "matches_big_endian": false,
+            "matches_little_endian": false
+          }
+        ]
+      }
+    },
+    {
+      "input_sha256": "e89a917dc934fcb975f1021babf449006901f464fd0816d8a2c564403b67c9ce",
+      "application_version": "1.27-000",
+      "components": [
+        {
+          "component": 1,
+          "size": 2097152,
+          "sha256": "75bee0f8cd4ee512d83a22c27ad9d9881ac40e5c4abab40137bcb2902783a1ad"
+        },
+        {
+          "component": 2,
+          "size": 32768,
+          "sha256": "c405174d5613c04231fbbbd47494a2238d022fe4f3db4c09344223a830827e8f"
+        },
+        {
+          "component": 3,
+          "size": 262144,
+          "sha256": "f082883682bc881a413ec5d7d13fc703fdafd7f3dec9545e40769aa2c17957dc"
+        },
+        {
+          "component": 4,
+          "size": 16777216,
+          "sha256": "ab2e0c1535faffc23d36bc49a85c07a7a96ad037ead93fbffe2b9fb5f754ff94"
+        }
+      ],
+      "version_links": [
+        {
+          "field": 1,
+          "value": "4.01",
+          "component": 1,
+          "encoding": "ascii",
+          "marker_prefix": "DX3867 V",
+          "matches": [
+            28,
+            13317,
+            340556,
+            343227
+          ],
+          "match_count": 4
+        },
+        {
+          "field": 2,
+          "value": "3.02-E00",
+          "component": 2,
+          "encoding": "ascii",
+          "marker_prefix": "",
+          "matches": [
+            32752
+          ],
+          "match_count": 1
+        },
+        {
+          "field": 3,
+          "value": "3.61-000",
+          "component": 3,
+          "encoding": "utf-16-be",
+          "marker_prefix": "",
+          "matches": [
+            65568,
+            262126
+          ],
+          "match_count": 2
+        },
+        {
+          "field": 4,
+          "value": "1.80",
+          "component": 4,
+          "encoding": "ascii",
+          "marker_prefix": "DX3867 V",
+          "matches": [
+            131056
+          ],
+          "match_count": 1
+        },
+        {
+          "field": 5,
+          "value": "3.31",
+          "component": 4,
+          "encoding": "ascii",
+          "marker_prefix": "DX3867 V",
+          "matches": [
+            15728624
+          ],
+          "match_count": 1
+        },
+        {
+          "field": 6,
+          "value": "1.00",
+          "component": 4,
+          "encoding": "ascii",
+          "marker_prefix": "DX3867 V",
+          "matches": [
+            16383984,
+            16515056
+          ],
+          "match_count": 2
+        },
+        {
+          "field": 7,
+          "value": "1.00",
+          "component": 4,
+          "encoding": "ascii",
+          "marker_prefix": "DX3867 V",
+          "matches": [
+            16383984,
+            16515056
+          ],
+          "match_count": 2
+        }
+      ],
+      "trailer": {
+        "hex": "3867",
+        "packed_decimal_candidate": "3867",
+        "checksum_controls": [
+          {
+            "algorithm": "sum16",
+            "value": "8523",
+            "matches_big_endian": false,
+            "matches_little_endian": false
+          },
+          {
+            "algorithm": "crc16_xmodem",
+            "value": "2e6f",
+            "matches_big_endian": false,
+            "matches_little_endian": false
+          },
+          {
+            "algorithm": "crc16_ccitt_false",
+            "value": "566a",
+            "matches_big_endian": false,
+            "matches_little_endian": false
+          }
+        ]
+      }
+    }
+  ],
+  "component_groups": [
+    {
+      "component": 1,
+      "sha256": "086d1b4c30c01b8abb7de151c8c2ade30d067ee4d49b67e0267d9623d84265ee",
+      "inputs": [
+        "279a326de2b301ee66a7ebc4b20e30c90e0ee457bca76efd57e373ebae766567"
+      ]
+    },
+    {
+      "component": 1,
+      "sha256": "0f79d26ad3f407f67f7f6624cc4c5509bcf39a7a301bf24eff2e6e4fc858a5c9",
+      "inputs": [
+        "34be0c4eeb755e3c42dc4822c1b94e566327359fe30a4704f353075ee19dc8f2"
+      ]
+    },
+    {
+      "component": 1,
+      "sha256": "20a3553f0b50bce8464d0a25d49cdf8c1f21ad5b6e392468ea8da356d5ec1e61",
+      "inputs": [
+        "ab3b8436ff7a3a7455b1f8e77fb12d994e329f606203511608681cc93f4a193d"
+      ]
+    },
+    {
+      "component": 1,
+      "sha256": "75bee0f8cd4ee512d83a22c27ad9d9881ac40e5c4abab40137bcb2902783a1ad",
+      "inputs": [
+        "e89a917dc934fcb975f1021babf449006901f464fd0816d8a2c564403b67c9ce"
+      ]
+    },
+    {
+      "component": 2,
+      "sha256": "c405174d5613c04231fbbbd47494a2238d022fe4f3db4c09344223a830827e8f",
+      "inputs": [
+        "ab3b8436ff7a3a7455b1f8e77fb12d994e329f606203511608681cc93f4a193d",
+        "279a326de2b301ee66a7ebc4b20e30c90e0ee457bca76efd57e373ebae766567",
+        "34be0c4eeb755e3c42dc4822c1b94e566327359fe30a4704f353075ee19dc8f2",
+        "e89a917dc934fcb975f1021babf449006901f464fd0816d8a2c564403b67c9ce"
+      ]
+    },
+    {
+      "component": 3,
+      "sha256": "26c3e98d085d458bb219105a3d58a194000f9f7f93110b9daa2b9701596cae5c",
+      "inputs": [
+        "ab3b8436ff7a3a7455b1f8e77fb12d994e329f606203511608681cc93f4a193d"
+      ]
+    },
+    {
+      "component": 3,
+      "sha256": "abbdb6c76a4e73c0164263b89448c64db895d1ea18efa147b7d6096c59d4bc4a",
+      "inputs": [
+        "279a326de2b301ee66a7ebc4b20e30c90e0ee457bca76efd57e373ebae766567"
+      ]
+    },
+    {
+      "component": 3,
+      "sha256": "f082883682bc881a413ec5d7d13fc703fdafd7f3dec9545e40769aa2c17957dc",
+      "inputs": [
+        "34be0c4eeb755e3c42dc4822c1b94e566327359fe30a4704f353075ee19dc8f2",
+        "e89a917dc934fcb975f1021babf449006901f464fd0816d8a2c564403b67c9ce"
+      ]
+    },
+    {
+      "component": 4,
+      "sha256": "ab2e0c1535faffc23d36bc49a85c07a7a96ad037ead93fbffe2b9fb5f754ff94",
+      "inputs": [
+        "ab3b8436ff7a3a7455b1f8e77fb12d994e329f606203511608681cc93f4a193d",
+        "279a326de2b301ee66a7ebc4b20e30c90e0ee457bca76efd57e373ebae766567",
+        "34be0c4eeb755e3c42dc4822c1b94e566327359fe30a4704f353075ee19dc8f2",
+        "e89a917dc934fcb975f1021babf449006901f464fd0816d8a2c564403b67c9ce"
+      ]
+    }
+  ]
+}

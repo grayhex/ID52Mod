@@ -48,3 +48,5 @@ P0: reproduce baseline, add synthetic test vectors and robust bounded parsing, m
 ## Follow-up
 
 This page records the initial baseline. See [the research log](RESEARCH_LOG.md) for the later 1.26 comparison, runtime address evidence and component 4 raster findings.
+
+The later [four-release container and startup study](reverse-engineering/container-and-startup.md) traces the reset-to-application call, compares header markers across 1.23–1.27 and records the reviewed vendor repair guidance.
