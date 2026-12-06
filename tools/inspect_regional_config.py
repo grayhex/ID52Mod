@@ -93,9 +93,10 @@ def inspect_components(component1: bytes, component2: bytes) -> dict:
         for name, hz in FREQUENCY_LITERALS_HZ
     }
 
-    # Sub CPU ARM Cortex-M0+ little-endian vector table & STM32L0 peripheral literals.
+    # Sub CPU ARM Cortex-M0+ little-endian vector table (32 external IRQs at 0x40..0xbf)
+    # and STM32L0 peripheral literals.
     initial_sp, reset_vec, nmi_vec, hardfault_vec = struct.unpack_from("<4I", component2, 0)
-    irq_populated = sum(1 for v in struct.unpack_from("<48I", component2, 64) if v != 0) if len(component2) >= 256 else 0
+    irq_populated = sum(1 for v in struct.unpack_from("<32I", component2, 0x40) if v != 0) if len(component2) >= 0xC0 else 0
     stm_counts: Counter[str] = Counter()
     for off in range(0, len(component2) - 3, 4):
         word, = struct.unpack_from("<I", component2, off)

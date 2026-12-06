@@ -1,59 +1,77 @@
 # UI-07 — Hardware Acceptance Gate & Recovery Plan
 
-> **Current Status:** **OFFLINE ONLY — NOT FLASHABLE.**  
-> ID52Mod publishes offline analysis tools, reversible decoded-component patches, and 1× pixel-exact review galleries only. Do **not** generate or flash modified DAT files onto a transceiver until an owner explicitly reviews the recovery risks below and separately authorizes a controlled hardware test path.
+> **Current Status:** **EXPERIMENTAL LOCAL UI-ONLY BETA ENABLED (OWNER RISK).**  
+> Source, tests, documentation, and derived manifests live in Git; official firmware and locally built beta `.dat` images stay strictly in ignored `work/` (never committed to Git or PRs). Flashing modified firmware onto a physical transceiver is solely at the hardware owner's risk after reviewing Section 1 below.
 
 ---
 
 ## 1. Hard risk disclosure & vendor recovery reality
 
-Before any physical original **Icom ID-52A / ID-52E** (not ID-52 PLUS) is ever tested with modified UI resources, the owner must acknowledge the verified firmware update and boot-block architecture documented in [firmware-update.md](reverse-engineering/firmware-update.md) and [update-recovery.md](reverse-engineering/update-recovery.md):
+Before any physical original **Icom ID-52A / ID-52E** (not ID-52 PLUS) is tested with modified UI resources, the owner must acknowledge the verified firmware update and boot-block architecture documented in [firmware-update.md](reverse-engineering/firmware-update.md) and [update-recovery.md](reverse-engineering/update-recovery.md):
 
-1. **No owner-accessible SD/USB rescue bootloader:** Headless disassembly of the resident 8 KiB boot block (`0xffffe000`–`0xffffffff` across official 1.25, 1.26, and 1.27) confirms that the Main CPU boot block performs only normal application jump (`0xffffe2ed -> 0xffe00430`) and power-loss resume of an interrupted external-NOR bank copy. There is **no** hidden key-combination SD/USB firmware recovery loader in `0xffffe000`–`0xffffffff`.
+1. **No owner-accessible SD/USB rescue bootloader:** Headless disassembly of the resident 8 KiB boot block (`0xffffe000`–`0xffffffff` across official 1.25, 1.26, and 1.27) confirms that the Main CPU boot block performs only normal application jump (`0xffffe2ed -> 0xffe00430`) and power-loss resume of an interrupted staging-bank commit (`0xffc00000 -> 0xffe00000`). There is **no** hidden key-combination SD/USB firmware recovery loader in `0xffffe000`–`0xffffffff`.
 2. **Official vendor repair route:** The original ID-52A/E Advanced Manual (printed page **16-4**, PDF page **252**) states that a power interruption or corrupted update renders the transceiver inoperable and requires **out-of-warranty Icom distributor service repair**.
-3. **Update integrity boundary:** On the Main CPU update path, `52E127.dat` uses per-component unkeyed MD5 checks (`0xfff21933`) and static header/trailer constants (`38 67` at `0xffe034b4`) rather than a public-key signature on `component1`/`component4`. This increases responsibility on the owner: a malformed patch or interrupted flash will not be caught by a recovery menu after boot.
-4. **Scope guarantee of ID52Mod UI patches:** The verified `current` patch (`1,117` edits, `506/842` rasters, `97` Russian titles) modifies **only** decoded UI spans inside `component1.bin` and `component4.bin`:
-   - `component2.bin` (Sub CPU ARM Cortex-M0+ STM32L0xx) and `component3.bin` (TI TMS320C55x DSP) are copied **byte-for-byte untouched**.
-   - All executable code in `component1.bin`, RF/TX limits, calibration (`Adj:`), diode-matrix handling (`Mat:`), squelch/audio DSP, bootloader (`0xffffe000`–`0xffffffff`), and update-check routines are **byte-for-byte untouched** (verified automatically by `unchanged_non_ui_bytes` in [ui06-regression-review.md](reverse-engineering/ui06-regression-review.md)).
+3. **Update integrity boundary:** On the Main CPU update path, `52E127.dat` uses per-component unkeyed MD5 checks (`0xffe72cbe`/`0xffe72ce1`/`0xffe72d59`) and static header/trailer constants (`38 67` at `0xffe034b4`) rather than a public-key signature on `component1`/`component4`. This increases responsibility on the owner: a malformed patch or interrupted flash will not be caught by a recovery menu after boot.
+4. **Scope guarantee of ID52Mod UI beta builds (`tools/id52_pack_beta.py`):**
+   - `component2.bin` (Sub CPU ARM Cortex-M0+ STM32L0xx) and `component3.bin` (TI TMS320C55x DSP) are preserved **verbatim** as stock stored blocks and skipped during flashing (`dirty[1] = 0`, `dirty[2] = 0`).
+   - All executable code in `component1.bin`, RF/TX limits, calibration (`Adj:`), diode-matrix handling (`Mat:`), squelch/audio DSP, EEPROM/ICF compatibility strings (`0xffe033f4`, `0xffe53291`, `0xffe53d3e`), minimum-version floor (`0xffe00009` = `"3.31    "`), edition tag (`0xffe00012` = `"CTCSS AGC\0"`), and the entire resident 8 KiB boot block (`0xffffe000`–`0xffffffff`) are **byte-for-byte untouched**.
+   - The **only** bytes modified outside the `1,117` verified UI spans are the coordinated Bank-0 and Bank-1 version-marker locations required so the stock updater flashes both Bank 0 (native images `0–37` and Frequency Font 2) and Bank 1 (native images `38–841`, Fonts `0–7`, and remaining frequency glyphs) without triggering a post-boot version warning or display blanking:
+     - **Bank 0 (`1.80` → `1.81`):** DAT header Field 4 (`0x1c..0x23`), `component4.bin` Bank-0 marker (`0x01fff0..0x01ffff`), `component1.bin` `post_boot_version_audit` marker (`0x054460..0x05446f`), and `component1.bin` `0xfff2b921` display-renderer marker (`0x05b5e8..0x05b5f7`). Because `dirty[3] = 1`, `verify_dat_md5s` (`0xffeacc3f`) also pre-verifies Component 4's full MD5 **before** starting any flash erase.
+     - **Bank 1 (`3.31` → `3.32`):** DAT header Field 5 (`0x24..0x2b`), `component4.bin` Bank-1 marker (`0xeffff0..0xefffff`), and `component1.bin` `post_boot_version_audit` marker (`0x05444f..0x05445e`).
 
 ---
 
-## 1.5 Beta Hardware Readiness Status (Current Blockers Before Any Flashable `.dat`)
+## 1.5 Beta Hardware Readiness & Local Build Verification
 
-While the **offline UI patch** passes all `9/9` automated UI-06 regression checks on both official **1.26** and **1.27** (`1,117` reversible edits, `506/842` rasters, `0` partial duplicates, `0` half-patched theme pairs, `0` collapsed distinct pairs, `154` passing unit tests), **three critical blockers** currently prevent producing a flashable beta `.dat` image:
+All offline readiness prerequisites are implemented and verified:
 
-1. **Repository offline-phase policy ([AGENTS.md](../AGENTS.md)):** The repository is currently locked to the offline phase (`OFFLINE ONLY — NOT FLASHABLE`). Generating a flashable `.dat` requires the owner to explicitly lift the offline-phase restriction in `AGENTS.md` first.
-2. **Component 4 Bank 1 `"3.31    "` skip & `post_boot_version_audit` marker trap ([firmware-update.md](reverse-engineering/firmware-update.md)):** All 506 patched UI rasters and 414 Inter glyphs live in `component4.bin` Bank 1 (`0x020000`–`0xefffff`). The on-radio validator `0xffeac862` **skips flashing Bank 1** whenever DAT header Field 5 matches the currently installed 8 bytes at `0x05effff8` (`"3.31    "`). Conversely, changing Field 5 without coordinating BOTH the Bank 1 marker at `0x05effff0` (`"DX3867 V..."`) AND `component1.bin`'s embedded marker at `0xffe5444f` (checked by `0xffead7c2` `post_boot_version_audit`) and `0xffe00009` (`check_min_version`) will cause a post-boot version mismatch or update rejection. Current UI patches intentionally do not alter version/update markers.
-3. **No verified DAT container repacker (`pack()`) in the codebase yet:** `src/id52mod/container.py` currently implements read-only `unpack()` only. Before any hardware beta is generated, an offline container packer (Okumura LZSS compressor + header-sum Autokey feedback + per-component MD5 + `38 67` trailer + full round-trip `pack() -> id52_unpack.py` verification suite) must be implemented and verified offline against official 1.26 & 1.27 images.
+1. **Owner authorization ([AGENTS.md](../AGENTS.md)):** Experimental local UI-only beta `.dat` packing in ignored `work/` is explicitly enabled.
+2. **Verified DAT container repacker (`src/id52mod/container.py`):** `pack()` implements deterministic Okumura LZSS compression (with conservative 4078-byte window bound and `0xFF` first-flag anchor), header-sum Autokey feedback matching Main CPU disassembly, per-component MD5, `38 67` trailer, verbatim stored-block reuse for unchanged components 2 & 3, and automatic `unpack()` round-trip self-verification. Verbatim repacking of official `52E127.dat` matches byte-for-byte.
+3. **Coordinated Bank-0/Bank-1 markers & radio-exact updater/rollback simulation (`src/id52mod/beta_firmware.py`):** `build_beta_dat()` enforces strict spatial bounds (all `component4.bin` UI edits inside Bank 0 `0x000000`–`0x01fff0` and Bank 1 `0x020000`–`0xeffff0`, zero boot-block/header/RF changes), then runs a radio-exact simulation of **both**:
+   - **Forward install** (`52E127.dat` → beta `.dat`): confirms `dirty == [1, 0, 0, 1, 1, 0, 0]`, `bank_dirty_mask == 0x0c` (Banks 0 & 1 only), `preflash_md5_checked_components == [1, 4]`, `0` boot-block bytes modified, exact chunked LZSS/Autokey/MD5 verification, and `post_boot_version_audit` + `0xfff2b921` display Bank-0 check = `0` mismatches.
+   - **Stock rollback** (beta `.dat` → unmodified `52E127.dat`): confirms `check_min_version` passes (`"4.01    " >= "3.31    "`), `dirty == [1, 0, 0, 1, 1, 0, 0]`, Banks 0 & 1 restore every modified sector, final flash state matches stock `52E127.dat` **bit-for-bit**, and `post_boot_version_audit` + `0xfff2b921` display check = `0` mismatches.
+
+### Local build command (output stays in ignored `work/beta/`)
+
+```sh
+python3 tools/id52_pack_beta.py work/input/52E127.dat work/beta/52E127B1.dat \
+  --font work/assets/Inter-SemiBold.otf \
+  --profile current \
+  --bank0-version 1.81 \
+  --bank1-version 3.32 \
+  --accept-hardware-risk
+
+# Independently verify round-trip unpack of the generated beta DAT:
+python3 tools/id52_unpack.py work/beta/52E127B1.dat work/beta/unpacked_check
+```
 
 ---
 
-## 2. Mandatory entry criteria (before any hardware test)
+## 2. Mandatory entry criteria (before flashing hardware)
 
-Every item below must pass before an owner authorizes a hardware test build:
+Every item below must pass before inserting the microSD card into a physical transceiver:
 
 - [ ] **Model match:** Confirm the physical radio is an **original ID-52A or ID-52E** (not ID-52A PLUS / ID-52E PLUS), currently running verified stock firmware **1.26** or **1.27**.
-- [ ] **Offline UI-06 sign-off:** Local Builder completes with `ui_regression_audit: true` and `0` failures in `regression-report.json` on the exact matching release (`1.26` or `1.27`), with visual review of all four 1× 10-state `state-gallery-bank-*.png` boards, `state-gallery.html`, and `review/resources/index.html`.
+- [ ] **Offline UI-06 & simulation sign-off:** `tools/id52_pack_beta.py` completes with `ui_regression_passed: true` (`9/9` UI-06 checks), `forward_post_boot_audit_passed: true`, `rollback_restored_stock_exact: true`, and `boot_block_untouched: true` in the `.audit.json` report.
+- [ ] **Independent unpack check:** `python3 tools/id52_unpack.py <beta.dat> <outdir>` succeeds cleanly with `trailer_hex: "3867"`, `autokey_roundtrip: true`, `lzss_consumed_all_bytes: true`, and byte-identical `component2.bin` / `component3.bin`.
 - [ ] **Complete owner backup:** Save all radio settings, memories, repeater lists, and callsigns to a known-good microSD card (`SET -> SD Card -> Save Setting`) and copy the backup off-card per [backup-restore.md](backup-restore.md).
-- [ ] **Stock rollback media ready:** Keep an unmodified official Icom `52E127.dat` (or `52E126.dat`, verified against `manifests/52E127.json` / `manifests/52E126.json`) in the microSD `ID-52` folder ready for immediate rollback if any defect appears.
+- [ ] **Stock rollback media ready:** Keep an unmodified official Icom `52E127.dat` (verified SHA-256 `e89a917dc934fcb975f1021babf449006901f464fd0816d8a2c564403b67c9ce`, or `52E126.dat` for 1.26) in the microSD `/ID-52/` folder ready for immediate rollback if any defect appears.
 - [ ] **Uninterrupted power:** Use a freshly charged battery **plus** regulated external DC power (do not rely on a low battery or loose USB cable).
-- [ ] **Separate DAT-packaging & Bank-1 marker approval:** Lift the offline phase in `AGENTS.md`, verify `pack() -> unpack()` round-trip byte equality, stored MD5s, `38 67` trailer, and Bank-1 dirty-flag / `post_boot_version_audit` marker handling offline before touching hardware.
 
 ---
 
-## 2.5 Installation Procedure (Only After All Entry Criteria & DAT Packer Gate Pass)
+## 2.5 Installation Procedure
 
-> **Do not run this procedure until a verified beta `.dat` has passed all Section 2 entry criteria.**
-
-1. **Back up everything first:** Format/verify a reliable microSD card inside the radio, run `MENU -> SET -> SD Card -> Save Setting`, and copy the entire `ID-52/` folder (`.icf` backup + logs) to your PC per [backup-restore.md](backup-restore.md).
-2. **Stage BOTH official stock and verified beta `.dat` files:** Copy the unmodified official `52E127.dat` (verified SHA-256 `e89a917dc934fcb975f1021babf449006901f464fd0816d8a2c564403b67c9ce`) AND the verified beta `.dat` (distinct 8.3-safe filename, verified via `tools/id52_unpack.py` round-trip) into `/ID-52/` on the microSD card.
+1. **Back up everything first:** Format/verify a reliable microSD card inside the radio, run `MENU -> SET -> SD Card -> Save Setting`, and copy the entire `ID-52/` folder (`.icf` backup + logs) to your PC per [backup-restore.md](backup-restore.md). Record current versions from `MENU -> SET -> Others -> Information -> Version`.
+2. **Stage BOTH official stock and verified beta `.dat` files:** Copy the unmodified official `52E127.dat` (verified SHA-256 `e89a917dc934fcb975f1021babf449006901f464fd0816d8a2c564403b67c9ce`) AND the verified beta `.dat` (8.3-safe filename, e.g., `52E127B1.dat`) into `/ID-52/` on the microSD card.
+   - Verify on PC that the file copied onto the microSD card matches the exact SHA-256 reported by `tools/id52_pack_beta.py` (safely eject the card afterwards).
 3. **Connect dual power:** Attach a fully charged BP-272 battery **and** regulated external DC power (`10.0–16.0 V DC` via DC jack). Remove any active TX microphone/PTT trigger.
 4. **Flash via stock updater:**
    - Open `MENU -> SET -> SD Card -> Firmware Update`.
    - Read precautions -> select `[YES]`.
    - When prompted to save settings backup -> select `[YES]`.
-   - Select the verified beta `.dat` file -> confirm `[YES]`.
-   - **Do NOT touch power, battery, DC plug, or microSD card** until the radio finishes programming all dirty banks, reboots automatically, and displays the main operating screen.
+   - Select `52E127B1.dat` -> confirm `[YES]`.
+   - **Do NOT touch power, battery, DC plug, or microSD card** while the radio verifies MD5, stages Main CPU, programs changed ExtROM Bank-1 sectors, commits Main CPU, and reboots automatically (typically 1–3 minutes).
 5. **Run Phases A–E below** in order (receive-only first, then 50 Ω dummy load for Phase E TX checks).
 
 ---

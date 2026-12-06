@@ -96,7 +96,12 @@ def compress(data):
             key = data[position:position + 3]
             previous = latest.get(key)
             count = 1
-            if position >= 8 and len(key) == 3 and previous is not None:
+            if (
+                position >= 8
+                and len(key) == 3
+                and previous is not None
+                and 1 <= position - previous <= 4078
+            ):
                 count = 3
                 limit = min(18, len(data) - position)
                 while count < limit and data[previous + count] == data[position + count]:
