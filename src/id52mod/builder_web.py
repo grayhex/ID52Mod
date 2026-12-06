@@ -50,8 +50,12 @@ class BuildSession:
 
     def start(self, options):
         profile = options.get("profile", "current")
-        if profile not in PROFILES:
+        if not isinstance(profile, str) or profile not in PROFILES:
             raise ValueError("Unknown build profile")
+        if set(options) - {"source", "font", "profile"}:
+            raise ValueError("Unknown build options")
+        if not isinstance(options.get("source"), str) or not isinstance(options.get("font"), str):
+            raise ValueError("Select and upload both official firmware and the Inter font")
         with self.lock:
             if self.thread and self.thread.is_alive():
                 raise ValueError("A build is already running")

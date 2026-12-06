@@ -138,7 +138,7 @@ def build(source, font, output, *, profile="current", cancel=None, progress=None
     cancel = cancel or threading.Event()
     progress = progress or (lambda stage, **detail: None)
     output = Path(output).absolute()
-    if profile not in PROFILES:
+    if not isinstance(profile, str) or profile not in PROFILES:
         raise ValueError("Select one independent profile: " + ", ".join(PROFILES))
     if output.exists():
         raise ValueError("Output directory already exists. Choose a fresh private directory.")
