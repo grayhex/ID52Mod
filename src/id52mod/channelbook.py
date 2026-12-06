@@ -413,14 +413,27 @@ class ChannelBook:
             if strict:
                 msgs = "; ".join(f"{e.channel_id}: {e.message}" for e in errors[:5])
                 raise ValueError(f"Cannot export incompatible channels: {msgs}")
-            bad_ids = {e.channel_id for e in errors}
+            bad_ids = {e.channel_id for e in errors if not e.channel_id.startswith("<")}
             target = [e for e in target if e.channel_id not in bad_ids]
+
+        # Enforce stock per-group (100) and total (500) capacity limits even in non-strict mode.
+        sorted_target = sorted(target, key=lambda e: (e.group_no, e.frequency_mhz, e.name))
+        bounded_target: list[ChannelEntry] = []
+        per_group_kept: dict[int, int] = {}
+        for entry in sorted_target:
+            if len(bounded_target) >= MAX_REGULAR_CHANNELS:
+                break
+            g_cnt = per_group_kept.get(entry.group_no, 0)
+            if g_cnt >= MAX_CHANNELS_PER_GROUP:
+                continue
+            per_group_kept[entry.group_no] = g_cnt + 1
+            bounded_target.append(entry)
 
         buf = io.StringIO()
         writer = csv.DictWriter(buf, fieldnames=COMPATIBLE_CSV_HEADERS, lineterminator="\n")
         writer.writeheader()
         group_slots: dict[int, int] = {}
-        for entry in sorted(target, key=lambda e: (e.group_no, e.frequency_mhz, e.name)):
+        for entry in bounded_target:
             slot = group_slots.get(entry.group_no, 0)
             group_slots[entry.group_no] = slot + 1
             skip_val = "PSKIP" if entry.avoid == "permanent" else ("SKIP" if entry.avoid == "temporary" else "OFF")
@@ -460,11 +473,20 @@ class ChannelBook:
             avoid = "permanent" if skip_upper == "PSKIP" else ("temporary" if skip_upper == "SKIP" else "none")
             mode = rec.mode.upper() if rec.mode else "FM"
             cid = f"g{grp:02d}-{rec.ch_no or f'{idx:02d}'}-{rec.frequency_mhz:.4f}"
-            stock_tx = {
-                k: rec.raw_fields[k]
-                for k in ("DUP", "Offset", "TONE", "Repeater Tone", "TSQL Frequency")
-                if k in rec.raw_fields
+            tx_alias_map = {
+                "DUP": {"dup", "duplex"},
+                "Offset": {"offset", "offset(mhz)", "offset_mhz"},
+                "TONE": {"tone", "tone type", "tone_type"},
+                "Repeater Tone": {"repeater tone", "rtone", "rtone(hz)", "tx tone"},
+                "TSQL Frequency": {"tsql frequency", "ctcss", "tsql", "ctcss(hz)", "rx tone"},
             }
+            stock_tx: dict[str, str] = {}
+            for raw_key, raw_val in rec.raw_fields.items():
+                norm_key = re.sub(r"\s+", " ", raw_key.strip().lower())
+                for canonical_key, aliases in tx_alias_map.items():
+                    if norm_key in aliases and canonical_key not in stock_tx:
+                        stock_tx[canonical_key] = raw_val.strip()
+                        break
             category = "airband" if 108.0 <= rec.frequency_mhz < 137.0 else (
                 "repeater" if rec.dup.upper() in ("DUP+", "DUP-") else "general"
             )

@@ -167,42 +167,74 @@ class RFActivityStudio:
                 added += 1
         return added
 
+    def _resolve_wav_links(
+        self,
+        ordered: list[tuple[str, LogEntry]],
+    ) -> tuple[dict[str, tuple[WavRecordingInfo, float]], dict[str, tuple[float, ...]]]:
+        """Conservatively link WAV clips to sessions; leave multi-frequency ambiguities unresolved."""
+        wav_items = sorted(self._wavs_by_path.items(), key=lambda kv: (kv[1].timestamp_iso or "", kv[1].filename))
+        sess_epochs = [(sid, entry, _parse_iso_epoch(entry.timestamp_iso)) for sid, entry in ordered]
+
+        # First evaluate every WAV against all sessions within wav_tolerance_s.
+        candidate_for_session: dict[str, list[tuple[str, WavRecordingInfo, float]]] = {}
+        ambiguous_wavs: dict[str, tuple[float, ...]] = {}
+        for w_key, wav in wav_items:
+            w_ep = _parse_iso_epoch(wav.timestamp_iso)
+            if w_ep is None:
+                continue
+            matches: list[tuple[str, LogEntry, float]] = []
+            for sid, entry, ep in sess_epochs:
+                if ep is None:
+                    continue
+                delta = round(abs(w_ep - ep), 3)
+                if delta <= self.wav_tolerance_s:
+                    matches.append((sid, entry, delta))
+            if not matches:
+                continue
+            distinct_freqs = sorted({round(e.frequency_mhz, 6) for _, e, _ in matches if e.frequency_mhz is not None})
+            min_delta = min(d for _, _, d in matches)
+            best_matches = [m for m in matches if m[2] == min_delta]
+            # If multiple distinct frequencies (or multiple tied sessions) fall inside the window,
+            # do NOT guess attribution because stock WAVs carry no frequency metadata.
+            if len(distinct_freqs) > 1 or len(best_matches) > 1:
+                ambiguous_wavs[w_key] = tuple(distinct_freqs)
+                continue
+            best_sid, _, best_delta = best_matches[0]
+            candidate_for_session.setdefault(best_sid, []).append((w_key, wav, best_delta))
+
+        session_links: dict[str, tuple[WavRecordingInfo, float]] = {}
+        for sid, wav_list in candidate_for_session.items():
+            wav_list.sort(key=lambda item: (item[2], item[1].filename))
+            if len(wav_list) > 1 and wav_list[0][2] == wav_list[1][2]:
+                # Two WAVs equally close to the same session -> leave unresolved.
+                for w_key, _, _ in wav_list:
+                    ambiguous_wavs[w_key] = ()
+                continue
+            session_links[sid] = (wav_list[0][1], wav_list[0][2])
+        return session_links, ambiguous_wavs
+
     def sessions(self) -> list[ActivitySession]:
         """Return deterministically ordered sessions with conservative WAV and GPS linking."""
-        wav_epochs = [
-            (wav, _parse_iso_epoch(wav.timestamp_iso))
-            for wav in sorted(self._wavs_by_path.values(), key=lambda w: (w.timestamp_iso or "", w.filename))
-        ]
         gps_epochs = [
             (fix, _parse_iso_epoch(fix.timestamp_iso))
             for fix in self._gps_fixes
         ]
-        used_wav_keys: set[str] = set()
-
         ordered = sorted(
             self._entries_by_id.items(),
             key=lambda kv: (kv[1].timestamp_iso or "9999", kv[1].frequency_mhz or 0.0, kv[0]),
         )
+        wav_links, _ = self._resolve_wav_links(ordered)
+
         out: list[ActivitySession] = []
         for sid, entry in ordered:
             ep = _parse_iso_epoch(entry.timestamp_iso)
-            best_wav: WavRecordingInfo | None = None
-            best_wav_delta: float | None = None
+            linked = wav_links.get(sid)
+            best_wav = linked[0] if linked is not None else None
+            best_wav_delta = linked[1] if linked is not None else None
             best_gps: GpsFix | None = None
             best_gps_delta: float | None = None
 
             if ep is not None:
-                for wav, w_ep in wav_epochs:
-                    w_key = f"{wav.folder}/{wav.filename}:{wav.size_bytes}"
-                    if w_ep is None or w_key in used_wav_keys:
-                        continue
-                    delta = abs(w_ep - ep)
-                    if delta <= self.wav_tolerance_s and (best_wav_delta is None or delta < best_wav_delta):
-                        best_wav = wav
-                        best_wav_delta = round(delta, 3)
-                if best_wav is not None:
-                    used_wav_keys.add(f"{best_wav.folder}/{best_wav.filename}:{best_wav.size_bytes}")
-
                 for fix, g_ep in gps_epochs:
                     if g_ep is None:
                         continue
@@ -305,7 +337,12 @@ class RFActivityStudio:
         return summaries
 
     def recent_replay_index(self) -> list[ReplayClipItem]:
-        """ST-05: Return recent WAV recordings newest-first, flagging missing frequency metadata."""
+        """ST-05: Return recent WAV recordings newest-first, flagging missing or ambiguous metadata."""
+        ordered = sorted(
+            self._entries_by_id.items(),
+            key=lambda kv: (kv[1].timestamp_iso or "9999", kv[1].frequency_mhz or 0.0, kv[0]),
+        )
+        _, ambiguous_wavs = self._resolve_wav_links(ordered)
         sess_by_wav_key: dict[str, ActivitySession] = {}
         for sess in self.sessions():
             if sess.linked_wav is not None:
@@ -324,6 +361,22 @@ class RFActivityStudio:
                         linked_mode=linked.entry.mode,
                         linked_channel_name=linked.entry.channel_name,
                         metadata_limitation=None,
+                    )
+                )
+            elif w_key in ambiguous_wavs:
+                cand_freqs = ambiguous_wavs[w_key]
+                freq_list = ", ".join(f"{f:.4f} MHz" for f in cand_freqs) if cand_freqs else "multiple sessions"
+                items.append(
+                    ReplayClipItem(
+                        wav=wav,
+                        linked_session_id=None,
+                        linked_frequency_mhz=None,
+                        linked_mode=None,
+                        linked_channel_name=None,
+                        metadata_limitation=(
+                            f"Ambiguous timestamp match across competing sessions ({freq_list}); "
+                            "frequency left unknown rather than guessed."
+                        ),
                     )
                 )
             else:

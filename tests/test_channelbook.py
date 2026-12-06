@@ -93,6 +93,52 @@ class ChannelBookAndLocationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "incompatible"):
             book.export_compatible_csv(strict=True)
 
+    def test_alias_tx_headers_preserved_and_non_strict_export_enforces_capacity(self):
+        # P1 regression: supported TX header aliases (Duplex, Offset(mhz), tx tone) must be preserved.
+        alias_csv = (
+            "Group No,Group Name,CH No,Name,Frequency,Duplex,Offset(mhz),TS,Mode,SKIP,Tone Type,tx tone,rx tone\n"
+            "00,Repeaters,00,RPT ALIAS,145.725000,DUP-,0.600000,12.5kHz,FM,OFF,TONE,88.5Hz,123.0Hz\n"
+        )
+        book = ChannelBook.from_memory_csv(alias_csv)
+        exported = book.export_compatible_csv()
+        _, parsed = parse_memory_csv(exported)
+        self.assertEqual(parsed[0].dup, "DUP-")
+        self.assertAlmostEqual(parsed[0].offset_mhz, 0.6)
+        self.assertEqual(parsed[0].tone_type, "TONE")
+        self.assertAlmostEqual(parsed[0].rtone_hz, 88.5)
+        self.assertAlmostEqual(parsed[0].ctcss_hz, 123.0)
+
+        # P2 regression: non-strict export MUST still enforce <= 100 per group and <= 500 total.
+        over_group = ChannelBook(
+            [
+                ChannelEntry(
+                    channel_id=f"g0-{i}",
+                    name=f"CH{i:03d}",
+                    frequency_mhz=144.0 + i * 0.0125,
+                    mode="FM",
+                    group_no=0,
+                )
+                for i in range(105)
+            ]
+        )
+        _, g_rows = parse_memory_csv(over_group.export_compatible_csv(strict=False))
+        self.assertEqual(len(g_rows), 100)
+
+        over_total = ChannelBook(
+            [
+                ChannelEntry(
+                    channel_id=f"tot-{i}",
+                    name=f"T{i:03d}",
+                    frequency_mhz=144.0 + (i % 100) * 0.0125 + (i // 100) * 2.0,
+                    mode="FM",
+                    group_no=i // 90,
+                )
+                for i in range(520)
+            ]
+        )
+        _, tot_rows = parse_memory_csv(over_total.export_compatible_csv(strict=False))
+        self.assertEqual(len(tot_rows), 500)
+
     def test_location_planner_filters_deduplicates_and_uses_gps_or_manual_coords(self):
         # Moscow center ~ 55.7558, 37.6173; Sheremetyevo ~ 28 km away; St Petersburg ~ 634 km away
         book = ChannelBook.from_memory_csv(build_synthetic_memory_csv())
