@@ -203,3 +203,47 @@ class OperatorProofTests(unittest.TestCase):
         self.assertEqual(canvas.getpixel((13, 2)), (51, 51, 51))
         with self.assertRaisesRegex(ValueError, "lacks glyphs"):
             draw_native_text(canvas, pixels, font, "?", (0, 0, 10, 5), ramp)
+
+    def test_dr_widget_preserves_mattes_and_distinct_variants(self):
+        from PIL import ImageFont
+        from operator_ui import STYLES, dr_widget
+
+        font = ImageFont.load_default()
+        for bank, base_style in enumerate(STYLES):
+            select_matte = (0, 89, 205) if bank == 0 else (98, 194, 255)
+            style = base_style | {
+                "select_matte": select_matte,
+                "select_ink": "#ffffff" if bank == 0 else "#0e1012",
+            }
+            idle_matte = (255, 255, 255) if bank == 0 else (0, 0, 0)
+            from_idle = dr_widget("from-idle", "dr-from", style, (53, 19), font)
+            from_sel = dr_widget("from-selected", "dr-from", style, (53, 19), font)
+            self.assertEqual(from_idle.getpixel((0, 0)), idle_matte)
+            self.assertEqual(from_sel.getpixel((0, 0)), select_matte)
+            self.assertNotEqual(from_idle.tobytes(), from_sel.tobytes())
+            for size in ((53, 38), (53, 23), (53, 36)):
+                idle_imgs = [dr_widget(v, "dr-to-idle", style, size, font)
+                             for v in ("group", "person", "local", "reply", "server")]
+                sel_imgs = [dr_widget(v, "dr-to-selected", style, size, font)
+                            for v in ("group", "person", "local", "reply", "server")]
+                self.assertEqual(len({im.tobytes() for im in idle_imgs}), 5)
+                self.assertEqual(len({im.tobytes() for im in sel_imgs}), 5)
+                for im in idle_imgs:
+                    self.assertEqual(im.getpixel((0, 0)), idle_matte)
+                for im in sel_imgs:
+                    self.assertEqual(im.getpixel((0, 0)), select_matte)
+
+    def test_render_native_glyph_keeps_uniform_baseline(self):
+        from PIL import ImageFont
+        from typography import render_native_glyph
+
+        font = ImageFont.load_default(size=72)
+        upper_h = SimpleNamespace(top=4, raster=SimpleNamespace(width=14, height=14))
+        lower_c = SimpleNamespace(top=7, raster=SimpleNamespace(width=8, height=11))
+        cell_h = render_native_glyph(font, "H", 21, 18, upper_h)
+        cell_c = render_native_glyph(font, "c", 21, 18, lower_c)
+        self.assertEqual(cell_h.size, (14, 14))
+        self.assertEqual(cell_c.size, (8, 11))
+        # Both cells contain visible dark ink inside their native bounds.
+        self.assertLess(min(cell_h.tobytes()), 128)
+        self.assertLess(min(cell_c.tobytes()), 128)

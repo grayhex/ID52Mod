@@ -1,6 +1,6 @@
 # Night Amber offline UI patches
 
-The [design concepts](../design/ui-concepts/README.md) provide the palettes, line-icon style and Inter typography for original ID-52A/E releases 1.26 and 1.27. **White** selects Daylight / Teal and **Black** selects Night / Amber in the native Background Color setting. See the [selector trace](reverse-engineering/themes-and-typography.md#two-native-choices).
+The Night Amber offline UI suite provides unified palettes, Phosphor Duotone line icons, and baseline-locked Inter 4.1 SemiBold typography for original ID-52A/E releases 1.26 and 1.27. **White** selects Daylight / Teal and **Black** selects Night / Amber in the native Background Color setting. See the [selector trace](reverse-engineering/themes-and-typography.md#two-native-choices).
 
 ## Current combined recipe
 
@@ -13,7 +13,7 @@ python3 tools/id52_ui.py build "$c1" "$c4" "$lab/current-ui/recipe.json" "$lab/c
 python3 tools/id52_ui.py preview "$c1" "$c4" "$lab/current-patch/patch.json" "$lab/current-review"
 ```
 
-The combined recipe contains 433 edits. `current-ui/coverage.json` lists the geometry and coverage of all 842 stock raster IDs. It records 258 patched and 584 stock rasters, with zero partially patched identical-pixel duplicates (`partially_patched_duplicates == []`). The menu and operator comparison directories contain local 1× fixtures from the compiled image, color and font data. Open `reference-english.png` or `reference-japanese-to-russian.png` for the offline compact operating design study beside the compiled menu tiles. Use `operator/comparison/{single-vfo,dual-watch,memory,dr,scope}-bank-{0,1}-{english,japanese-to-russian}.png` to inspect all five traced native operating-screen layouts in the 320 × 280 frame across both themes and both display branches. The generic review shows the edited extents and all Russian titles. The apply and reverse commands below work with the combined patch as well.
+The combined recipe contains 847 edits. `current-ui/coverage.json` lists the geometry and coverage of all 842 stock raster IDs. It records 322 patched and 520 stock rasters, with zero partially patched identical-pixel duplicates (`partially_patched_duplicates == []`). The menu and operator comparison directories contain local 1× fixtures from the compiled image, color and font data. Open `reference-english.png` or `reference-japanese-to-russian.png` for the offline compact operating design study beside the compiled menu tiles. Use `operator/comparison/{single-vfo,dual-watch,memory,dr,scope}-bank-{0,1}-{english,japanese-to-russian}.png` to inspect all five traced native operating-screen layouts in the 320 × 280 frame across both themes and both display branches. The generic review shows the edited extents and all Russian titles. The apply and reverse commands below work with the combined patch as well.
 
 ## Resource triage
 
@@ -28,11 +28,11 @@ python3 tools/id52_ui.py inventory "$c1" "$c4" "$lab/triage" \
 
 | Edit | Prepared replacement |
 |---|---|
-| Images 0–37 | Both complete banks of chrome: frame strips, chevrons, scroll arrows and folders |
+| Images 0–37 and Role 175 (`193` / `581`) | Both complete banks of chrome: frame strips, chevrons, scroll arrows, folders, and list-style-2 right-indicators |
 | Images 38–56 | Nineteen original line-art motifs, including clock, satellite, sun, radio and geometric symbols |
 | Japanese display labels | Six fixed-size Russian substitutions in the existing Japanese branch |
-| Font 3 | Inter SemiBold masks for all 66 Russian letters in the 21-pixel font |
-| Ramp 0 in both themes and Night Amber ramp 4 | Blue-black and cream ink with stock white or black paper in ramp 0, plus an amber-on-brown accent ramp in Night Amber |
+| Fonts 2, 3 and 4 | 414 baseline-locked Inter 4.1 SemiBold glyph masks across Font 2 (`18 px` ASCII), Font 3 (`21 px` ASCII + Russian) and Font 4 (`27 px` ASCII + Russian) |
+| Ramps 0 & 1 in both themes and Night Amber ramp 4 | Harmonized primary and secondary ink with stock white or black paper in ramps 0–1, plus an amber-on-obsidian accent ramp in Night Amber |
 
 The 59 authored image replacements in the standalone chrome recipe (58 in the combined recipe, where clock ID 38 is owned by the operator pass) use native sizes in both releases: images 0–56 plus the list-style-2 right-indicator pair (role 175, IDs 193 and 581). The masked indicator pairs (IDs 10 / 193 and 29 / 581) retain their declared white or black matte pixels. The 320 × 280 Russian menu proof uses the patched font masks and the concept colors. The resource gallery shows the before and after pixels, glyphs and ramps at their original sizes. The gallery previews resource bytes. The separately composed menu proof demonstrates the style and translated text placement. Rendering on the radio also depends on the screen caller's positions, color key, palette choices and text mode.
 
@@ -93,7 +93,7 @@ The design uses the two upstream Duotone shapes for each pictogram. GPS uses a n
 
 ## Operator and Band Scope
 
-The `--operator` recipe adds 80 status, operating and channel-detail mode rasters (including the qualified compact `MR` / `CALL` badges for roles 174 and 148), 77 frequency masks, ten S-meter and scope color words, two waterfall palettes and 11 Russian Quick and scope titles (180 edits total). It retains the distinctive red low-battery, blue-filled and lightning states. Both themes style the S-meter and scope, with subdued grid lines and separate dark and light waterfall gradients. See the [operator trace](reverse-engineering/operator.md), [typography trace](reverse-engineering/themes-and-typography.md) and [operating-layouts trace](reverse-engineering/operating-layouts.md).
+The `--operator` recipe adds 144 status, operating, channel-detail and D-STAR/DR rasters (including the qualified compact `MR` / `CALL` badges for roles 174 and 148 and all 32 DR `TO` / `FROM` widget roles across idle/selected normal, compact and enlarged states), 77 frequency masks, ten S-meter and scope color words, two waterfall palettes and 11 Russian Quick and scope titles (244 edits total). It retains the distinctive red low-battery, blue-filled and lightning states. Both themes style the S-meter and scope, with subdued grid lines and separate dark and light waterfall gradients. See the [operator trace](reverse-engineering/operator.md), [typography trace](reverse-engineering/themes-and-typography.md) and [operating-layouts trace](reverse-engineering/operating-layouts.md).
 
 Use the verified inputs and Inter font from the earlier sections. This mode uses Pillow and the existing reversible patch workflow.
 
@@ -108,7 +108,7 @@ python3 tools/id52_ui.py preview "$c1" "$c4" \
 
 The private comparison directory contains 1× (`320 × 280`) before/after proofs for all five traced operating states (`single-vfo`, `dual-watch`, `memory`, `dr`, `scope`) across both themes (`bank-0`, `bank-1`) and both display branches (`english`, `japanese-to-russian`), plus a full-resolution comparison of the two waterfall palettes. Every widget, divider, frequency mask, native Font 2/3 glyph, ramp, and plot color is decoded directly from the compiled stock and modified component bytes using the exact traced `component1` geometry tables. The sample frequencies, channel names, DR callsigns, meter levels and scope samples are deterministic fixtures. The separate `reference-bank-*.png` files compose rounded cards, dividers and compact badge placement from the supplied visual reference; those layout changes remain an offline study rather than a native renderer path. The Resource Explorer shows the edited rasters and color tables individually. The review writes `labels.json` and numbered PNG pages for the Russian titles.
 
-The complete status-strip trace and the 80-state widget gallery are described in the [status-strip study](reverse-engineering/status-strip.md) and [operating-layouts trace](reverse-engineering/operating-layouts.md). Open `widget-states-bank-*.png` for every individual stock/patched state and `status-strip-bank-*.png` for native-position header fixtures. The combined pass assigns clock image 38 to the operator renderer, so the chrome and operator recipes have independent ownership in this build.
+The complete status-strip trace and the 144-state widget gallery are described in the [status-strip study](reverse-engineering/status-strip.md) and [operating-layouts trace](reverse-engineering/operating-layouts.md). Open `widget-states-bank-*.png` for every individual stock/patched state and `status-strip-bank-*.png` for native-position header fixtures. The combined pass assigns clock image 38 to the operator renderer, so the chrome and operator recipes have independent ownership in this build.
 
 The Japanese display branch supplies the Russian scope titles. In the stock flow select **Japanese** under **System Language** and **Display Language**. Scope mode controls, the complete operating-screen layout and on-device rendering remain validation targets.
 

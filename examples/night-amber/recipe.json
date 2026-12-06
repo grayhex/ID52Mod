@@ -12,10 +12,28 @@
     {
       "selector": {
         "kind": "ramp",
+        "theme": 0,
+        "ramp": 1
+      },
+      "ink": "#475a5e",
+      "paper": "#ffffff"
+    },
+    {
+      "selector": {
+        "kind": "ramp",
         "theme": 1,
         "ramp": 0
       },
       "ink": "#f2c46d",
+      "paper": "#000000"
+    },
+    {
+      "selector": {
+        "kind": "ramp",
+        "theme": 1,
+        "ramp": 1
+      },
+      "ink": "#d8cfc0",
       "paper": "#000000"
     },
     {

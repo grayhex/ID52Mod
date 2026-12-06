@@ -36,7 +36,7 @@ The 1.27 4 bpp pixel writer at `0xfff11063` addresses a text color ramp using th
 
 The writer reads a big-endian RGB565 word for each nibble and skips nibble 15 in this compositing path. The first 16-word ramp reads from component 1 file offset `0x417fa` for theme index 0 and `0x423b6` for theme index 1. The first starts at `0000` and ends at `ffff`. The second is the reverse of the first. The two full `0xbbc`-byte regions at `[0x41790, 0x42f08)` are identical across releases and together have SHA-256 `a575976cd3c9457c1338b34fe95fc5106bba6f7dd0a571e2e72a5c0c72e66524`. The relation between menu theme settings and every ramp remains open.
 
-The [Russian display example](../../examples/ru-display-menu.json) uses the native 21-pixel bitmap masks on a newly composed 320 × 240 menu study. It blends them with editable RGB colors and clips them to the proof layout. The text advance and byte count come from the firmware font data and Shift-JIS encoding. The 260-pixel label budget belongs to the prototype. The byte span is the located English string plus its NUL terminator.
+The [Russian display example](../../examples/night-amber/menu.json) uses the native 21-pixel bitmap masks on a composed 320 × 280 menu study. It blends them with editable RGB colors and clips them to the proof layout. The text advance and byte count come from the firmware font data and Shift-JIS encoding. The 260-pixel label budget belongs to the prototype. The byte span is the located English string plus its NUL terminator.
 
 | Source label | Component 1 offset | Russian label | Source bytes | Russian bytes | Advance |
 |---|---:|---|---:|---:|---:|
@@ -59,7 +59,7 @@ for version in 126 127; do
   python3 tools/id52_research.py fonts "$lab/v$version/component1.bin" "$lab/v$version/component4.bin"
   python3 tools/id52_research.py menu-proof \
     "$lab/v$version/component1.bin" "$lab/v$version/component4.bin" \
-    examples/ru-display-menu.json "$lab/menu$version"
+    examples/night-amber/menu.json "$lab/menu$version"
 done
 cmp "$lab/menu126/menu.png" "$lab/menu127/menu.png"
 ```

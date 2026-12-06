@@ -64,6 +64,25 @@ def known_uses(component):
         uses[role].append({"screen": "channel-detail", "role": "compact-mode", "state": state,
                            "priority": "high", "render_mode": "opaque",
                            "evidence": "docs/reverse-engineering/operating-layouts.md"})
+    dr_to_states = ("group", "person", "local", "reply", "server")
+    dr_groups = (
+        (0x3AD48, "from", ("idle", "selected")),
+        (0x3AB48, "to-normal-idle", dr_to_states),
+        (0x3AC38, "to-normal-selected", dr_to_states),
+        (0x3AA80, "to-compact-idle", dr_to_states),
+        (0x3ACB0, "to-compact-selected", dr_to_states),
+        (0x3AB98, "to-enlarged-idle", dr_to_states),
+        (0x3AC88, "to-enlarged-selected", dr_to_states),
+    )
+    for base, role_name, states in dr_groups:
+        for index, state in enumerate(states):
+            offset = base + index * 8
+            role, x, y = struct.unpack_from(">I2H", component, offset)
+            if x or y:
+                raise ValueError(f"Unexpected DR widget adjustment at 0x{offset:x}")
+            uses[role].append({"screen": "operating-dr", "role": role_name, "state": state,
+                               "priority": "high", "render_mode": "opaque", "table_offset": offset,
+                               "evidence": "docs/reverse-engineering/operating-layouts.md"})
     return uses
 
 
