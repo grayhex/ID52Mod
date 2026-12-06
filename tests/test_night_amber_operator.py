@@ -305,3 +305,29 @@ class OperatorProofTests(unittest.TestCase):
         # Middle blanked decimal region (x=12..17) stays black while second '1' draws at x=18.
         self.assertEqual(canvas.getpixel((14, 2)), (0, 0, 0))
         self.assertNotEqual(canvas.getpixel((18, 2)), (0, 0, 0))
+
+    def test_ui06_status_icons_meet_contrast_on_factory_strip_matte_and_gallery_has_8_states(self):
+        from id52mod.status_widgets import STATUS_WIDGETS
+        from id52mod.ui_regression import contrast_ratio
+        from operator_preview import OPERATING_STATES, STATE_TITLES
+        from operator_ui import STYLES, status_icon
+
+        self.assertEqual(len(OPERATING_STATES), 8)
+        self.assertIn("alert-rec", OPERATING_STATES)
+        self.assertEqual(set(OPERATING_STATES), set(STATE_TITLES))
+
+        # Stock status-strip mattes: Bank 0 #a4a5a4 (164, 165, 164), Bank 1 #393c39 (57, 60, 57).
+        factory_mattes = ((164, 165, 164), (57, 60, 57))
+        for bank, (base_style, matte) in enumerate(zip(STYLES, factory_mattes)):
+            style = base_style | {"status_matte": matte}
+            for widget in STATUS_WIDGETS:
+                if widget.name in ("usb-com", "vox"):
+                    continue
+                rendered = status_icon(widget.name, style, widget.size)
+                pixels = {rendered.getpixel((x, y))
+                          for y in range(rendered.height) for x in range(rendered.width)}
+                max_ratio = max(contrast_ratio(px, matte) for px in pixels)
+                self.assertGreaterEqual(
+                    max_ratio, 3.0,
+                    f"Bank {bank} {widget.name} contrast {max_ratio:.2f}:1 < 3.0:1 on factory matte {matte}",
+                )
