@@ -29,23 +29,23 @@
     "renderer": "CairoSVG 2.8.2",
     "supersample": 4,
     "icon_fit": [
-      42,
-      42
+      36,
+      36
     ],
     "icon_center": [
       53,
-      28
+      31
     ],
     "label_font": "Inter SemiBold 4.1 static OTF",
     "label_font_sha256": "0a4d30778fa2dc239368d90fd854b88b27e7ede737450da72686a90eca66f02c",
-    "label_font_size": 16,
+    "label_font_size": 14,
     "label_fit": [
       92,
       18
     ],
     "label_center": [
       53,
-      10
+      8
     ],
     "color_keys": [],
     "card_inset": 2,
@@ -56,44 +56,46 @@
       "name": "Daylight / Teal",
       "matte": "#ffffff",
       "normal": {
-        "card_top": "#edf2ef",
-        "card_bottom": "#e1e9e6",
+        "card_top": "#eaf0ef",
+        "card_bottom": "#e3ecec",
         "edge": "#9aafad",
-        "edge_width": 1,
+        "edge_width": 0,
         "ink": "#112a35",
-        "fill": "#9abec0",
-        "text": "#274550"
+        "fill": "#b9d1d1",
+        "text": "#173740"
       },
       "selected": {
-        "card_top": "#d7eaeb",
-        "card_bottom": "#b9dcdf",
-        "edge": "#006e80",
-        "edge_width": 2,
-        "ink": "#005464",
-        "fill": "#5da1a9",
-        "text": "#004c5b"
+        "card_top": "#c3efee",
+        "card_bottom": "#91dadd",
+        "edge": "#4eacb3",
+        "edge_width": 1,
+        "ink": "#123d45",
+        "fill": "#84c5c6",
+        "text": "#123d45",
+        "highlight": "#c9ffff"
       }
     },
     {
       "name": "Night / Amber",
       "matte": "#000000",
       "normal": {
-        "card_top": "#302318",
-        "card_bottom": "#17120d",
+        "card_top": "#30261c",
+        "card_bottom": "#231d16",
         "edge": "#5e4930",
-        "edge_width": 1,
-        "ink": "#edc18a",
-        "fill": "#93643a",
-        "text": "#ffebc5"
+        "edge_width": 0,
+        "ink": "#f5dfb6",
+        "fill": "#51412b",
+        "text": "#f3dfb9"
       },
       "selected": {
-        "card_top": "#5b381b",
-        "card_bottom": "#2e1e11",
+        "card_top": "#51391d",
+        "card_bottom": "#302213",
         "edge": "#ffba55",
-        "edge_width": 2,
+        "edge_width": 1,
         "ink": "#ffdfa8",
-        "fill": "#c58236",
-        "text": "#ffebc5"
+        "fill": "#875d2b",
+        "text": "#ffebc5",
+        "highlight": "#8d5d27"
       }
     }
   ],

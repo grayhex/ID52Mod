@@ -96,10 +96,15 @@ def render(masks, role, bank, geometry, settings):
     shape = Image.new("L", panel.size)
     ImageDraw.Draw(shape).rounded_rectangle(bounds, radius=radius, fill=255)
     gradient = Image.linear_gradient("L").resize(panel.size, Image.Resampling.BILINEAR)
-    panel.paste(ImageOps.colorize(gradient, style["card_top"], style["card_bottom"]), mask=shape)
-    ImageDraw.Draw(panel).rounded_rectangle(
-        bounds, radius=radius, outline=style["edge"], width=style["edge_width"] * scale,
-    )
+    surface = ImageOps.colorize(gradient, style["card_top"], style["card_bottom"])
+    if "highlight" in style:
+        halo = ImageOps.invert(Image.radial_gradient("L")).resize(panel.size, Image.Resampling.BILINEAR)
+        surface.paste(style["highlight"], (0, 0), halo.point(lambda value: value // 2))
+    panel.paste(surface, mask=shape)
+    if style["edge_width"]:
+        ImageDraw.Draw(panel).rounded_rectangle(
+            bounds, radius=radius, outline=style["edge"], width=style["edge_width"] * scale,
+        )
     row = 0 if kind == "icon" else geometry["icon"][1] * scale
     card = panel.crop((0, row, width, row + height))
     x, y = settings["icon_center" if kind == "icon" else "label_center"]

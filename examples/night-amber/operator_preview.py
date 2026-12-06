@@ -4,13 +4,22 @@ from io import BytesIO
 import math
 import random
 
-from PIL import Image, ImageDraw, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 from id52mod.resources import Raster, rgb_row
-from id52mod.ui_patch import PALETTE_COLORS, THEME_BASE, THEME_STRIDE, WATERFALL_BASE, WATERFALL_COLORS
+from id52mod.ui_patch import (
+    PALETTE_COLORS, RAMP_LENGTH, RAMP_START, THEME_BASE, THEME_STRIDE, WATERFALL_BASE, WATERFALL_COLORS,
+)
 
 
 FRAME = (320, 280)
+THEMES = ("Daylight / Teal", "Night / Amber")
+REFERENCE_SURFACES = (
+    {"canvas": "#f0f5f4", "bar": "#ccd9da", "top": "#e9f1f0", "bottom": "#d3e2e4",
+     "gloss": "#f7ffff", "rule": "#b2c7ca", "ink": "#112f3a", "muted": "#3e5a62"},
+    {"canvas": "#14100d", "bar": "#30291f", "top": "#30261b", "bottom": "#231b14",
+     "gloss": "#715127", "rule": "#51412d", "ink": "#fff0ce", "muted": "#d7b986"},
+)
 
 
 def theme_words(component, bank):
@@ -68,76 +77,140 @@ def plot(canvas, component, bank):
             draw.rectangle((x, y, x + 7, y + 1), fill=rgb)
 
 
-def draw_frequency(canvas, pixels, glyphs, text, position, ink):
-    rect, _, y_shift = position
-    x, y = rect[:2]
-    y += y_shift
+def native_ramp(component, bank, index):
+    offset = THEME_BASE + bank * THEME_STRIDE + RAMP_START + index * RAMP_LENGTH
+    return rgb_row(component[offset:offset + RAMP_LENGTH], "rgb565be")
+
+
+def draw_frequency(canvas, pixels, glyphs, text, position, *, ramp=None, ink=None):
+    rectangle, y_shift = position
+    left, top, right, bottom = rectangle
+    y = top + y_shift
+    x = left
+    if sum(glyphs[character].advance for character in text) > right - left + 1:
+        raise ValueError(f"Frequency exceeds {rectangle}: {text}")
+    if ramp:
+        ImageDraw.Draw(canvas).rectangle((left, y, right, bottom + y_shift), fill=tuple(ramp[-3:]))
     for character in text:
         glyph = glyphs[character]
-        mask = ImageOps.invert(image(pixels, glyph.raster).convert("L"))
-        canvas.paste(ink, (x, y + glyph.top), mask)
+        cell = image(pixels, glyph.raster).convert("L")
+        origin = x, y + glyph.top
+        if origin[1] + cell.height - 1 > bottom + y_shift:
+            raise ValueError(f"Frequency glyph exceeds {rectangle}: {character}")
+        if ramp:
+            indexed = Image.frombytes("P", cell.size, cell.point(lambda value: value // 17).tobytes())
+            indexed.putpalette(ramp)
+            canvas.paste(indexed.convert("RGB"), origin)
+        else:
+            canvas.paste(ink, origin, ImageOps.invert(cell))
         x += glyph.advance
 
 
-def screen(layout, data, bank, ids, cells, frequencies, small, *, modern, scope):
-    c1, c4 = data["component1"], data["component4"]
-    matte = theme_words(c1, bank)[2]
-    canvas = Image.new("RGB", FRAME, matte)
+def meter(canvas, component, bank, origin, segments, level):
+    colors = theme_words(component, bank)
+    active, idle = (colors[PALETTE_COLORS[f"operator.meter-{role}"]] for role in ("active", "idle"))
+    x, y = origin
     draw = ImageDraw.Draw(canvas)
-    dark = bank == 1
-    ink, muted = ("#ffebc5", "#c5a77d") if dark else ("#112a35", "#415963")
-    panel, edge = ("#17120d", "#49331c") if dark else ("#e3e9e7", "#97aaa9")
-    if not modern:
-        ink, muted = ("#ffffff", "#bdbdbd") if dark else ("#111111", "#464646")
+    for index in range(14):
+        width, height = segments[(index // 5) * 2:(index // 5) * 2 + 2]
+        draw.rectangle((x, y + segments[5] - height, x + width - 1, y + segments[5] - 1),
+                       fill=active if index < level else idle)
+        x += width + 2
+
+
+def native_screen(layout, data, bank, ids, cells, geometry, small, *, scope):
+    c1, c4 = data["component1"], data["component4"]
+    colors = theme_words(c1, bank)
+    canvas = Image.new("RGB", FRAME, colors[2])
+    draw = ImageDraw.Draw(canvas)
+    draw.rectangle((0, 0, 319, 23), fill=colors[0])
 
     battery, channel, vfo, scope_vfo, bt, gps, sd = (cell[:2] for cell in cells)
+    frequencies, meters, segments, shift = geometry
     positions = {"battery": battery, "active": channel, "vfo": scope_vfo if scope else vfo,
                  "bt": bt, "gps": gps, "sd": sd}
     if not scope:
-        positions["idle"] = (channel[0], channel[1] + 162)
-    colors = theme_words(c1, bank)
-    draw.rectangle((0, 0, 319, 23), fill=colors[0])
-    if modern:
-        draw.line((0, 23, 319, 23), fill=edge)
-        draw.rounded_rectangle((2, 54, 317, 143), radius=8, fill=panel, outline=edge)
-        if not scope:
-            draw.rounded_rectangle((2, 211, 317, 275), radius=8, fill=panel, outline=edge)
-    for role, origin in positions.items():
-        canvas.paste(image(c4, layout.images[ids[role]]), origin)
-    draw.text((315, 8), "12:34", font=small, fill=muted, anchor="ra")
-    large, compact = frequencies
-    draw_frequency(canvas, c4, layout.frequency_glyphs[large[1]], "145.500", large, ink)
-    draw.text((312, 106), "FM", font=small, fill=muted, anchor="ra")
-
+        positions["idle"] = (channel[0], channel[1] + shift)
+    draw.text((315, 8), "12:34", font=small, fill=REFERENCE_SURFACES[bank]["ink"], anchor="ra")
+    for (bounds, size, y_shift, style), sample in zip(frequencies[:1] if scope else frequencies,
+                                                     ("145.500", "433.500")):
+        draw_frequency(canvas, c4, layout.frequency_glyphs[size], sample, (bounds, y_shift),
+                       ramp=native_ramp(c1, bank, style))
     if scope:
-        draw.text((15, 124), "Спектр" if modern else "Band Scope", font=small, fill=ink)
-        draw.text((309, 124), "±125 kHz", font=small, fill=muted, anchor="ra")
         plot(canvas, c1, bank)
     else:
-        for index in range(14):
-            x = 16 + index * 10
-            tone = colors[PALETTE_COLORS["operator.meter-active" if index < 8 else "operator.meter-idle"]]
-            height = (6, 9, 12)[index // 5]
-            draw.rectangle((x, 130 - height, x + 7, 129), fill=tone)
-        draw_frequency(canvas, c4, layout.frequency_glyphs[compact[1]], "433.500", compact, ink)
-        draw.text((312, 252), "FM", font=small, fill=muted, anchor="ra")
+        for origin, level in zip(meters, (8, 0)):
+            meter(canvas, c1, bank, origin, segments, level)
+    for role, origin in positions.items():
+        canvas.paste(image(c4, layout.images[ids[role]]), origin)
     return canvas
 
 
-def comparisons(outdir, layout, modified, ids, cells, frequencies, small):
+def reference_panel(canvas, bounds, style):
+    left, top, right, bottom = bounds
+    size = right - left, bottom - top
+    gradient = Image.linear_gradient("L").resize(size, Image.Resampling.BILINEAR)
+    panel = ImageOps.colorize(gradient, style["top"], style["bottom"])
+    sweep = Image.new("L", size)
+    ImageDraw.Draw(sweep).polygon(((0, size[1]), (size[0] * 2 // 3, size[1] * 4 // 5),
+                                 (size[0], size[1] // 2), (size[0], size[1])), fill=100)
+    panel.paste(style["gloss"], (0, 0), sweep.filter(ImageFilter.GaussianBlur(6)))
+    clip = Image.new("L", size)
+    ImageDraw.Draw(clip).rounded_rectangle((0, 0, size[0] - 1, size[1] - 1), radius=9, fill=255)
+    canvas.paste(panel, (left, top), clip)
+
+
+def reference_screen(layout, data, bank, ids, segments, small):
+    """Match the supplied composition offline with the compiled glyphs and widgets."""
+    c1, c4 = data["component1"], data["component4"]
+    style = REFERENCE_SURFACES[bank]
+    canvas = Image.new("RGB", (320, 218), style["canvas"])
+    draw = ImageDraw.Draw(canvas)
+    draw.rectangle((0, 0, 319, 27), fill=style["bar"])
+    draw.text((306, 8), "12:34", fill=style["ink"], font=small, anchor="ra")
+    draw.line((253, 7, 253, 20), fill=style["rule"])
+    reference_panel(canvas, (10, 45, 310, 134), style)
+    reference_panel(canvas, (10, 168, 310, 214), style)
+    draw.line((70, 151, 174, 151), fill=style["rule"])
+    draw.line((257, 151, 300, 151), fill=style["rule"])
+
+    positions = {"battery": (12, 3), "bt": (138, 3), "gps": (190, 3), "sd": (222, 3),
+                 "active": (17, 36), "idle": (17, 143), "vfo": (190, 142)}
+    colors = theme_words(c1, bank)
+    for role, origin in positions.items():
+        bitmap = image(c4, layout.images[ids[role]])
+        matte = colors[0] if origin[1] == 3 else colors[2]
+        difference = ImageChops.difference(bitmap, Image.new("RGB", bitmap.size, matte))
+        mask = ImageChops.lighter(*difference.split()[:2])
+        mask = ImageChops.lighter(mask, difference.getchannel("B")).point(lambda value: 255 if value else 0)
+        canvas.paste(bitmap, origin, mask)
+    draw_frequency(canvas, c4, layout.frequency_glyphs[4], "145.500",
+                   ((28, 62, 250, 105), 0), ink=style["ink"])
+    draw_frequency(canvas, c4, layout.frequency_glyphs[3], "433.500",
+                   ((39, 177, 253, 210), 0), ink=style["ink"])
+    for y, label in ((79, "FM"), (186, "DV")):
+        draw.line((263, y, 263, y + 17), fill=style["rule"])
+        draw.text((298, y + 1), label, fill=style["ink"], font=small, anchor="ra")
+    meter(canvas, c1, bank, (30, 111), segments, 8)
+    return canvas
+
+
+def comparisons(outdir, layout, modified, ids, cells, geometry, small):
     outdir.mkdir()
-    for bank, theme in enumerate(("Daylight / Teal", "Night / Amber")):
+    for bank, theme in enumerate(THEMES):
         for scope in (False, True):
             board = Image.new("RGB", (652, 304), "#241c13")
             title = ImageDraw.Draw(board)
             for column, data in enumerate((layout.originals, modified)):
                 x = column * 332
-                title.text((x + 5, 5), ("Stock resources · fixture", f"{theme} · fixture")[column],
+                title.text((x + 5, 5), ("Stock resources", theme)[column],
                            font=small, fill="#ffebc5")
-                board.paste(screen(layout, data, bank, ids[bank], cells, frequencies, small,
-                                   modern=bool(column), scope=scope), (x, 24))
+                board.paste(native_screen(layout, data, bank, ids[bank], cells, geometry, small,
+                                          scope=scope), (x, 24))
             name = "scope" if scope else "dual-watch"
             board.save(outdir / f"{name}-bank-{bank}.png")
+        design = reference_screen(layout, modified, bank, ids[bank], geometry[2], small)
+        design.save(outdir / f"reference-bank-{bank}.png")
 
     strip = Image.new("RGB", (600, 114), "#241c13")
     draw = ImageDraw.Draw(strip)
@@ -150,3 +223,25 @@ def comparisons(outdir, layout, modified, ids, cells, frequencies, small):
             raster = Raster(WATERFALL_BASE + bank * WATERFALL_COLORS * 2, WATERFALL_COLORS, 1)
             strip.paste(image(component, raster).resize((256, 22), Image.Resampling.NEAREST), (x, y))
     strip.save(outdir / "waterfall-palettes.png")
+
+
+def reference_board(outdir, font_path):
+    """Put the compact operator study beside the compiled native menu fixtures."""
+    heading = ImageFont.truetype(str(font_path), 16)
+    note = ImageFont.truetype(str(font_path), 11)
+    for language in ("english", "japanese-to-russian"):
+        board = Image.new("RGB", (688, 554), "#e8eeee")
+        draw = ImageDraw.Draw(board)
+        for bank, theme in enumerate(THEMES):
+            x = 16 + bank * 336
+            draw.text((x, 12), theme, font=heading, fill=REFERENCE_SURFACES[bank]["ink"]
+                      if bank == 0 else "#553917")
+            with Image.open(outdir / f"operator/comparison/reference-bank-{bank}.png") as operator:
+                board.paste(operator, (x, 40))
+            draw.text((x, 271), "Main menu" if language == "english" else "Главное меню",
+                      font=heading, fill="#23383c")
+            with Image.open(outdir / f"menu/comparison/bank-{bank}-{language}-layout-1.png") as menu:
+                board.paste(menu.crop((332, 24 + 41, 652, 24 + 278)), (x, 295))
+        draw.text((16, 537), "Compact operating composition · menu tiles at native size",
+                  font=note, fill="#41585e")
+        board.save(outdir / f"reference-{language}.png")

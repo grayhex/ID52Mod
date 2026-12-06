@@ -3,11 +3,20 @@
     {
       "selector": {
         "kind": "ramp",
+        "theme": 0,
+        "ramp": 0
+      },
+      "ink": "#112f3a",
+      "paper": "#ffffff"
+    },
+    {
+      "selector": {
+        "kind": "ramp",
         "theme": 1,
         "ramp": 0
       },
       "ink": "#ffebc5",
-      "paper": "#17120d"
+      "paper": "#000000"
     },
     {
       "selector": {

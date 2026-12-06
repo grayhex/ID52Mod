@@ -4,15 +4,15 @@ Offline UI project for the original Icom ID-52A and ID-52E, verified on official
 
 ![Daylight and Night Amber operator display and main menu](docs/media/current-ui.svg)
 
-The illustration shows the current visual direction. Local 1× comparisons in the [artwork workflow](docs/night-amber.md) show the compiled RGB565 resources and indicate where the layout is illustrative.
+The illustration shows the compact operating screen study and menu direction. The [artwork workflow](docs/night-amber.md) generates side-by-side boards in English and Russian, along with separate 320 × 280 comparisons for the traced Dual Watch positions.
 
 ## Current UI
 
 | Area | Offline patch coverage |
 |---|---|
 | Themes | **Daylight / Teal** through White and **Night / Amber** through Black. The native setting offers two choices. Graphite / Cyan remains a [design study](design/ui-concepts/README.md). |
-| Main menu | All 120 icon and label rasters across both banks, with English and Russian labels |
-| Operating screen | Battery, channel, mode, Bluetooth, GPS and SD widgets, S-meter colors, and Inter frequency digits in all seven native sizes |
+| Main menu | All 120 icon and label rasters across both banks, with duotone tiles, highlighted selection and English or Russian Inter labels |
+| Operating screen | Compact battery, band and mode widgets, Bluetooth, GPS and SD icons, S-meter colors, and tinted Inter frequency digits in all seven native sizes |
 | Band Scope | Grid, center marker, signal columns, both waterfall palettes and Russian settings |
 | Coverage | 241 of 842 native images, 77 frequency masks, 66 Cyrillic masks and 17 fixed-width Russian titles |
 
