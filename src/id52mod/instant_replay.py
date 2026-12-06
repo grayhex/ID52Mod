@@ -15,7 +15,7 @@ instead of allocating a rolling audio buffer. Never alters or deletes recordings
 interferes with live receive or active recording.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 FRAME_SIZE = (320, 280)
@@ -176,14 +176,40 @@ class InstantReplayController:
             self.paused = self.result.status == "paused-for-rx"
         return self.result
 
+    def resume(self) -> str:
+        """Resume playback after a live-RX pause, keeping result.status synchronized."""
+        if not self._active or self.result is None or self.result.selected is None:
+            return "idle"
+        self.paused = False
+        self.result = replace(
+            self.result,
+            status="playing",
+            message_en=f"Playing {self.result.selected.filename}",
+            message_ru=f"Воспроизведение {self.result.selected.filename}",
+        )
+        return "playing"
+
     def advance(self, delta_ms: int, *, live_rx_active: bool = False) -> str:
         if not self._active or self.result is None or self.result.selected is None:
             return "idle"
         if self.yield_on_live_rx and live_rx_active:
             self.paused = True
+            self.result = replace(
+                self.result,
+                status="paused-for-rx",
+                message_en="Yielded to live RX — press PLAY when squelch closes",
+                message_ru="Пауза на время приёма (RX приоритет)",
+            )
             return "paused-for-rx"
         if self.paused:
             return "paused"
+        if self.result.status != "playing":
+            self.result = replace(
+                self.result,
+                status="playing",
+                message_en=f"Playing {self.result.selected.filename}",
+                message_ru=f"Воспроизведение {self.result.selected.filename}",
+            )
         self.position_ms = min(self.result.selected.duration_ms, self.position_ms + max(0, delta_ms))
         if self.position_ms >= self.result.selected.duration_ms:
             self.close_and_return()
@@ -226,12 +252,11 @@ def render_instant_replay_preview(
         "muted": "#5c6f73" if day else "#9b8e7e",
         "bar_bg": "#cddad5" if day else "#312820",
     }
-    if font_path and Path(font_path).is_file():
-        font_hdr = ImageFont.truetype(str(font_path), 13)
-        font_big = ImageFont.truetype(str(font_path), 18)
-        font_small = ImageFont.truetype(str(font_path), 11)
-    else:
-        font_hdr = font_big = font_small = ImageFont.load_default()
+    from .preview_fonts import load_preview_font_set
+
+    font_hdr, font_big, font_small = load_preview_font_set(
+        font_path, (13, 18, 11), require_cyrillic=(language == "ru"),
+    )
 
     canvas = Image.new("RGB", FRAME_SIZE, colors["bg"])
     draw = ImageDraw.Draw(canvas)

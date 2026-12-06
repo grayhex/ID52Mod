@@ -1,6 +1,6 @@
 # UI-04: Menu label ownership, icon prefixes, and Russian localization
 
-This trace documents the UI-04 expansion of verified Japanese-branch Russian display labels across original ID-52A/E releases **1.26** and **1.27** (`17 -> 95` fixed-size substitutions). The [release manifests](../../manifests) record the verified DAT and decoded component SHA-256 hashes. Mapped component 1 addresses begin with `0xffe` or `0xfff` (`file_offset = va - 0xffe00000`). All 32-bit pointers and words are big-endian. Every traced pointer slot, target string address, and string span is byte-identical between 1.26 and 1.27; traced code in 1.26 shifts by `+8` bytes relative to 1.27.
+This trace documents the UI-04 expansion of verified Japanese-branch Russian display labels across original ID-52A/E releases **1.26** and **1.27** (`17 -> 97` fixed-size substitutions). The [release manifests](../../manifests) record the verified DAT and decoded component SHA-256 hashes. Mapped component 1 addresses begin with `0xffe` or `0xfff` (`file_offset = va - 0xffe00000`). All 32-bit pointers and words are big-endian. Every traced pointer slot, target string address, and string span is byte-identical between 1.26 and 1.27; traced code in 1.26 shifts by `+8` bytes relative to 1.27.
 
 ## Menu-record structure and icon-prefix preservation
 
@@ -17,22 +17,24 @@ Component 1 stores localized menu strings in three verified record families:
 
 ## Ownership, byte-budget, and pixel-width gates
 
-Every one of the **95** entries in `LABEL_POINTERS` satisfies all five automated gates on both 1.26 and 1.27:
+Every one of the **97** entries in `LABEL_POINTERS` satisfies all five automated gates on both 1.26 and 1.27:
 
-1. **Unique aligned pointer ownership:** Exactly one aligned 32-bit pointer in component 1 points to the Japanese string start (`count == 1` in both 1.26 and 1.27), with **zero** aligned pointers to any interior byte of the string.
+1. **Verified pointer ownership:** 95 entries have unique aligned 32-bit pointer ownership (`count == 1`), and two `SET` pair entries were explicitly verified by binary context inspection so every `SET` list row and opened section header agree in language:
+   - `set.scope.item` (`0x26da4 -> 0xffe54b01`, `"\x18スコープ設定"`, preserving leading `0x18` icon byte): the only extra 4-byte hit `0xffe54b09` at `0x72e48` lies inside the RX machine-code / high-entropy region (`0x72e38..0x72e5c`) and points into the **second byte** of the 2-byte Shift-JIS katakana character `プ` (`0x83 0x76`), confirming it is a coincidental code pattern rather than a string pointer.
+   - `set.callsign.hdr` (`0x26f20 -> 0xffe54c27`, `"コールサイン"`): all three aligned pointers (`0x26f20`, `0x28420`, `0x28480`) are `"CALL SIGN"` menu/editor headers paired with `"CALL SIGN"` / `"CALL SIGN:"`, so translating `0x54c27` to `"Позыв."` keeps both the `SET` root entry (`set.callsign.item`) and all Call Sign headers semantically consistent.
 2. **Exact Shift-JIS byte budget:** `len(russian.encode("shift_jis")) + 1 <= slot_size` (excluding any preserved leading `0x01..0x1f` icon-prefix byte), padded with NUL bytes to the exact original span.
 3. **Zero missing glyphs:** Validated against both native 4-bpp UI fonts (`Font 3` `21 px` and `Font 4` `27 px`), all rendered with baseline-locked Inter 4.1 SemiBold masks (`examples/night-amber/typography.py`).
 4. **Horizontal clipping budget:** Every Russian string measures `<= 119 px` in Font 3 (`operator_ui.py` enforces `<= 240 px` for icon+text rows).
-5. **Untouched boundaries:** English strings, speech-language options, and the shared system/display language selector names remain completely untouched (`selector renaming` and `longer-string relocation` stay gated out of scope).
+5. **Untouched boundaries:** English strings, speech-language options, and the shared system/display language selector names remain completely untouched (`selector renaming` and `longer-string relocation` stay gated out of scope; users select the stock Japanese display/system language branch).
 
-## Summary of verified UI-04 label groups (95 total)
+## Summary of verified UI-04 label groups (97 total)
 
 | Group | Count | Sample keys & Russian substitutions |
 |---|---:|---|
 | Display & System (existing) | 6 | `display.backlight` (`Подсв.`), `display.background` (`Фон`), `display.contrast` (`Контр.`), `display.language` (`Язык`), `system.language` (`Сис. яз`), `opening-picture` (`Заставка`) |
 | Band Scope Quick & Setup (existing) | 11 | `scope.quick.open` (`Спектр`), `scope.setup.waterfall` (`Водопад`), `scope.setup.waterfall-speed` (`Темп строк`), `scope.setup.fix-center` (`Центр FIX`) |
-| Settings (`SET`) root headers & icon items | 28 | `set.tone.*` (`DUP/Тон`), `set.scan.*` (`Сканер`), `set.scope.hdr` (`Спектр`), `set.speech.*` (`Речь`), `set.log.*` (`Журнал`), `set.display.*` (`Дисплей`), `set.sounds.*` (`Звуки`), `set.time.*` (`Часы`), `set.bluetooth.*` (`BT опции`), `set.others.*` (`Ещё`) |
-| Quick Menu (Operating, Scan, Rec, FM, DR, Mem) | 24 | `quick.tx-power` (`Мощн.`), `quick.temp-skip-set` (`Пропуск`), `quick.temp-skip-clr` (`Сброс SKIP`), `quick.rec-start` (`Запись`), `quick.fm-open` (`FM радио`), `quick.rpt-detail` (`Репитер`), `quick.compass-dir` (`Компас`), `quick.manage-mem` (`Память`) |
+| Settings (`SET`) root headers & icon items | 30 | `set.tone.*` (`DUP/Тон`), `set.scan.*` (`Сканер`), `set.scope.*` (`Спектр`), `set.callsign.*` (`Позыв.`), `set.speech.*` (`Речь`), `set.log.*` (`Журнал`), `set.display.*` (`Дисплей`), `set.sounds.*` (`Звуки`), `set.time.*` (`Часы`), `set.bluetooth.*` (`BT опции`), `set.others.*` (`Ещё`) |
+| Quick Menu (Operating, Scan, Rec, FM, DR, Mem) | 24 | `quick.tx-power` (`Мощн.`), `quick.voice-tx` (`TX реч.`, 11 B / 66 px), `quick.skip-all-on` / `off` (`Все SKIP+` / `Все SKIP-`), `quick.play-folder` / `files` (`Play папка` / `Play файлы`), `quick.temp-skip-set` (`Пропуск`), `quick.temp-skip-clr` (`Сброс SKIP`), `quick.rec-start` (`Запись`), `quick.fm-open` (`FM радио`), `quick.manage-mem` (`Память`) |
 | SD Card, Display, Sounds, Time, DR & Audio | 26 | `sd.format` (`Формат`), `display.dim-bright` (`Яркость`), `display.rx-cs` (`RX позывной`), `display.open-msg` (`Приветствие`), `display.single-band` (`1 диапазон`), `sounds.scan-beep` (`Тон сканера`), `time.auto-off` (`Автовыкл`), `dr.rpt1-cs` (`Репитер 1`), `audio.fm-save` (`Эконом FM`) |
 
 ## Reproduce

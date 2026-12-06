@@ -237,12 +237,11 @@ def render_custom_keys_preview(
         "muted": "#5c6f73" if day else "#9b8e7e",
         "rule": "#cdd9d8" if day else "#2a2e33",
     }
-    if font_path and Path(font_path).is_file():
-        font_hdr = ImageFont.truetype(str(font_path), 12)
-        font_row = ImageFont.truetype(str(font_path), 12)
-        font_small = ImageFont.truetype(str(font_path), 10)
-    else:
-        font_hdr = font_row = font_small = ImageFont.load_default()
+    from .preview_fonts import load_preview_font_set
+
+    font_hdr, font_row, font_small = load_preview_font_set(
+        font_path, (12, 12, 10), require_cyrillic=(language == "ru"),
+    )
 
     canvas = Image.new("RGB", FRAME_SIZE, colors["bg"])
     draw = ImageDraw.Draw(canvas)

@@ -12,7 +12,7 @@ from id52mod.status_widgets import STATUS_WIDGETS
 from id52mod.ui_artwork import compile_artwork
 from id52mod.ui_patch import Layout, THEME_BASE, THEME_STRIDE, create_patch, checked_patch
 
-from operator_preview import comparisons, widget_comparisons
+from operator_preview import comparisons, verify_gallery_links, widget_comparisons
 from typography import frequency_edits
 from ui03_chrome import ui03_edits, write_ui03_comparisons
 from ui05_scope import ui05_edits, write_ui05_comparisons
@@ -32,7 +32,7 @@ STYLES = (
      "mode": "#6e8185", "mode_edge": "#5d7074", "mode_ink": "#f4f6f5",
      "accent": "#0d7a7a", "status_accent": "#085757", "ink": "#142024",
      "muted": "#5c6f73", "status_muted": "#36464a",
-     "bars": "#0d7a7a", "low": "#c93b32", "blue": "#2468b2"},
+     "bars": "#0d7a7a", "low": "#c93b32", "status_low": "#9e1f19", "blue": "#2468b2"},
     {"matte": "#000000", "rim": "#6d5b44", "well": "#181b1f",
      "active": "#f5a623", "active_edge": "#f5a623", "active_ink": "#0e1012",
      "idle": "#211d18", "idle_edge": "#4c3f30", "idle_ink": "#9e886e",
@@ -78,12 +78,19 @@ def operating_layouts(component):
     single_mode_pos, _, single_mode_shift = mode_pos(0, 2)
     dual_a_mode_pos, _, _ = mode_pos(0, 0)
     dual_b_mode_pos, _, _ = mode_pos(0, 5)
+    dual_b_main_mode_pos, _, dual_b_main_shift = mode_pos(0, 1)
+    dual_a_sub_mode_pos, _, _ = mode_pos(0, 4)
     scope_mode_pos, _, _ = mode_pos(2, 2)
     ch_base = rect(component, 0x378)
     mem_name_rect = rect_slot(component, 0x3E9F0 + 4)
     mem_name_font, mem_name_ramp = struct.unpack_from(">2I", component, 0x3E9F0 + 0x10)
     skip_rect = rect_slot(component, 0x3FFE0 + 4)
     skip_font, skip_ramp = struct.unpack_from(">2I", component, 0x3FFE0 + 8)
+    dr_to_name_font, = struct.unpack_from(">I", component, 0x3C040 + 0x0C)
+    dr_to_call_font, = struct.unpack_from(">I", component, 0x3BFC0 + 0x0C)
+    dr_from_name_font, = struct.unpack_from(">I", component, 0x3C740 + 0x0C)
+    dr_from_freq_font, = struct.unpack_from(">I", component, 0x3C8E0 + 0x0C)
+    dr_from_call_font, = struct.unpack_from(">I", component, 0x3C640 + 0x0C)
     meter_left_base = rect(component, 0x240)
     single_meter_shift = rect_slot(component, 0x5A960 + 2 * 4)[1]
 
@@ -120,6 +127,15 @@ def operating_layouts(component):
             "mode_a": dual_a_mode_pos,
             "mode_b": dual_b_mode_pos,
         },
+        "dual_watch_b": {
+            "freq_a": freq_row(0x3DE20, 3),
+            "freq_b": freq_row(0x3DE20, 0),
+            "b_shift": dual_b_main_shift,
+            "meter_a": meter_pos(0, 4),
+            "meter_b": meter_pos(0, 1),
+            "mode_a": dual_a_sub_mode_pos,
+            "mode_b": dual_b_main_mode_pos,
+        },
         "memory": {
             "freq": freq_row(0x3DE20, 0),
             "name_rect": mem_name_rect,
@@ -141,12 +157,17 @@ def operating_layouts(component):
             "to_bg": rect_slot(component, 0x3BD60),
             "to_icon": rect_slot(component, 0x3BD40),
             "to_name": rect_slot(component, 0x3C040 + 4),
+            "to_name_font": dr_to_name_font,
             "to_call": rect_slot(component, 0x3BFC0 + 4),
+            "to_call_font": dr_to_call_font,
             "from_bg": rect_slot(component, 0x3C180),
             "from_icon": rect_slot(component, 0x3C160),
             "from_name": rect_slot(component, 0x3C740 + 4),
+            "from_name_font": dr_from_name_font,
             "from_freq": rect_slot(component, 0x3C8E0 + 4),
+            "from_freq_font": dr_from_freq_font,
             "from_call": rect_slot(component, 0x3C640 + 4),
+            "from_call_font": dr_from_call_font,
             "meter": meter_pos(0, 2),
             "mode_chip": single_mode_pos,
         },
@@ -257,20 +278,23 @@ def native_widgets(component):
 def battery(state, style, size):
     image = Image.new("RGB", size, style["status_matte"])
     draw = ImageDraw.Draw(image)
-    outline = style["low"] if state == "low" else style["accent"]
+    accent = style.get("status_accent", style["accent"])
+    bars = style.get("status_accent", style["bars"])
+    low = style.get("status_low", style["low"])
+    outline = low if state == "low" else accent
     draw.rounded_rectangle((2, 5, 27, 16), radius=2, fill=style["well"], outline=outline)
     draw.rounded_rectangle((28, 8, 30, 13), radius=1, fill=outline)
     if state == "blue":
         draw.rectangle((4, 7, 25, 14), fill=style["blue"])
     elif state == "bolt":
         draw.polygon(((16, 6), (11, 11), (15, 11), (13, 15), (20, 10), (16, 10)),
-                     fill=style["bars"])
+                     fill=bars)
     elif state == "low":
-        draw.rectangle((20, 7, 25, 14), fill=style["low"])
+        draw.rectangle((20, 7, 25, 14), fill=low)
     else:
         count = {"empty": 0, "one": 1, "two": 2, "three": 3}[state]
         for left in (20, 12, 4)[:count]:
-            draw.rectangle((left, 7, left + 5, 14), fill=style["bars"])
+            draw.rectangle((left, 7, left + 5, 14), fill=bars)
     return image
 
 
@@ -338,14 +362,15 @@ def status_badge(label, style, size, font):
     image = Image.new("RGB", size, style["status_matte"])
     draw = ImageDraw.Draw(image)
     width, height = size
+    accent = style.get("status_accent", style["accent"])
     draw.rounded_rectangle((1, 2, width - 2, height - 3), radius=3,
-                           fill=style["well"], outline=style["rim"])
+                           fill=style["well"], outline=style.get("status_muted", style["rim"]))
     if label == "usb-com":
         compact = font.font_variant(size=7)
-        draw.text((width // 2, 7), "USB", font=compact, anchor="mm", fill=style["accent"])
+        draw.text((width // 2, 7), "USB", font=compact, anchor="mm", fill=accent)
         draw.text((width // 2, 14), "COM", font=compact, anchor="mm", fill=style["ink"])
     else:
-        draw.text((width // 2, height // 2), "VOX", font=font, anchor="mm", fill=style["accent"])
+        draw.text((width // 2, height // 2), "VOX", font=font, anchor="mm", fill=accent)
     return image
 
 
@@ -503,7 +528,8 @@ def write_comparisons(outdir, font_path, layout, modified):
     c1 = layout.originals["component1"]
     layouts = operating_layouts(c1)
     ids = [{name: image_id(c1, bank, role) for name, role in (
-        ("battery", 124), ("battery_low", 125), ("main_active", 247), ("active", 248), ("idle", 254),
+        ("battery", 124), ("battery_low", 125), ("main_active", 247), ("active", 248), ("active_b", 249),
+        ("idle_a", 253), ("idle", 254),
         ("vfo", 424), ("compact_vfo", 425), ("mr", 388), ("dr", 177),
         ("dr_to", 181), ("dr_from", 179),
         ("bt", 128), ("gps", 238), ("gps_search", 236), ("sd", 419), ("rec_small", 406),
@@ -515,3 +541,4 @@ def write_comparisons(outdir, font_path, layout, modified):
     widget_comparisons(outdir / "comparison", layout, modified, native_widgets(c1), small)
     write_ui03_comparisons(outdir / "comparison", layout, modified, font_path)
     write_ui05_comparisons(outdir / "comparison", layout, modified, font_path)
+    verify_gallery_links(outdir / "comparison" / "state-gallery.html")

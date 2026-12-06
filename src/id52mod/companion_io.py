@@ -120,6 +120,34 @@ def _norm_header(name: str) -> str:
     return re.sub(r"\s+", " ", name.strip().lower())
 
 
+def read_csv_text_strict(path: Path | str, encoding: str = "auto") -> tuple[str, str]:
+    """Read a CSV file without silent ``errors='replace'`` corruption.
+
+    When ``encoding == 'auto'``, tries ``utf-8-sig`` first and then ``cp932``
+    (Windows Shift-JIS, the native encoding of Icom CS-52 Japanese/international
+    CSV exports). Raises ``ValueError`` if decoding fails cleanly so non-UTF-8
+    channel names are never silently turned into ``\\ufffd`` replacement glyphs.
+    """
+    raw = Path(path).read_bytes()
+    if encoding == "auto":
+        candidates = ("utf-8-sig", "cp932")
+    else:
+        candidates = (encoding,)
+    last_error: Exception | None = None
+    for codec in candidates:
+        try:
+            text = raw.decode(codec, errors="strict")
+            if "\ufffd" in text:
+                raise ValueError(f"{path}: decoded text contains U+FFFD replacement character under {codec}")
+            return text, codec
+        except (UnicodeDecodeError, LookupError) as exc:
+            last_error = exc
+    raise ValueError(
+        f"Cannot decode CSV {path} cleanly using {encoding!r} "
+        f"(tried {', '.join(candidates)}): {last_error}. Pass --encoding explicitly."
+    )
+
+
 def _parse_float_opt(raw: str | None, pattern: re.Pattern[str] | None = None) -> float | None:
     if raw is None:
         return None
@@ -624,7 +652,7 @@ def inspect_sd_directory(root: Path) -> dict:
 
     for csv_path in sorted(root.rglob("*.csv")):
         rel_lower = csv_path.relative_to(root).as_posix().lower()
-        text = csv_path.read_text(encoding="utf-8-sig", errors="replace")
+        text, _ = read_csv_text_strict(csv_path, encoding="auto")
         if "qsolog" in rel_lower:
             _, rows = parse_qso_log_csv(text, source_kind="qso_log")
             qso_entries += len(rows)

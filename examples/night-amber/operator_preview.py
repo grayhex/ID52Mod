@@ -1,12 +1,15 @@
 """Render private 1× operator and Band Scope fixtures from compiled resources."""
 
+from html.parser import HTMLParser
 from io import BytesIO
 import math
+from pathlib import Path
 import random
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 from id52mod.resources import Raster, rgb_row
+from id52mod.ui_labels import label_text, resolve_label
 from id52mod.ui_patch import (
     PALETTE_COLORS, RAMP_LENGTH, RAMP_START, THEME_BASE, THEME_STRIDE, WATERFALL_BASE, WATERFALL_COLORS,
 )
@@ -36,18 +39,21 @@ def image(data, raster):
         return preview.copy()
 
 
-def fixture():
-    """Deterministic sample levels for the 31-bin, 40-row display path."""
-    rng = random.Random(52)
+def fixture(bins=31):
+    """Deterministic sample levels for the 31-bin or 41-bin, 40-row display path."""
+    rng = random.Random(52 if bins == 31 else 152)
+    center_base = bins // 2
+    left_peak = round(bins * 9 / 31)
+    right_peak = round(bins * 24 / 31)
     history = []
     for row in range(40):
-        center = 15 + 1.5 * math.sin(row / 9)
+        center = center_base + 1.5 * math.sin(row / 9)
         levels = [
             min(255, int(18 + rng.randrange(16)
                          + 221 * math.exp(-((x - center) / 1.7) ** 2)
-                         + 115 * math.exp(-((x - 9) / 1.3) ** 2)
-                         + 135 * math.exp(-((x - 24) / 1.2) ** 2)))
-            for x in range(31)
+                         + 115 * math.exp(-((x - left_peak) / 1.3) ** 2)
+                         + 135 * math.exp(-((x - right_peak) / 1.2) ** 2)))
+            for x in range(bins)
         ]
         history.append(levels)
     return history
@@ -61,8 +67,8 @@ def _paste_keyed(canvas, sprite, origin, key_rgb=(255, 0, 255)):
     canvas.paste(sprite, origin, mask)
 
 
-def plot(canvas, layout, data, bank, ids, spec, *, waterfall=True):
-    """Render the traced 31-bin Band Scope (waterfall or bottom-panel no-waterfall)."""
+def plot(canvas, layout, data, bank, ids, spec, *, waterfall=True, bins=31):
+    """Render the traced 31-bin or 41-bin Band Scope (waterfall or no-waterfall)."""
     c1, c4 = data["component1"], data["component4"]
     colors = theme_words(c1, bank)
     grid, center, signal, sweep, border = (
@@ -70,7 +76,7 @@ def plot(canvas, layout, data, bank, ids, spec, *, waterfall=True):
         for name in ("scope.grid", "scope.center", "scope.signal", "scope.sweep", "scope.border")
     )
     draw = ImageDraw.Draw(canvas)
-    samples = fixture()
+    samples = fixture(bins=bins)
 
     # Active focus 4-edge border (0xfff0b782, theme word 46)
     for rect_bounds in spec["border"]:
@@ -80,27 +86,37 @@ def plot(canvas, layout, data, bank, ids, spec, *, waterfall=True):
     canvas.paste(image(c4, layout.images[ids["scope_f"]]), spec["badge_f"][:2])
     canvas.paste(image(c4, layout.images[ids["scope_s"]]), spec["badge_s"][:2])
 
-    # Center marker line, baseline and 7 ticks
+    # Center marker line, baseline and ticks
     draw.rectangle(spec["center"], fill=center)
     bar_x0, bar_y0, _, bar_y1 = spec["bar0"]
     base_y = bar_y1 + 2
-    if waterfall:
-        draw.rectangle((24, base_y, 162, base_y + 1), fill=grid)
-        draw.rectangle((163, base_y, 301, base_y + 1), fill=grid)
+    if bins == 41:
+        start_x, pitch, bar_w = 19, 7, 6
+        center_bin, sweep_bin = 20, 29
+        span_left, span_right = 19, 304
     else:
-        draw.rectangle((24, base_y, 158, base_y + 1), fill=grid)
-        draw.rectangle((167, base_y, 301, base_y + 1), fill=grid)
-    for x in range(27, 298, 45):
-        tick_top = base_y if x == 162 else base_y + 2
+        start_x, pitch, bar_w = bar_x0, 9, 8
+        center_bin, sweep_bin = 15, 22
+        span_left, span_right = 24, 301
+    if waterfall:
+        draw.rectangle((span_left, base_y, 162, base_y + 1), fill=grid)
+        draw.rectangle((163, base_y, span_right, base_y + 1), fill=grid)
+    else:
+        draw.rectangle((span_left, base_y, 158, base_y + 1), fill=grid)
+        draw.rectangle((167, base_y, span_right, base_y + 1), fill=grid)
+    tick_step = 35 if bins == 41 else 45
+    tick_start = 22 if bins == 41 else 27
+    for x in range(tick_start, span_right - 1, tick_step):
+        tick_top = base_y if abs(x - 162) <= 2 else base_y + 2
         draw.rectangle((x, tick_top, x + 1, base_y + 5), fill=grid)
 
-    # 31-bin signal columns
+    # Signal columns (31-bin or 41-bin)
     step_px = 3 if waterfall else 7
     for column, sample in enumerate(samples[0]):
-        x = bar_x0 + column * 9
+        x = start_x + column * pitch
         height = min(8, (sample + 31) // 32) * step_px
         if height > 0:
-            draw.rectangle((x, bar_y1 + 1 - height, x + 7, bar_y1), fill=signal)
+            draw.rectangle((x, bar_y1 + 1 - height, x + bar_w - 1, bar_y1), fill=signal)
 
     if waterfall:
         palette_bank = 1 - bank
@@ -109,30 +125,33 @@ def plot(canvas, layout, data, bank, ids, spec, *, waterfall=True):
         for row, samples_at_time in enumerate(samples):
             y = 197 + row * 2
             for column, sample in enumerate(samples_at_time):
-                x = 24 + column * 9
+                x = start_x + column * pitch
                 rgb = tuple(heat[sample * 3:sample * 3 + 3])
-                draw.rectangle((x, y, x + 7, y + 1), fill=rgb)
+                draw.rectangle((x, y, x + bar_w - 1, y + 1), fill=rgb)
         # Side waterfall time-axis ticks every 8 rows (0xfff0b9e4)
         for row in range(0, 40, 8):
             dy = row * 2
             for tick in (spec["wf_tick_left"], spec["wf_tick_right"]):
                 draw.rectangle((tick[0], tick[1] + dy, tick[2], tick[3] + dy), fill=grid)
 
-    # Active sweep cursor vertical bar (0xfff0b975, theme word 11) at bin 22
-    sweep_bin = 22
+    # Active sweep cursor vertical bar (0xfff0b975, theme word 11)
     sx0, sy0, sx1, sy1 = spec["sweep"]
-    draw.rectangle((sx0 + sweep_bin * 9, sy0, sx1 + sweep_bin * 9, sy1), fill=sweep)
+    sweep_w = sx1 - sx0
+    sweep_x = start_x + sweep_bin * pitch
+    draw.rectangle((sweep_x, sy0, sweep_x + sweep_w, sy1), fill=sweep)
 
-    # Color-keyed tuning UP arrow at center bin 15 + LEFT/RIGHT edge arrows (0xfff0b7a5)
+    # Color-keyed tuning UP arrow at center bin + LEFT/RIGHT edge arrows (0xfff0b7a5)
     up_x, up_y = spec["arrow_up"][:2]
-    _paste_keyed(canvas, image(c4, layout.images[ids["scope_up"]]), (up_x + 15 * 9, up_y))
+    center_arrow_x = up_x + 15 * 9 if bins == 31 else start_x + center_bin * pitch - 1
+    _paste_keyed(canvas, image(c4, layout.images[ids["scope_up"]]), (center_arrow_x, up_y))
     _paste_keyed(canvas, image(c4, layout.images[ids["scope_left"]]), spec["arrow_left"][:2])
     _paste_keyed(canvas, image(c4, layout.images[ids["scope_right"]]), spec["arrow_right"][:2])
 
     # Edge frequency labels (0xfff0b6b8: Font 3, Ramp 33 over WF or Ramp 0 in No-WF)
     edge_ramp = native_ramp(c1, bank, 33 if waterfall else 0)
     edge_font = layout.fonts[3]
-    for bounds, freq_text in ((spec["edge_left"], "145.350"), (spec["edge_right"], "145.650")):
+    edges = ("145.300", "145.700") if bins == 41 else ("145.350", "145.650")
+    for bounds, freq_text in ((spec["edge_left"], edges[0]), (spec["edge_right"], edges[1])):
         if waterfall:
             draw.rectangle(bounds, fill=tuple(edge_ramp[-3:]))
         draw_native_text(canvas, c4, edge_font, freq_text, bounds, edge_ramp)
@@ -226,7 +245,7 @@ def _draw_status_strip(canvas, layout, data, bank, ids, layouts, small, *,
     draw.text((315, 8), "12:34", font=small, fill=REFERENCE_SURFACES[bank]["ink"], anchor="ra")
 
 
-def _draw_top_indicators(canvas, layout, data, bank, rf_label, layouts, y_shift=0, dup_label=None):
+def _draw_top_indicators(canvas, layout, data, bank, rf_label, layouts, y_shift=0, dup_label=None, tone_label=None):
     c1, c4 = data["component1"], data["component4"]
     ramp = native_ramp(c1, bank, 0)
     font = layout.fonts[2]
@@ -235,10 +254,18 @@ def _draw_top_indicators(canvas, layout, data, bank, rf_label, layouts, y_shift=
     if dup_label:
         l, t, r, b = layouts["dup"]
         draw_native_text(canvas, c4, font, dup_label, (l, t + y_shift, r, b + y_shift), ramp)
+    if tone_label:
+        l, t, r, b = layouts["tone"]
+        draw_native_text(canvas, c4, font, tone_label, (l, t + y_shift, r, b + y_shift), ramp)
 
 
-def native_state_screen(layout, data, bank, ids, layouts, small, state, language="english"):
-    """Render one of the eight traced operating screens at exact 1× native coordinates."""
+def _read_compiled_label(component1, label_id):
+    target = resolve_label(component1, label_id)
+    return label_text(component1[target.offset:target.offset + target.size])
+
+
+def native_state_screen(layout, data, bank, ids, layouts, small, state, language="english", *, is_stock=False):
+    """Render one of the ten traced operating screens at exact 1× native coordinates."""
     c1, c4 = data["component1"], data["component4"]
     colors = theme_words(c1, bank)
     canvas = Image.new("RGB", FRAME, colors[2])
@@ -249,7 +276,9 @@ def native_state_screen(layout, data, bank, ids, layouts, small, state, language
     else:
         _draw_status_strip(canvas, layout, data, bank, ids, layouts, small)
 
-    russian = language == "japanese-to-russian"
+    jp_branch = language == "japanese-to-russian"
+    russian = jp_branch and not is_stock
+    stock_jp = jp_branch and is_stock
     text_font = layout.fonts[3]
     small_font = layout.fonts[2]
     ramp0 = native_ramp(c1, bank, 0)
@@ -266,7 +295,7 @@ def native_state_screen(layout, data, bank, ids, layouts, small, state, language
                        (bounds, 0), ramp=native_ramp(c1, bank, style))
         meter(canvas, c1, bank, spec["meter"], segments, 9)
         canvas.paste(image(c4, layout.images[ids["vfo"]]), spec["mode_chip"])
-        clock_text = "12 МАЯ 2026 12:34" if russian else "2026/05/12 12:34"
+        clock_text = "12 МАЯ 2026 12:34" if russian else ("2026年05月12日 12:34" if stock_jp else "2026/05/12 12:34")
         draw_native_text(canvas, c4, text_font, clock_text, spec["bottom_clock"], ramp1, align="center")
 
     elif state == "dual-watch":
@@ -288,15 +317,37 @@ def native_state_screen(layout, data, bank, ids, layouts, small, state, language
         meter(canvas, c1, bank, spec["meter_b"], segments, 0)
         canvas.paste(image(c4, layout.images[ids["compact_vfo"]]), spec["mode_b"])
 
+    elif state == "dual-watch-b":
+        spec = layouts["dual_watch_b"]
+        b_shift = spec["b_shift"]
+        canvas.paste(image(c4, layout.images[ids["idle_a"]]), band_origin)
+        _draw_top_indicators(canvas, layout, data, bank, "FM", layouts, y_shift=0)
+        bounds_a, size_a, style_a = spec["freq_a"]
+        draw_frequency(canvas, c4, layout.frequency_glyphs[size_a], "145.500",
+                       (bounds_a, 0), ramp=native_ramp(c1, bank, style_a))
+        meter(canvas, c1, bank, spec["meter_a"], segments, 0)
+        canvas.paste(image(c4, layout.images[ids["compact_vfo"]]), spec["mode_a"])
+        draw.rectangle(layouts["dual_divider_b"], fill=colors[3])
+        canvas.paste(image(c4, layout.images[ids["active_b"]]), (band_origin[0], band_origin[1] + b_shift))
+        _draw_top_indicators(canvas, layout, data, bank, "FM", layouts, y_shift=b_shift,
+                             dup_label="D-", tone_label="TSQL")
+        bounds_b, size_b, style_b = spec["freq_b"]
+        draw_frequency(canvas, c4, layout.frequency_glyphs[size_b], "433.500",
+                       (bounds_b, b_shift), ramp=native_ramp(c1, bank, style_b))
+        meter(canvas, c1, bank, spec["meter_b"], segments, 8)
+        canvas.paste(image(c4, layout.images[ids["vfo"]]), spec["mode_b"])
+
     elif state == "memory":
         spec = layouts["memory"]
         canvas.paste(image(c4, layout.images[ids["main_active"]]), band_origin)
-        _draw_top_indicators(canvas, layout, data, bank, "FM", layouts, dup_label="D-")
+        _draw_top_indicators(canvas, layout, data, bank, "FM", layouts, dup_label="D-", tone_label="TSQL")
         bounds, size, style = spec["freq"]
         draw_frequency(canvas, c4, layout.frequency_glyphs[size], "145.625",
                        (bounds, 0), ramp=native_ramp(c1, bank, style))
-        ch_name = "РЕПИТЕР 2М" if russian else "LOCAL RPT 2M"
-        draw_native_text(canvas, c4, text_font, ch_name, spec["name_rect"],
+        ch_name = "РЕПИТЕР 2М" if russian else ("ローカル RPT" if stock_jp else "LOCAL RPT 2M")
+        # Resolve exact firmware table font (Font 0 at 0x3E9F0+0x10).
+        mem_font = layout.fonts[spec["name_font"]]
+        draw_native_text(canvas, c4, mem_font, ch_name, spec["name_rect"],
                          native_ramp(c1, bank, spec["name_ramp"]), align="center")
         meter(canvas, c1, bank, spec["meter"], segments, 7)
         canvas.paste(image(c4, layout.images[ids["mr"]]), spec["mode_chip"])
@@ -313,27 +364,31 @@ def native_state_screen(layout, data, bank, ids, layouts, small, state, language
         draw.rectangle(spec["from_bg"], fill=colors[2])
         canvas.paste(image(c4, layout.images[ids["dr_to"]]), spec["to_icon"][:2])
         canvas.paste(image(c4, layout.images[ids["dr_from"]]), spec["from_icon"][:2])
-        to_name = "ВСЕМ СТАНЦИЯМ" if russian else "Use Reflector"
+        to_name = "ВСЕМ СТАНЦИЯМ" if russian else ("全員呼出" if stock_jp else "Use Reflector")
         to_call = "CQCQCQ"
-        from_name = "МОСКВА РЕПИТЕР" if russian else "Tokyo Repeater"
-        draw_native_text(canvas, c4, text_font, to_name, spec["to_name"], ramp0)
-        draw_native_text(canvas, c4, small_font, to_call, spec["to_call"], ramp1)
-        draw_native_text(canvas, c4, text_font, from_name, spec["from_name"], ramp0)
-        draw_native_text(canvas, c4, small_font, "439.200", spec["from_freq"], ramp1)
-        draw_native_text(canvas, c4, small_font, "JP1YIU B", spec["from_call"], ramp1, align="right")
+        from_name = "РЕПИТЕР МСК" if russian else ("東京レピータ" if stock_jp else "Tokyo RPT")
+        # Resolve each DR field's exact firmware table font (Font 0 / 4 / 0 / 1 / 3).
+        draw_native_text(canvas, c4, layout.fonts[spec["to_name_font"]], to_name, spec["to_name"], ramp0)
+        draw_native_text(canvas, c4, layout.fonts[spec["to_call_font"]], to_call, spec["to_call"], ramp1)
+        draw_native_text(canvas, c4, layout.fonts[spec["from_name_font"]], from_name, spec["from_name"], ramp0)
+        draw_native_text(canvas, c4, layout.fonts[spec["from_freq_font"]], "439.200", spec["from_freq"], ramp1)
+        draw_native_text(canvas, c4, layout.fonts[spec["from_call_font"]], "JP1YIU B", spec["from_call"], ramp1, align="right")
         meter(canvas, c1, bank, spec["meter"], segments, 6)
         canvas.paste(image(c4, layout.images[ids["dr"]]), spec["mode_chip"])
 
-    elif state == "scope":
+    elif state in ("scope", "scope-41"):
         spec = layouts["scope"]
         canvas.paste(image(c4, layout.images[ids["main_active"]]), band_origin)
         _draw_top_indicators(canvas, layout, data, bank, "FM", layouts)
+        if jp_branch:
+            scope_lbl = _read_compiled_label(c1, "scope.quick.open")
+            draw_native_text(canvas, c4, text_font, scope_lbl, (170, 24, 315, 44), ramp1, align="right")
         bounds, size, style = spec["freq"]
         draw_frequency(canvas, c4, layout.frequency_glyphs[size], "145.500",
                        (bounds, 0), ramp=native_ramp(c1, bank, style))
         meter(canvas, c1, bank, spec["meter"], segments, 8)
         canvas.paste(image(c4, layout.images[ids["compact_vfo"]]), spec["mode_chip"])
-        plot(canvas, layout, data, bank, ids, spec, waterfall=True)
+        plot(canvas, layout, data, bank, ids, spec, waterfall=True, bins=41 if state == "scope-41" else 31)
 
     elif state == "scope-nowf":
         spec = layouts["single"]
@@ -356,8 +411,13 @@ def native_state_screen(layout, data, bank, ids, layouts, small, state, language
         # Traced scan state blanks the decimal point during sweep (0xfff1b080).
         draw_frequency(canvas, c4, layout.frequency_glyphs[size], "145 625",
                        (bounds, 0), ramp=native_ramp(c1, bank, style))
-        ch_name = "СКАН: РЕПИТЕР 2М" if russian else "SCAN: LOCAL RPT"
-        draw_native_text(canvas, c4, text_font, ch_name, spec["name_rect"],
+        if jp_branch:
+            scan_hdr = _read_compiled_label(c1, "set.scan.hdr")
+            ch_name = f"{scan_hdr}: RPT 2M"
+        else:
+            ch_name = "SCAN: RPT 2M"
+        mem_font = layout.fonts[spec["name_font"]]
+        draw_native_text(canvas, c4, mem_font, ch_name, spec["name_rect"],
                          native_ramp(c1, bank, spec["name_ramp"]), align="center")
         draw_native_text(canvas, c4, text_font, "SKIP", spec["skip_rect"],
                          native_ramp(c1, bank, spec["skip_ramp"]), align="right")
@@ -376,7 +436,11 @@ def native_state_screen(layout, data, bank, ids, layouts, small, state, language
                        (bounds, 0), ramp=native_ramp(c1, bank, style))
         meter(canvas, c1, bank, spec["meter"], segments, 6)
         canvas.paste(image(c4, layout.images[ids["vfo"]]), spec["mode_chip"])
-        alert_text = "ЗАПИСЬ / НЕТ GPS" if russian else "REC / NO GPS FIX"
+        if jp_branch:
+            rec_lbl = _read_compiled_label(c1, "quick.rec-start")
+            alert_text = f"{rec_lbl} / GPS"
+        else:
+            alert_text = "REC / NO GPS FIX"
         draw_native_text(canvas, c4, text_font, alert_text, spec["bottom_clock"], ramp1, align="center")
 
     else:
@@ -442,18 +506,20 @@ def reference_screen(layout, data, bank, ids, segments, small):
 
 
 OPERATING_STATES = (
-    "single-vfo", "dual-watch", "memory", "dr",
-    "scope", "scope-nowf", "scan", "alert-rec",
+    "single-vfo", "dual-watch", "dual-watch-b", "memory", "dr",
+    "scope", "scope-41", "scope-nowf", "scan", "alert-rec",
 )
 STATE_TITLES = {
     "single-vfo": "1. Single VFO",
-    "dual-watch": "2. Dual Watch",
-    "memory": "3. Memory (MR)",
-    "dr": "4. D-STAR (DR)",
-    "scope": "5. Band Scope + WF",
-    "scope-nowf": "6. Band Scope (No WF)",
-    "scan": "7. Scan + Skip / ATT",
-    "alert-rec": "8. Low Batt + REC + No GPS",
+    "dual-watch": "2. Dual Watch (A MAIN · Y=184)",
+    "dual-watch-b": "3. Dual Watch (B MAIN · Y=119 · TSQL)",
+    "memory": "4. Memory (MR · Font 0 · TSQL)",
+    "dr": "5. D-STAR (DR · Fonts 0/4/1/3)",
+    "scope": "6. Band Scope + WF (31-bin)",
+    "scope-41": "7. Band Scope + WF (41-bin)",
+    "scope-nowf": "8. Band Scope (No WF)",
+    "scan": "9. Scan + Skip / ATT",
+    "alert-rec": "10. Low Batt + REC + No GPS",
 }
 LANGUAGES = ("english", "japanese-to-russian")
 
@@ -506,10 +572,14 @@ def comparisons(outdir, layout, modified, ids, layouts, small):
                 branch = "English" if language == "english" else "Russian"
                 for column, data in enumerate((layout.originals, modified)):
                     x = column * 332
-                    label = f"Stock · {state} · {branch}" if column == 0 else f"{theme} · {state} · {branch}"
+                    if language == "japanese-to-russian":
+                        col_branch = "Japanese" if column == 0 else "Russian"
+                    else:
+                        col_branch = "English"
+                    label = f"Stock · {state} · {col_branch}" if column == 0 else f"{theme} · {state} · {col_branch}"
                     title.text((x + 5, 5), label, font=small, fill="#d8cfc0")
                     board.paste(native_state_screen(layout, data, bank, ids[bank], layouts, small,
-                                                    state, language), (x, 24))
+                                                    state, language, is_stock=(column == 0)), (x, 24))
                 board.save(outdir / f"{state}-bank-{bank}-{language}.png")
                 if language == "english" and state in ("dual-watch", "scope"):
                     board.save(outdir / f"{state}-bank-{bank}.png")
@@ -534,10 +604,36 @@ def comparisons(outdir, layout, modified, ids, layouts, small):
     write_state_gallery(outdir, layout, modified, ids, layouts, small)
 
 
+class _ImgSrcCollector(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.sources = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag.lower() == "img":
+            for key, val in attrs:
+                if key.lower() == "src" and val:
+                    self.sources.append(val)
+
+
+def verify_gallery_links(html_path):
+    """Verify every relative <img src=...> referenced by state-gallery.html exists on disk."""
+    html_path = Path(html_path)
+    parser = _ImgSrcCollector()
+    parser.feed(html_path.read_text(encoding="utf-8"))
+    missing = [
+        src for src in parser.sources
+        if not src.startswith(("http://", "https://", "data:")) and not (html_path.parent / src).is_file()
+    ]
+    if missing:
+        raise FileNotFoundError(f"{html_path.name} references missing image(s): {missing}")
+    return parser.sources
+
+
 def write_state_gallery(outdir, layout, modified, ids, layouts, small):
-    """Build 1× native-resolution 8-state galleries for both banks and both display branches."""
+    """Build 1× native-resolution 10-state galleries for both banks and both display branches."""
     margin, gap, header_h, cap_h = 12, 12, 30, 22
-    cols, rows = 4, 2
+    cols, rows = 5, 2
     width = margin * 2 + cols * FRAME[0] + (cols - 1) * gap
     height = header_h + rows * (cap_h + FRAME[1]) + (rows - 1) * 16 + margin
 
@@ -579,8 +675,10 @@ def write_state_gallery(outdir, layout, modified, ids, layouts, small):
     extras = [
         ("status-strip-bank-0.png", "Status strip — Daylight / Teal (Bank 0)"),
         ("status-strip-bank-1.png", "Status strip — Night / Amber (Bank 1)"),
-        ("ui03-settings-chrome-bank-0.png", "Settings & Chrome — Daylight / Teal (Bank 0)"),
-        ("ui03-settings-chrome-bank-1.png", "Settings & Chrome — Night / Amber (Bank 1)"),
+        ("ui03-settings-bank-0.png", "Settings icons — Daylight / Teal (Bank 0)"),
+        ("ui03-settings-bank-1.png", "Settings icons — Night / Amber (Bank 1)"),
+        ("ui03-chrome-bank-0.png", "List, Audio, FM & Softkeys — Daylight / Teal (Bank 0)"),
+        ("ui03-chrome-bank-1.png", "List, Audio, FM & Softkeys — Night / Amber (Bank 1)"),
         ("ui05-scope-scan-bank-0.png", "Band Scope & Scan — Daylight / Teal (Bank 0)"),
         ("ui05-scope-scan-bank-1.png", "Band Scope & Scan — Night / Amber (Bank 1)"),
         ("waterfall-palettes.png", "Waterfall 256-entry RGB565 palettes"),

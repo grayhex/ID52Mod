@@ -161,6 +161,25 @@ class ID52VirtualLab:
         self.active_screen = "quick-menu"
         return f"quick-menu opened ({len(resolved.visible)} items)"
 
+    def _refresh_open_quick_menu(self) -> str:
+        """Re-resolve an open Quick Menu when language, SD, or GPS state changes."""
+        if self.active_screen != "quick-menu" or self.quick_menu_nav is None:
+            return ""
+        prev_item = self.quick_menu_nav.current()
+        prev_action_id = prev_item.action_id if prev_item is not None else None
+        prev_index = self.quick_menu_nav.cursor
+        resolved = resolve_quick_menu(DEFAULT_PRO_ORDER, self._radio_context())
+        nav = QuickMenuNavigator(resolved)
+        if prev_action_id is not None:
+            for idx, item in enumerate(resolved.visible):
+                if item.action_id == prev_action_id:
+                    nav.cursor = idx
+                    break
+            else:
+                nav.cursor = min(prev_index, max(0, len(resolved.visible) - 1))
+        self.quick_menu_nav = nav
+        return f" -> quick-menu refreshed ({len(resolved.visible)} items)"
+
     def _open_instant_replay(self, *, return_screen: str | None = None) -> str:
         if return_screen is not None:
             self.previous_screen = return_screen
@@ -248,7 +267,8 @@ class ID52VirtualLab:
                 elif self.recording_active:
                     self.active_screen = self.replay_ctrl.close_and_return()
                     replay_note = " -> replay-aborted:conflict-recording"
-            summary = f"sd present={self.sd_present} full={self.sd_full} rec={self.recording_active}{replay_note}"
+            qm_note = self._refresh_open_quick_menu()
+            summary = f"sd present={self.sd_present} full={self.sd_full} rec={self.recording_active}{replay_note}{qm_note}"
 
         elif kind == "gps":
             if "enabled" in p:
@@ -258,7 +278,8 @@ class ID52VirtualLab:
             if "lat" in p and "lon" in p:
                 self.gps_lat = float(p["lat"])
                 self.gps_lon = float(p["lon"])
-            summary = f"gps enabled={self.gps_enabled} fix={self.gps_fix}"
+            qm_note = self._refresh_open_quick_menu()
+            summary = f"gps enabled={self.gps_enabled} fix={self.gps_fix}{qm_note}"
 
         elif kind == "lock":
             if "key_locked" in p:
@@ -353,7 +374,7 @@ class ID52VirtualLab:
                     summary = "replay aborted -> conflict-recording"
                 else:
                     if p.get("resume"):
-                        self.replay_ctrl.paused = False
+                        self.replay_ctrl.resume()
                     st = self.replay_ctrl.advance(int(p.get("delta_ms", 1000)), live_rx_active=self._live_rx_active())
                     self.active_screen = self.replay_ctrl.active_screen
                     summary = f"replay advance -> {st} (pos={self.replay_ctrl.position_ms}ms)"
@@ -398,7 +419,8 @@ class ID52VirtualLab:
             if lang not in ("en", "ru"):
                 raise ValueError(f"Unsupported language {lang!r}")
             self.language = lang
-            summary = f"language={lang}"
+            qm_note = self._refresh_open_quick_menu()
+            summary = f"language={lang}{qm_note}"
 
         else:
             raise ValueError(f"Unsupported Virtual Lab event kind: {kind!r}")
@@ -442,6 +464,11 @@ class ID52VirtualLab:
             },
             "quick_menu": {
                 "open": bool(self.quick_menu_nav and self.quick_menu_nav.is_open),
+                "language": (
+                    self.quick_menu_nav.resolved.context.language
+                    if self.quick_menu_nav is not None
+                    else self.language
+                ),
                 "cursor": self.quick_menu_nav.cursor if self.quick_menu_nav else -1,
                 "selected_action": (
                     self.quick_menu_nav.current().action_id

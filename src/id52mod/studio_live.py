@@ -15,11 +15,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
 import json
 import threading
-from typing import Any, Sequence
+import time
+from typing import Any, Callable, Sequence
 
 from id52mod.channelbook import ChannelBook
 from id52mod.civ_telemetry import (
     CIV_CAPABILITY_MATRIX,
+    CIV_DEFAULT_HOST_ADDR,
+    CIV_DEFAULT_RADIO_ADDR,
     CivTelemetryPoller,
     CivTelemetrySample,
     CivTransport,
@@ -47,31 +50,88 @@ class LiveTelemetrySession:
         *,
         catalog: ChannelBook | None = None,
         fallback_entries: Sequence[LogEntry] = (),
+        use_demo_fallback: bool = False,
         history_len: int = 60,
+        clock_fn: Callable[[], float] | None = None,
     ):
         self.transport = transport
-        self.poller = CivTelemetryPoller(transport)
+        radio_addr = (
+            getattr(transport, "radio_addr", CIV_DEFAULT_RADIO_ADDR)
+            if transport is not None
+            else CIV_DEFAULT_RADIO_ADDR
+        )
+        host_addr = (
+            getattr(transport, "host_addr", CIV_DEFAULT_HOST_ADDR)
+            if transport is not None
+            else CIV_DEFAULT_HOST_ADDR
+        )
+        self.poller = CivTelemetryPoller(transport, radio_addr=radio_addr, host_addr=host_addr)
         self.catalog = catalog if catalog is not None else ChannelBook.from_memory_csv(build_synthetic_memory_csv())
-        if not fallback_entries:
+        if fallback_entries:
+            self.fallback_entries: tuple[LogEntry, ...] = tuple(fallback_entries)
+            self.fallback_source = "imported_log_fallback"
+        elif use_demo_fallback:
             _, default_fb = parse_qso_log_csv(build_synthetic_qso_log_csv())
-            self.fallback_entries: tuple[LogEntry, ...] = tuple(default_fb)
+            self.fallback_entries = tuple(default_fb)
+            self.fallback_source = "synthetic_demo_fallback"
         else:
-            self.fallback_entries = tuple(fallback_entries)
+            self.fallback_entries = ()
+            self.fallback_source = "imported_log_fallback"
         self.samples: deque[CivTelemetrySample] = deque(maxlen=history_len)
         self.rf_logger = RfEventLogger(capacity=128, min_active_ms=150, merge_gap_ms=3000)
         self._sample_seq = 0
-        self._clock_ms = 0
+        self._clock_fn: Callable[[], float] = clock_fn if clock_fn is not None else time.monotonic
+        self._t0: float = self._clock_fn()
+        self._last_ts_ms: int = -1
         self.fallback_active = transport is None
+        if self.fallback_active and self.fallback_entries:
+            self._populate_fallback_samples()
 
-    def poll_step(self, *, step_ms: int = 250) -> dict[str, Any]:
-        """Execute one read-only telemetry poll (or fall back cleanly when transport is absent)."""
-        self._clock_ms += max(1, step_ms)
+    def _next_timestamp_ms(self, step_ms: int | None) -> int:
+        if step_ms is not None:
+            base = 0 if self._last_ts_ms < 0 else self._last_ts_ms
+            ts = base + max(1, int(step_ms))
+        else:
+            ts = max(0, int(round((self._clock_fn() - self._t0) * 1000.0)))
+            if self._last_ts_ms >= 0 and ts < self._last_ts_ms:
+                ts = self._last_ts_ms
+        self._last_ts_ms = ts
+        return ts
+
+    def _populate_fallback_samples(self) -> list[CivTelemetrySample]:
+        loaded: list[CivTelemetrySample] = []
+        self.samples.clear()
+        for idx, entry in enumerate(self.fallback_entries):
+            sample = CivTelemetrySample(
+                sample_index=idx,
+                frequency_mhz=entry.frequency_mhz,
+                mode=entry.mode,
+                squelch_open=True,
+                smeter_relative_255=None,
+                latency_ms=None,
+                source=self.fallback_source,
+                complete=False,
+                missing_fields=("smeter", "live_civ_transport"),
+                receiver_attribution=f"log:{entry.receiver or 'unknown'}",
+            )
+            self.samples.append(sample)
+            loaded.append(sample)
+        return loaded
+
+    def poll_step(self, *, step_ms: int | None = None) -> dict[str, Any]:
+        """Execute one read-only telemetry poll (or return consistent imported/demo fallback records)."""
         if self.transport is None:
             self.fallback_active = True
-            rep = self.poller.poll_or_fallback(fallback_entries=self.fallback_entries)
-            return {"mode": "fallback", "report": asdict(rep)}
+            loaded = self._populate_fallback_samples() if not self.samples and self.fallback_entries else list(self.samples)
+            return {
+                "mode": "fallback",
+                "source": self.fallback_source,
+                "samples_count": len(loaded),
+                "samples": [asdict(s) for s in loaded],
+            }
 
         self.fallback_active = False
+        ts_ms = self._next_timestamp_ms(step_ms)
         sample = self.poller.poll_once(self._sample_seq)
         self._sample_seq += 1
         self.samples.append(sample)
@@ -82,27 +142,28 @@ class LiveTelemetrySession:
             raw_sm = encode_smeter_byte(seg, squelch_seg0_blank=not sq, active_visible=sq or seg > 0)
             self.rf_logger.ingest(
                 RxObservation(
-                    timestamp_ms=self._clock_ms,
+                    timestamp_ms=ts_ms,
                     receiver="A",
                     frequency_hz=int(round(sample.frequency_mhz * 1_000_000)),
                     mode=sample.mode,
                     raw_smeter_byte=raw_sm,
                 )
             )
-        return {"mode": "live", "sample": asdict(sample)}
+        return {"mode": "live", "timestamp_ms": ts_ms, "sample": asdict(sample)}
 
     def run_owner_benchmark(self, *, sample_count: int = 20, step_ms: int = 200) -> dict[str, Any]:
         """Measure latency, completeness, missing fields, and transport recovery across N read-only polls."""
         if sample_count <= 0:
             raise ValueError("sample_count must be positive")
         if self.transport is None:
-            rep = self.poller.poll_or_fallback(fallback_entries=self.fallback_entries)
+            loaded = self._populate_fallback_samples() if not self.samples and self.fallback_entries else list(self.samples)
             return {
                 "notice": LIVE_SAFETY_NOTICE,
-                "source": "imported_log_fallback",
+                "source": self.fallback_source,
                 "readonly_commands_only": True,
                 "writes_sent": 0,
-                "fallback_report": asdict(rep),
+                "sample_count": len(loaded),
+                "samples": [asdict(s) for s in loaded],
             }
 
         batch: list[CivTelemetrySample] = []
@@ -159,6 +220,7 @@ class LiveTelemetrySession:
         return {
             "notice": LIVE_SAFETY_NOTICE,
             "fallback_active": self.fallback_active,
+            "data_source": self.fallback_source if self.fallback_active else (latest.source if latest else "live"),
             "transport": transport_status,
             "latest_sample": asdict(latest) if latest else None,
             "matched_channel_names": matched_ch,

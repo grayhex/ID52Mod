@@ -19,7 +19,7 @@
       <stop offset="0%" stop-color="#8f4e16"/><stop offset="100%" stop-color="#432610"/>
     </linearGradient>
     <linearGradient id="sel-row" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#87caff"/><stop offset="100%" stop-color="#5bb4e8"/>
+      <stop offset="0%" stop-color="#9cd7ff"/><stop offset="100%" stop-color="#5ab3ee"/>
     </linearGradient>
     <g id="status-icons-night">
       <rect x="4" y="5" width="24" height="12" rx="2" fill="#181b1f" stroke="#f5a623" stroke-width="1.3"/>
@@ -139,6 +139,7 @@
     <text class="badge" x="26.5" y="38.5" text-anchor="middle" fill="#ffffff">MAIN</text>
     <text class="ui-sm" x="55" y="39" fill="#142024">FM</text>
     <text class="ui-sm" x="112" y="39" fill="#142024">D-</text>
+    <text class="ui-sm" x="142" y="39" fill="#142024">TSQL</text>
     <text class="freq" x="14" y="108" fill="#142024">145.625</text>
     <text class="ui" x="160" y="149" text-anchor="middle" fill="#475a5e">РЕПИТЕР 2М</text>
     <g fill="#14877c">
@@ -156,8 +157,8 @@
     <text class="ui" x="313" y="202" text-anchor="end" fill="#142024">012</text>
   </g>
 
-  <!-- 4. Settings (SET) Russian List Menu (Night / Amber) -->
-  <text class="cap" x="362" y="338" fill="#f5a623">Settings (SET) · UI-03 Icons + UI-04 Russian</text>
+  <!-- 4. Settings (SET) Russian List Menu (Night / Amber · stock cyan-blue selected bar) -->
+  <text class="cap" x="362" y="338" fill="#f5a623">Settings (SET) · UI-03 + UI-04 (stock blue sel.)</text>
   <g transform="translate(362 348)">
     <rect width="320" height="280" rx="4" fill="#000000" stroke="#2a2e33"/>
     <rect width="320" height="32" fill="#22252b"/>

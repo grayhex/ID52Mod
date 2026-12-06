@@ -279,6 +279,10 @@ def build_readonly_frame(
 def parse_civ_frame(frame: bytes) -> CivFrame:
     if len(frame) < 6 or not frame.startswith(CIV_PREAMBLE) or frame[-1] != CIV_EOM:
         raise ValueError(f"Malformed CI-V frame: {frame.hex()}")
+    if CIV_EOM in frame[:-1]:
+        raise ValueError(f"Embedded 0xFD terminator inside CI-V frame: {frame.hex()}")
+    if CIV_PREAMBLE in frame[2:]:
+        raise ValueError(f"Embedded 0xFE 0xFE preamble inside CI-V frame: {frame.hex()}")
     dst = frame[2]
     src = frame[3]
     cmd = frame[4]
@@ -286,6 +290,25 @@ def parse_civ_frame(frame: bytes) -> CivFrame:
     if cmd in (0x15, 0x19) and len(rest) >= 1:
         return CivFrame(dst=dst, src=src, cmd=cmd, sub=rest[0], data=rest[1:])
     return CivFrame(dst=dst, src=src, cmd=cmd, sub=None, data=rest)
+
+
+def validate_readonly_query_frame(frame: bytes) -> tuple[CivFrame, bytes]:
+    """Validate an entire outgoing read-only CI-V query frame and return (parsed, canonical_bytes).
+
+    Blocks non-allowlisted commands, unexpected extra payload bytes, and concatenated/embedded
+    frames (e.g. a read query concatenated with a prohibited PTT or retune frame).
+    """
+    try:
+        req = parse_civ_frame(frame)
+    except ValueError as exc:
+        raise CivWriteBlockedError(f"Invalid or concatenated outgoing CI-V frame rejected: {exc}") from exc
+    assert_readonly_command(req.cmd, req.sub)
+    canonical = build_readonly_frame(req.cmd, req.sub, radio_addr=req.dst, host_addr=req.src)
+    if req.data or frame != canonical:
+        raise CivWriteBlockedError(
+            f"Outgoing read-only CI-V query contains unexpected payload/extra bytes: {frame.hex()}"
+        )
+    return req, canonical
 
 
 class MockCivTransport:
@@ -318,11 +341,12 @@ class MockCivTransport:
         self.call_count = 0
 
     def exchange(self, frame: bytes) -> tuple[bytes | None, float]:
-        req = parse_civ_frame(frame)
-        # Defense-in-depth: even the mock transport rejects non-allowlisted commands.
-        assert_readonly_command(req.cmd, req.sub)
+        # Defense-in-depth: validate the complete outgoing frame before processing.
+        req, _ = validate_readonly_query_frame(frame)
         self.call_count += 1
         latency = round(self.base_latency_ms + (self.call_count % 3) * 1.5, 2)
+        if req.dst != self.radio_addr:
+            return None, latency
         if self.drop_every_n > 0 and (self.call_count % self.drop_every_n == 0):
             return None, latency
         if (req.cmd, req.sub) in self.nak_commands:
@@ -557,14 +581,10 @@ class SerialCivTransport:
 
     @staticmethod
     def _default_pyserial_factory(port: str, baudrate: int, timeout_s: float) -> SerialPortLike:
-        try:
-            import serial  # type: ignore[import-not-found]
-        except ImportError as exc:
-            raise RuntimeError(
-                "pyserial is required for live USB serial CI-V access (`pip install pyserial`). "
-                "Use --mock for offline testing without hardware."
-            ) from exc
-        return serial.Serial(port=port, baudrate=baudrate, bytesize=8, parity="N", stopbits=1, timeout=timeout_s)
+        raise RuntimeError(
+            "Live hardware USB serial access is disabled during the offline phase (AGENTS.md). "
+            "Use MockCivTransport or pass an injected mock port_factory for offline testing."
+        )
 
     def connect(self) -> None:
         if self._port is not None and getattr(self._port, "is_open", False):
@@ -614,9 +634,8 @@ class SerialCivTransport:
         return None
 
     def exchange(self, frame: bytes) -> tuple[bytes | None, float]:
-        # Defense-in-depth: validate read-only allowlist BEFORE touching the serial port.
-        req = parse_civ_frame(frame)
-        assert_readonly_command(req.cmd, req.sub)
+        # Defense-in-depth: validate complete outgoing frame and emit ONLY canonical bytes.
+        _, outgoing = validate_readonly_query_frame(frame)
 
         t0 = time.perf_counter()
         if not self.connected or self._port is None:
@@ -634,7 +653,7 @@ class SerialCivTransport:
         assert self._port is not None
         try:
             self._port.reset_input_buffer()
-            self._port.write(frame)
+            self._port.write(outgoing)
             self.queries_sent += 1
             # Discard up to 2 local CI-V echo frames before returning the radio's response.
             for _ in range(3):

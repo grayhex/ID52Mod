@@ -1,9 +1,11 @@
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "tools"))
 
 from id52mod.channelbook import (
     ChannelBook,
@@ -18,6 +20,7 @@ from id52mod.companion_io import (
     build_synthetic_nmea_log,
     parse_memory_csv,
     parse_nmea_log,
+    read_csv_text_strict,
 )
 
 
@@ -199,6 +202,44 @@ class ChannelBookAndLocationTests(unittest.TestCase):
             validate_coordinates(95.0, 0.0)
         with self.assertRaises(ValueError):
             plan_channels_by_location(book, origin_lat=55.0, origin_lon=37.0, radius_km=-5.0)
+
+    def test_cp932_non_latin_csv_preserved_and_invalid_encoding_rejected(self):
+        import id52_companion
+
+        cp932_csv = (
+            "Group No,Group Name,CH No,Name,Frequency,DUP,Offset,TS,Mode,SKIP\n"
+            "00,Tokyo,00,東京,145.500000,OFF,0.000000,20kHz,FM,OFF\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "tokyo_cp932.csv"
+            out = root / "tokyo_out.csv"
+            src.write_bytes(cp932_csv.encode("cp932"))
+
+            # Strict auto-detection decodes CP932 cleanly without U+FFFD replacement.
+            text, detected = read_csv_text_strict(src, encoding="auto")
+            self.assertEqual(detected, "cp932")
+            self.assertIn("東京", text)
+            self.assertNotIn("\ufffd", text)
+
+            # CLI channelbook export preserves 東京 verbatim.
+            rc = id52_companion.main(["channelbook", "--csv", str(src), "--export-csv", str(out)])
+            self.assertEqual(rc, 0)
+            exported_text = out.read_text(encoding="utf-8")
+            self.assertIn("東京", exported_text)
+            self.assertNotIn("\ufffd", exported_text)
+
+            # Explicitly requesting UTF-8 on CP932 bytes fails cleanly instead of corrupting names.
+            with self.assertRaises(ValueError):
+                read_csv_text_strict(src, encoding="utf-8-sig")
+            with self.assertRaises(SystemExit):
+                id52_companion.main(["channelbook", "--csv", str(src), "--encoding", "utf-8-sig"])
+
+            # Invalid undecodable bytes fail cleanly even in auto mode.
+            broken = root / "broken.csv"
+            broken.write_bytes(b"Name,Frequency\n\x80\x81\x01,145.500\n")
+            with self.assertRaises(ValueError):
+                read_csv_text_strict(broken, encoding="auto")
 
 
 if __name__ == "__main__":

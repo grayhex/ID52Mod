@@ -34,6 +34,7 @@ from id52mod.companion_io import (
     inspect_sd_directory,
     parse_nmea_log,
     parse_qso_log_csv,
+    read_csv_text_strict,
     scan_wav_recordings,
 )
 from id52mod.studio import RFActivityStudio
@@ -53,7 +54,10 @@ def _cmd_studio(args: argparse.Namespace) -> int:
         studio.import_gps_fixes(parse_nmea_log(build_synthetic_nmea_log()).fixes)
     else:
         for csv_file in args.logs or []:
-            text = Path(csv_file).read_text(encoding="utf-8-sig", errors="replace")
+            try:
+                text, _ = read_csv_text_strict(csv_file, encoding=args.encoding)
+            except ValueError as exc:
+                raise SystemExit(f"Error: {exc}") from exc
             _, entries = parse_qso_log_csv(text, source_kind="qso_log")
             studio.import_entries(entries)
         for gps_file in args.gps or []:
@@ -81,15 +85,20 @@ def _cmd_studio(args: argparse.Namespace) -> int:
 
 
 def _cmd_channelbook(args: argparse.Namespace) -> int:
+    source_encoding = "synthetic"
     if args.synthetic:
         book = ChannelBook.from_memory_csv(build_synthetic_memory_csv())
     else:
         if not args.csv:
             raise SystemExit("Error: provide --csv PATH or pass --synthetic")
-        text = Path(args.csv).read_text(encoding="utf-8-sig", errors="replace")
+        try:
+            text, source_encoding = read_csv_text_strict(args.csv, encoding=args.encoding)
+        except ValueError as exc:
+            raise SystemExit(f"Error: {exc}") from exc
         book = ChannelBook.from_memory_csv(text)
     issues = book.validate()
     result = {
+        "source_encoding": source_encoding,
         "channel_count": len(book),
         "validation_issues": [asdict(i) for i in issues],
         "search_matches": [asdict(e) for e in book.search(args.query or "")],
@@ -99,7 +108,7 @@ def _cmd_channelbook(args: argparse.Namespace) -> int:
         out_csv.parent.mkdir(parents=True, exist_ok=True)
         out_csv.write_text(book.export_compatible_csv(strict=False), encoding="utf-8")
         result["exported_csv"] = str(out_csv)
-    print(json.dumps(result, indent=2))
+    print(json.dumps(result, indent=2, ensure_ascii=False))
     return 0
 
 
@@ -110,7 +119,11 @@ def _cmd_plan_location(args: argparse.Namespace) -> int:
     else:
         if not args.csv:
             raise SystemExit("Error: provide --csv PATH or pass --synthetic")
-        book = ChannelBook.from_memory_csv(Path(args.csv).read_text(encoding="utf-8-sig", errors="replace"))
+        try:
+            csv_text, _ = read_csv_text_strict(args.csv, encoding=args.encoding)
+        except ValueError as exc:
+            raise SystemExit(f"Error: {exc}") from exc
+        book = ChannelBook.from_memory_csv(csv_text)
         fixes = parse_nmea_log(Path(args.gps).read_text(encoding="utf-8", errors="replace")).fixes if args.gps else ()
 
     plan = plan_channels_by_location(
@@ -148,9 +161,14 @@ def _cmd_discovery(args: argparse.Namespace) -> int:
     else:
         if not args.log or not args.catalog:
             raise SystemExit("Error: provide both --log PATH and --catalog PATH, or pass --synthetic")
-        _, entries = parse_qso_log_csv(Path(args.log).read_text(encoding="utf-8-sig", errors="replace"))
+        try:
+            log_text, _ = read_csv_text_strict(args.log, encoding=args.encoding)
+            cat_text, _ = read_csv_text_strict(args.catalog, encoding=args.encoding)
+        except ValueError as exc:
+            raise SystemExit(f"Error: {exc}") from exc
+        _, entries = parse_qso_log_csv(log_text)
         studio.import_entries(entries)
-        book = ChannelBook.from_memory_csv(Path(args.catalog).read_text(encoding="utf-8-sig", errors="replace"))
+        book = ChannelBook.from_memory_csv(cat_text)
         if args.wav_dir:
             studio.import_wavs(scan_wav_recordings(Path(args.wav_dir)))
 
@@ -237,12 +255,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_st.add_argument("--wav-dir", help="Local VoiceRec WAV directory.")
     p_st.add_argument("--wav-tol", type=float, default=5.0)
     p_st.add_argument("--gps-tol", type=float, default=60.0)
+    p_st.add_argument("--encoding", default="auto", help="CSV input encoding (default: auto [utf-8-sig, cp932]).")
     p_st.add_argument("--out", required=True, help="Output directory for studio.html and activity.csv.")
     p_st.set_defaults(func=_cmd_studio)
 
     p_cb = sub.add_parser("channelbook", help="ST-03: Validate, search, and export a ChannelBook CSV subset.")
     p_cb.add_argument("--synthetic", action="store_true")
     p_cb.add_argument("--csv", help="Input memory CSV.")
+    p_cb.add_argument("--encoding", default="auto", help="CSV input encoding (default: auto [utf-8-sig, cp932]).")
     p_cb.add_argument("--query", default="")
     p_cb.add_argument("--export-csv", help="Optional CS-52-compatible CSV export path.")
     p_cb.set_defaults(func=_cmd_channelbook)
@@ -250,6 +270,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_loc = sub.add_parser("plan-location", help="ST-04: Radius-based offline channel planner.")
     p_loc.add_argument("--synthetic", action="store_true")
     p_loc.add_argument("--csv", help="Input memory CSV.")
+    p_loc.add_argument("--encoding", default="auto", help="CSV input encoding (default: auto [utf-8-sig, cp932]).")
     p_loc.add_argument("--gps", help="Optional NMEA GPS log for origin fix.")
     p_loc.add_argument("--lat", type=float, default=None)
     p_loc.add_argument("--lon", type=float, default=None)
@@ -260,6 +281,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_disc.add_argument("--synthetic", action="store_true")
     p_disc.add_argument("--log", help="QSO/RX log CSV.")
     p_disc.add_argument("--catalog", help="ChannelBook memory CSV.")
+    p_disc.add_argument("--encoding", default="auto", help="CSV input encoding (default: auto [utf-8-sig, cp932]).")
     p_disc.add_argument("--wav-dir", help="Optional VoiceRec WAV folder.")
     p_disc.set_defaults(func=_cmd_discovery)
 

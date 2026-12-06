@@ -251,13 +251,9 @@ def render_smeter_pro_preview(
         "hist_bg": "#eef3f2" if day else "#15181c",
         "hist_border": "#8ba5a4" if day else "#5a5041",
     }
-    if font_path and Path(font_path).is_file():
-        font_big = ImageFont.truetype(str(font_path), 40)
-        font_med = ImageFont.truetype(str(font_path), 28)
-        font_small = ImageFont.truetype(str(font_path), 10)
-        font_badge = ImageFont.truetype(str(font_path), 11)
-    else:
-        font_big = font_med = font_small = font_badge = ImageFont.load_default()
+    from .preview_fonts import load_preview_font_set
+
+    font_big, font_med, font_small, font_badge = load_preview_font_set(font_path, (40, 28, 10, 11))
 
     canvas = Image.new("RGB", FRAME_SIZE, colors["bg"])
     draw = ImageDraw.Draw(canvas)
