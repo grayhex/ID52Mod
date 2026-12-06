@@ -113,6 +113,29 @@ class StudioAndDiscoveryTests(unittest.TestCase):
             report_after = studio.discovery_report(catalog)
             self.assertEqual(report_after.unknown_discoveries, ())
 
+    def test_ambiguous_wav_match_across_competing_frequencies_stays_unresolved(self):
+        # P2 regression: simultaneous A/B entries at 145.500 & 433.500 MHz must NOT arbitrarily
+        # assign a timestamp-matched WAV to 145.500 MHz.
+        dual_csv = (
+            "Date/Time,Band,Freq(MHz),Mode,Duration(s)\n"
+            "2026/12/06 14:00:00,A,145.500,FM,12\n"
+            "2026/12/06 14:00:00,B,433.500,FM,15\n"
+        )
+        _, entries = parse_qso_log_csv(dual_csv)
+        studio = RFActivityStudio(wav_tolerance_s=5.0)
+        studio.import_entries(entries)
+        with tempfile.TemporaryDirectory() as tmp:
+            wav = inspect_wav_file(_make_wav(Path(tmp) / "20261206" / "20261206_140000.wav", 2.0))
+            studio.import_wavs([wav])
+            for sess in studio.sessions():
+                self.assertIsNone(sess.linked_wav)
+            clips = studio.recent_replay_index()
+            self.assertEqual(len(clips), 1)
+            self.assertIsNone(clips[0].linked_frequency_mhz)
+            self.assertIn("Ambiguous", clips[0].metadata_limitation)
+            self.assertIn("145.5000", clips[0].metadata_limitation)
+            self.assertIn("433.5000", clips[0].metadata_limitation)
+
 
 if __name__ == "__main__":
     unittest.main()
