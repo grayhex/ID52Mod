@@ -1,0 +1,479 @@
+"""ST-06: Read-only CI-V telemetry feasibility model, command matrix, and mocked poller.
+
+Baseline: Original Icom ID-52A / ID-52E CI-V Reference Guide (default address 0xA6).
+Strictly read-only:
+- Only documented read queries (0x03 frequency, 0x04 mode, 0x15 0x01 squelch, 0x15 0x02 S-meter,
+  0x19 0x00 transceiver ID) are permitted.
+- All TX/PTT (0x1C), retuning (0x00/0x05/0x06/0x07/0x08/0x0E), settings writes (0x14/0x16/0x1A),
+  and undocumented commands are hard-blocked with CivWriteBlockedError.
+- Falls back cleanly to imported ST-01 logs when live transport is absent or unavailable.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Protocol, Sequence
+
+from id52mod.companion_io import LogEntry
+
+CIV_PREAMBLE = b"\xfe\xfe"
+CIV_EOM = 0xFD
+CIV_OK = 0xFB
+CIV_NG = 0xFA
+CIV_DEFAULT_RADIO_ADDR = 0xA6
+CIV_DEFAULT_HOST_ADDR = 0xE0
+
+READONLY_ALLOWLIST: frozenset[tuple[int, int | None]] = frozenset(
+    {
+        (0x03, None),  # Read operating frequency
+        (0x04, None),  # Read operating mode
+        (0x15, 0x01),  # Read squelch status (noise/S-meter SQL)
+        (0x15, 0x02),  # Read relative S-meter level (0000..0255 BCD)
+        (0x19, 0x00),  # Read transceiver ID
+    }
+)
+
+CIV_MODE_TABLE: dict[int, str] = {
+    0x02: "AM",
+    0x05: "FM",
+    0x06: "WFM",
+    0x17: "DV",
+}
+
+CIV_CAPABILITY_MATRIX: tuple[dict, ...] = (
+    {
+        "cmd": "0x03",
+        "sub": None,
+        "name": "Read operating frequency",
+        "direction": "read-only",
+        "allowed_in_readonly_mode": True,
+        "notes": "5-byte LSB-first BCD in Hz; reports active MAIN band on ID-52A/E.",
+    },
+    {
+        "cmd": "0x04",
+        "sub": None,
+        "name": "Read operating mode",
+        "direction": "read-only",
+        "allowed_in_readonly_mode": True,
+        "notes": "Mode byte (0x02 AM, 0x05 FM, 0x06 WFM, 0x17 DV) + filter byte.",
+    },
+    {
+        "cmd": "0x15",
+        "sub": "0x01",
+        "name": "Read squelch status",
+        "direction": "read-only",
+        "allowed_in_readonly_mode": True,
+        "notes": "0x00 = closed, 0x01 = open (active band only; Dual-Watch SUB attribution requires hardware verification).",
+    },
+    {
+        "cmd": "0x15",
+        "sub": "0x02",
+        "name": "Read S-meter level",
+        "direction": "read-only",
+        "allowed_in_readonly_mode": True,
+        "notes": "2-byte BCD 0000..0255 relative scale only (NOT calibrated dBm).",
+    },
+    {
+        "cmd": "0x19",
+        "sub": "0x00",
+        "name": "Read transceiver ID",
+        "direction": "read-only",
+        "allowed_in_readonly_mode": True,
+        "notes": "Returns configured CI-V address (default 0xA6 for original ID-52A/E).",
+    },
+    {
+        "cmd": "0x05",
+        "sub": None,
+        "name": "Set operating frequency (retune)",
+        "direction": "write",
+        "allowed_in_readonly_mode": False,
+        "notes": "HARD-BLOCKED: no automatic retuning in companion read-only telemetry.",
+    },
+    {
+        "cmd": "0x06",
+        "sub": None,
+        "name": "Set operating mode",
+        "direction": "write",
+        "allowed_in_readonly_mode": False,
+        "notes": "HARD-BLOCKED: mutates radio operating mode.",
+    },
+    {
+        "cmd": "0x07",
+        "sub": None,
+        "name": "Select VFO / swap MAIN-SUB",
+        "direction": "write",
+        "allowed_in_readonly_mode": False,
+        "notes": "HARD-BLOCKED: changes receiver selection on radio.",
+    },
+    {
+        "cmd": "0x0E",
+        "sub": None,
+        "name": "Scan start / stop",
+        "direction": "write",
+        "allowed_in_readonly_mode": False,
+        "notes": "HARD-BLOCKED: mutates radio scan state.",
+    },
+    {
+        "cmd": "0x14",
+        "sub": "*",
+        "name": "Set audio / RF / squelch levels",
+        "direction": "write",
+        "allowed_in_readonly_mode": False,
+        "notes": "HARD-BLOCKED: mutates radio settings.",
+    },
+    {
+        "cmd": "0x1A",
+        "sub": "*",
+        "name": "Memory / menu settings read-write",
+        "direction": "mixed/write",
+        "allowed_in_readonly_mode": False,
+        "notes": "HARD-BLOCKED in telemetry mode to prevent accidental NVRAM/settings writes.",
+    },
+    {
+        "cmd": "0x1C",
+        "sub": "0x00",
+        "name": "Transmit / PTT control",
+        "direction": "tx-control",
+        "allowed_in_readonly_mode": False,
+        "notes": "HARD-BLOCKED: PTT and transmit commands are strictly prohibited.",
+    },
+)
+
+
+class CivWriteBlockedError(ValueError):
+    """Raised whenever a non-allowlisted, write, retune, or PTT CI-V command is attempted."""
+
+
+@dataclass(frozen=True)
+class CivFrame:
+    dst: int
+    src: int
+    cmd: int
+    sub: int | None
+    data: bytes
+
+
+@dataclass(frozen=True)
+class CivTelemetrySample:
+    sample_index: int
+    source: str  # "civ_live_mock" or "imported_log_fallback"
+    frequency_mhz: float | None
+    mode: str | None
+    squelch_open: bool | None
+    smeter_relative_255: int | None
+    receiver_attribution: str
+    latency_ms: float | None
+    complete: bool
+    missing_fields: tuple[str, ...]
+    timestamp_iso: str | None = None
+
+
+@dataclass(frozen=True)
+class CivPollReport:
+    samples: tuple[CivTelemetrySample, ...]
+    source: str
+    total_polls: int
+    complete_polls: int
+    missing_sample_count: int
+    latency_min_ms: float | None
+    latency_avg_ms: float | None
+    latency_max_ms: float | None
+    receiver_attribution_note: str
+
+
+class CivTransport(Protocol):
+    def exchange(self, frame: bytes) -> tuple[bytes | None, float]:
+        """Send a CI-V frame and return (response_frame_or_None_on_timeout, latency_ms)."""
+
+
+def encode_bcd_frequency_hz(freq_hz: int) -> bytes:
+    """Encode a 0..9,999,999,999 Hz frequency into 5-byte LSB-first Icom CI-V BCD."""
+    if not isinstance(freq_hz, int) or not (0 <= freq_hz <= 9_999_999_999):
+        raise ValueError(f"Frequency Hz out of 10-digit BCD range: {freq_hz!r}")
+    digits = f"{freq_hz:010d}"
+    out = bytearray(5)
+    # Byte 0 holds 10 Hz (high nibble) + 1 Hz (low nibble) -> digits[8], digits[9]
+    for i in range(5):
+        hi = int(digits[8 - 2 * i])
+        lo = int(digits[9 - 2 * i])
+        out[i] = (hi << 4) | lo
+    return bytes(out)
+
+
+def decode_bcd_frequency_hz(data: bytes) -> int:
+    """Decode a 5-byte LSB-first Icom CI-V BCD frequency payload into Hz."""
+    if len(data) != 5:
+        raise ValueError(f"Expected 5 BCD frequency bytes, got {len(data)}")
+    freq_hz = 0
+    mult = 1
+    for b in data:
+        lo = b & 0x0F
+        hi = (b >> 4) & 0x0F
+        if lo > 9 or hi > 9:
+            raise ValueError(f"Invalid BCD byte 0x{b:02x}")
+        freq_hz += lo * mult
+        mult *= 10
+        freq_hz += hi * mult
+        mult *= 10
+    return freq_hz
+
+
+def encode_bcd_u16(value: int) -> bytes:
+    """Encode 0..9999 as 2-byte big-endian BCD (used by CI-V 0x15 0x02 S-meter 0000..0255)."""
+    if not (0 <= value <= 9999):
+        raise ValueError(f"BCD u16 value out of range: {value}")
+    s = f"{value:04d}"
+    return bytes([(int(s[0]) << 4) | int(s[1]), (int(s[2]) << 4) | int(s[3])])
+
+
+def decode_bcd_u16(data: bytes) -> int:
+    if len(data) != 2:
+        raise ValueError(f"Expected 2 BCD bytes, got {len(data)}")
+    val = 0
+    for b in data:
+        hi = (b >> 4) & 0x0F
+        lo = b & 0x0F
+        if hi > 9 or lo > 9:
+            raise ValueError(f"Invalid BCD byte 0x{b:02x}")
+        val = val * 100 + hi * 10 + lo
+    return val
+
+
+def decode_civ_mode(data: bytes) -> str:
+    if not data:
+        raise ValueError("Empty mode payload")
+    base = CIV_MODE_TABLE.get(data[0], f"UNKNOWN(0x{data[0]:02x})")
+    if len(data) >= 2 and data[1] == 0x02 and base in ("FM", "AM"):
+        return f"{base}-N"
+    return base
+
+
+def assert_readonly_command(cmd: int, sub: int | None = None) -> None:
+    """Enforce strict read-only CI-V allowlist; reject TX, retune, write, and undocumented commands."""
+    if (cmd, sub) not in READONLY_ALLOWLIST:
+        sub_txt = f" sub=0x{sub:02x}" if sub is not None else ""
+        raise CivWriteBlockedError(
+            f"CI-V command 0x{cmd:02x}{sub_txt} is blocked in read-only telemetry mode "
+            "(no PTT, retuning, settings writes, or undocumented commands permitted)."
+        )
+
+
+def build_readonly_frame(
+    cmd: int,
+    sub: int | None = None,
+    *,
+    radio_addr: int = CIV_DEFAULT_RADIO_ADDR,
+    host_addr: int = CIV_DEFAULT_HOST_ADDR,
+) -> bytes:
+    """Build a read-only CI-V query frame after checking the strict command allowlist."""
+    assert_readonly_command(cmd, sub)
+    body = bytearray([0xFE, 0xFE, radio_addr & 0xFF, host_addr & 0xFF, cmd & 0xFF])
+    if sub is not None:
+        body.append(sub & 0xFF)
+    body.append(CIV_EOM)
+    return bytes(body)
+
+
+def parse_civ_frame(frame: bytes) -> CivFrame:
+    if len(frame) < 6 or not frame.startswith(CIV_PREAMBLE) or frame[-1] != CIV_EOM:
+        raise ValueError(f"Malformed CI-V frame: {frame.hex()}")
+    dst = frame[2]
+    src = frame[3]
+    cmd = frame[4]
+    rest = frame[5:-1]
+    if cmd in (0x15, 0x19) and len(rest) >= 1:
+        return CivFrame(dst=dst, src=src, cmd=cmd, sub=rest[0], data=rest[1:])
+    return CivFrame(dst=dst, src=src, cmd=cmd, sub=None, data=rest)
+
+
+class MockCivTransport:
+    """Deterministic mocked ID-52A/E CI-V transport for offline feasibility & latency testing."""
+
+    def __init__(
+        self,
+        *,
+        radio_addr: int = CIV_DEFAULT_RADIO_ADDR,
+        host_addr: int = CIV_DEFAULT_HOST_ADDR,
+        frequency_hz: int = 145_500_000,
+        mode_byte: int = 0x05,
+        filter_byte: int = 0x01,
+        squelch_open: bool = True,
+        smeter_255: int = 140,
+        base_latency_ms: float = 12.5,
+        drop_every_n: int = 0,
+        nak_commands: frozenset[tuple[int, int | None]] = frozenset(),
+    ):
+        self.radio_addr = radio_addr
+        self.host_addr = host_addr
+        self.frequency_hz = frequency_hz
+        self.mode_byte = mode_byte
+        self.filter_byte = filter_byte
+        self.squelch_open = squelch_open
+        self.smeter_255 = smeter_255
+        self.base_latency_ms = base_latency_ms
+        self.drop_every_n = drop_every_n
+        self.nak_commands = nak_commands
+        self.call_count = 0
+
+    def exchange(self, frame: bytes) -> tuple[bytes | None, float]:
+        req = parse_civ_frame(frame)
+        # Defense-in-depth: even the mock transport rejects non-allowlisted commands.
+        assert_readonly_command(req.cmd, req.sub)
+        self.call_count += 1
+        latency = round(self.base_latency_ms + (self.call_count % 3) * 1.5, 2)
+        if self.drop_every_n > 0 and (self.call_count % self.drop_every_n == 0):
+            return None, latency
+        if (req.cmd, req.sub) in self.nak_commands:
+            return bytes([0xFE, 0xFE, self.host_addr, self.radio_addr, CIV_NG, CIV_EOM]), latency
+
+        if req.cmd == 0x03:
+            payload = encode_bcd_frequency_hz(self.frequency_hz)
+            resp = bytes([0xFE, 0xFE, self.host_addr, self.radio_addr, 0x03]) + payload + bytes([CIV_EOM])
+        elif req.cmd == 0x04:
+            resp = bytes([0xFE, 0xFE, self.host_addr, self.radio_addr, 0x04, self.mode_byte, self.filter_byte, CIV_EOM])
+        elif req.cmd == 0x15 and req.sub == 0x01:
+            val = 0x01 if self.squelch_open else 0x00
+            resp = bytes([0xFE, 0xFE, self.host_addr, self.radio_addr, 0x15, 0x01, val, CIV_EOM])
+        elif req.cmd == 0x15 and req.sub == 0x02:
+            payload = encode_bcd_u16(self.smeter_255)
+            resp = bytes([0xFE, 0xFE, self.host_addr, self.radio_addr, 0x15, 0x02]) + payload + bytes([CIV_EOM])
+        elif req.cmd == 0x19 and req.sub == 0x00:
+            resp = bytes([0xFE, 0xFE, self.host_addr, self.radio_addr, 0x19, 0x00, self.radio_addr, CIV_EOM])
+        else:
+            resp = bytes([0xFE, 0xFE, self.host_addr, self.radio_addr, CIV_NG, CIV_EOM])
+        return resp, latency
+
+
+class CivTelemetryPoller:
+    """Read-only CI-V telemetry poller with latency/missing-sample metrics and ST-01 log fallback."""
+
+    def __init__(
+        self,
+        transport: CivTransport | None = None,
+        *,
+        radio_addr: int = CIV_DEFAULT_RADIO_ADDR,
+        host_addr: int = CIV_DEFAULT_HOST_ADDR,
+    ):
+        self.transport = transport
+        self.radio_addr = radio_addr
+        self.host_addr = host_addr
+
+    def _query(self, cmd: int, sub: int | None = None) -> tuple[CivFrame | None, float]:
+        assert self.transport is not None
+        frame = build_readonly_frame(cmd, sub, radio_addr=self.radio_addr, host_addr=self.host_addr)
+        raw, latency_ms = self.transport.exchange(frame)
+        if raw is None:
+            return None, latency_ms
+        parsed = parse_civ_frame(raw)
+        if parsed.cmd == CIV_NG or parsed.cmd != cmd or (sub is not None and parsed.sub != sub):
+            return None, latency_ms
+        return parsed, latency_ms
+
+    def poll_once(self, sample_index: int = 0) -> CivTelemetrySample:
+        if self.transport is None:
+            raise RuntimeError("No CI-V transport attached; use poll_or_fallback() with imported ST-01 logs.")
+
+        total_latency = 0.0
+        missing: list[str] = []
+
+        freq_mhz: float | None = None
+        f_resp, lat = self._query(0x03)
+        total_latency += lat
+        if f_resp is not None and len(f_resp.data) == 5:
+            freq_mhz = round(decode_bcd_frequency_hz(f_resp.data) / 1_000_000.0, 6)
+        else:
+            missing.append("frequency")
+
+        mode: str | None = None
+        m_resp, lat = self._query(0x04)
+        total_latency += lat
+        if m_resp is not None and m_resp.data:
+            mode = decode_civ_mode(m_resp.data)
+        else:
+            missing.append("mode")
+
+        squelch: bool | None = None
+        sq_resp, lat = self._query(0x15, 0x01)
+        total_latency += lat
+        if sq_resp is not None and len(sq_resp.data) >= 1:
+            squelch = sq_resp.data[0] != 0
+        else:
+            missing.append("squelch")
+
+        smeter: int | None = None
+        sm_resp, lat = self._query(0x15, 0x02)
+        total_latency += lat
+        if sm_resp is not None and len(sm_resp.data) == 2:
+            smeter = decode_bcd_u16(sm_resp.data)
+        else:
+            missing.append("smeter")
+
+        return CivTelemetrySample(
+            sample_index=sample_index,
+            source="civ_live_mock",
+            frequency_mhz=freq_mhz,
+            mode=mode,
+            squelch_open=squelch,
+            smeter_relative_255=smeter,
+            receiver_attribution="MAIN (unverified SUB attribution in Dual Watch)",
+            latency_ms=round(total_latency, 2),
+            complete=not missing,
+            missing_fields=tuple(missing),
+        )
+
+    def poll_or_fallback(
+        self,
+        *,
+        count: int = 5,
+        fallback_entries: Sequence[LogEntry] = (),
+    ) -> CivPollReport:
+        """Poll read-only CI-V when transport is present; otherwise fall back to imported ST-01 logs."""
+        if self.transport is None:
+            fb_samples = [
+                CivTelemetrySample(
+                    sample_index=idx,
+                    source="imported_log_fallback",
+                    frequency_mhz=e.frequency_mhz,
+                    mode=e.mode,
+                    squelch_open=True if e.frequency_mhz is not None else None,
+                    smeter_relative_255=None,
+                    receiver_attribution=e.receiver or "unknown (log export)",
+                    latency_ms=None,
+                    complete=not e.incomplete,
+                    missing_fields=("smeter_numeric",) + (("incomplete",) if e.incomplete else ()),
+                    timestamp_iso=e.timestamp_iso,
+                )
+                for idx, e in enumerate(fallback_entries)
+            ]
+            complete = sum(1 for s in fb_samples if s.complete)
+            return CivPollReport(
+                samples=tuple(fb_samples),
+                source="imported_log_fallback",
+                total_polls=len(fb_samples),
+                complete_polls=complete,
+                missing_sample_count=len(fb_samples) - complete,
+                latency_min_ms=None,
+                latency_avg_ms=None,
+                latency_max_ms=None,
+                receiver_attribution_note=(
+                    "Live CI-V transport unavailable; using imported ST-01 microSD log fallback."
+                ),
+            )
+
+        samples = [self.poll_once(i) for i in range(count)]
+        latencies = [s.latency_ms for s in samples if s.latency_ms is not None]
+        complete = sum(1 for s in samples if s.complete)
+        return CivPollReport(
+            samples=tuple(samples),
+            source="civ_live_mock",
+            total_polls=len(samples),
+            complete_polls=complete,
+            missing_sample_count=len(samples) - complete,
+            latency_min_ms=min(latencies) if latencies else None,
+            latency_avg_ms=round(sum(latencies) / len(latencies), 2) if latencies else None,
+            latency_max_ms=max(latencies) if latencies else None,
+            receiver_attribution_note=(
+                "Standard CI-V 0x03/0x04/0x15 queries report the active MAIN band; "
+                "Dual-Watch SUB receiver attribution and real USB/BT jitter require owner-approved hardware measurement."
+            ),
+        )

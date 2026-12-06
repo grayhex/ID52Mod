@@ -96,6 +96,18 @@ class SMeterProTests(unittest.TestCase):
         self.assertEqual(budget["dynamic_heap_bytes"], 0)
         self.assertEqual(format_rx_duration(999 * 60 * 1000), "99:59")
 
+    def test_peak_decay_is_invariant_across_sampling_cadences(self):
+        # Peak 12 at t=0, drops to 0; hold=1000 ms, decay=250 ms -> exact peak 7 at t=2000 ms
+        # regardless of whether polled every 100 ms, 250 ms, or in a single jump.
+        peaks = {}
+        for cadence_ms in (100, 250, 2000):
+            tracker = SMeterProTracker(history_len=32, peak_hold_ms=1000, decay_step_ms=250)
+            tracker.update("A", encode_smeter_byte(12), 0)
+            for t in range(cadence_ms, 2001, cadence_ms):
+                tracker.update("A", encode_smeter_byte(0, active_visible=False), t)
+            peaks[cadence_ms] = tracker.snapshot("A").peak_level
+        self.assertEqual(peaks, {100: 7, 250: 7, 2000: 7})
+
     @unittest.skipUnless(find_spec("PIL"), "requires Pillow")
     def test_preview_renders_native_320x280_dual_vfo_both_themes(self):
         tracker = SMeterProTracker(history_len=32)

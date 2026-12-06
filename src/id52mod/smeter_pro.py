@@ -101,6 +101,7 @@ class _VfoChannel:
         self.peak_level = 0
         self.peak_timestamp_ms = 0
         self.last_decay_ms = 0
+        self._decay_started = False
         self.rx_active = False
         self.rx_start_ms = 0
         self.current_rx_ms = 0
@@ -111,6 +112,7 @@ class _VfoChannel:
         self.peak_level = self.level
         self.peak_timestamp_ms = timestamp_ms
         self.last_decay_ms = timestamp_ms
+        self._decay_started = False
 
     def update(self, decoded: DecodedSMeterByte, timestamp_ms: int,
                peak_hold_ms: int, decay_step_ms: int) -> VfoSnapshot:
@@ -133,18 +135,26 @@ class _VfoChannel:
                 self.rx_active = False
                 self.current_rx_ms = 0
 
-        # Peak hold with bounded hold window and deterministic decay
+        # Peak hold with bounded hold window and cadence-invariant deterministic decay
         if effective_level >= self.peak_level:
             self.peak_level = effective_level
             self.peak_timestamp_ms = timestamp_ms
             self.last_decay_ms = timestamp_ms
+            self._decay_started = False
         elif self.peak_level > effective_level:
-            if timestamp_ms - self.peak_timestamp_ms >= peak_hold_ms:
-                elapsed_decay = timestamp_ms - max(self.last_decay_ms, self.peak_timestamp_ms + peak_hold_ms)
-                steps = 1 + (elapsed_decay // decay_step_ms) if decay_step_ms > 0 else self.peak_level
-                if timestamp_ms - self.last_decay_ms >= decay_step_ms or self.last_decay_ms == self.peak_timestamp_ms:
+            hold_end = self.peak_timestamp_ms + peak_hold_ms
+            if timestamp_ms >= hold_end:
+                if not self._decay_started:
+                    extra_steps = (timestamp_ms - hold_end) // decay_step_ms
+                    steps = 1 + extra_steps
                     self.peak_level = max(effective_level, self.peak_level - steps)
-                    self.last_decay_ms = timestamp_ms
+                    self.last_decay_ms = hold_end + extra_steps * decay_step_ms
+                    self._decay_started = True
+                else:
+                    steps = (timestamp_ms - self.last_decay_ms) // decay_step_ms
+                    if steps > 0:
+                        self.peak_level = max(effective_level, self.peak_level - steps)
+                        self.last_decay_ms += steps * decay_step_ms
 
         return self.snapshot()
 
