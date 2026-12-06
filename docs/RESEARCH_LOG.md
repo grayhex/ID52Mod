@@ -185,3 +185,20 @@ The bounded Ghidra probe reproduced all four reset paths. Each reset vector targ
 The [recovery-source review](reverse-engineering/update-recovery.md) located the original Advanced Manual's interruption guidance on printed page 16-4, PDF page 252. It directs damaged-firmware cases to Icom distributor repair. The reviewed update-information sheet adds no owner recovery sequence. The document hashes and source links are recorded for reproduction.
 
 All 56 synthetic tests passed, including repeated-marker ambiguity, different version numbering spaces, trailer controls, component grouping, CLI reporting and stored-stream corruption. Both newly acquired releases also passed the in-memory four-component codec round trip. Repeated container audit output matched the committed derived report exactly.
+
+## 2026-12-06 · Complete traced status strip and widget state gallery
+
+Verified the official 1.26 and 1.27 DAT inputs against the existing SHA-256 manifests. The expanded operator probe qualifies six additional header helpers, their snapshot bit selectors, widget records and native rectangles. Both releases use identical records. The six helper bodies match with the previously observed eight-byte code displacement. See the [status-strip trace](reverse-engineering/status-strip.md).
+
+The combined recipe adds USB COM, VOX, radio, picture, sound and clock artwork in both themes. The day-clock ID 38 moves from the generic motif pass to the operator pass. The result is 252 patched image IDs, 590 stock IDs and 427 total reversible edits. The screen inventory now qualifies 198 image IDs by caller, including every raster family in the traced header dispatcher.
+
+The operator state gallery decodes all 76 authored battery, band, mode and status rasters from stock and compiled RGB565 bytes. It also composes three native-position header fixtures in each theme. These stress combinations and the sample clock text remain offline fixtures. On-device coexistence, setters and the runtime clock font remain open.
+
+The independent descriptor/ramp/label diff confined changes to 32 decoded component 1 spans and 395 decoded component 4 spans. The two releases had 1,341 changed component 1 bytes and 1,046,049 changed component 4 bytes each. Reversal restored both originals byte-for-byte. The repeated and cross-release outputs matched for all 420 artwork and proof PNGs. All 58 synthetic tests passed, including distinct battery/GPS states and status-cell matte checks.
+
+
+### Mapping review after the status-strip comparison
+
+A magnified inspection of stock IDs 423/803 shows a radio with an aerial, tuning scale and speaker grille. Their initial keyboard classification was incorrect. The registry, renderer and state gallery now use the radio symbol. IDs 422/802 retain their framed landscape. Reviewing the first motif group also removed the added tent detail from image 48 and the exclamation mark from image 53. Both now preserve the stock geometric symbols. The main-menu concepts, status/battery states, mode badges and chrome directions were checked against stock rasters.
+
+The correction changes only image IDs 48, 53, 423 and 803 relative to the preceding status patch. Both component 1 outputs are identical to the preceding build. The 427 edit spans and exact reverse were verified on 1.26 and 1.27. All 420 generated PNGs match across releases and all 58 tests pass.

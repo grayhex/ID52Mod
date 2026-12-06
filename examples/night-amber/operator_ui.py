@@ -8,10 +8,11 @@ from PIL import Image, ImageDraw, ImageFont
 
 from id52mod.localization import measure
 from id52mod.resources import rgb_row
+from id52mod.status_widgets import STATUS_WIDGETS
 from id52mod.ui_artwork import compile_artwork
 from id52mod.ui_patch import Layout, THEME_BASE, THEME_STRIDE, create_patch, checked_patch
 
-from operator_preview import comparisons
+from operator_preview import comparisons, widget_comparisons
 from typography import frequency_edits
 
 
@@ -21,14 +22,7 @@ BATTERIES = ((121, "empty"), (122, "one"), (123, "two"), (124, "three"),
              (126, "blue"), (127, "bolt"), (125, "low"))
 CHANNELS = ("MAIN", "A", "B", "AP", "TM", None, "MAIN", "A", "B", "TM")
 MODES = ("DR", "VFO", "MR", "CALL", "WX")
-STATUS = (
-    (0x3D9B4, 128, "bt", (17, 22)),
-    (0x3D9E4, 236, "gps-search", (21, 22)),
-    (0x3D9EC, 237, "gps-receive", (21, 22)),
-    (0x3D9F4, 238, "gps-fix", (21, 22)),
-    (0x3DA14, 419, "sd", (18, 22)),
-    (0x3DA1C, 420, "sd-idle", (18, 22)),
-)
+
 STYLES = (
     {"matte": "#ffffff", "rim": "#547175", "well": "#d7e5e5",
      "active": "#007982", "active_edge": "#006e80", "active_ink": "#ffffff",
@@ -91,10 +85,10 @@ def native_widgets(component):
             if (role, x, y) != (expected, 0, 0):
                 raise ValueError("Unexpected mode widget record")
             result.append((role, label, size, "mode"))
-    for offset, expected, label, size in STATUS:
-        if struct.unpack_from(">I2H", component, offset) != (expected, 0, 0):
+    for widget in STATUS_WIDGETS:
+        if struct.unpack_from(">I2H", component, widget.table_offset) != (widget.role, 0, 0):
             raise ValueError("Unexpected status-strip widget record")
-        result.append((expected, label, size, "status"))
+        result.append((widget.role, widget.name, widget.size, "status"))
     return result
 
 
@@ -134,13 +128,48 @@ def status_icon(label, style, size):
             draw.arc((7, 7, 15, 17), 30, 150, fill=accent, width=2)
         if label == "gps-fix":
             draw.arc((5, 8, 17, 20), 30, 150, fill=accent, width=2)
-    else:
+    elif label.startswith("sd"):
         stroke = style["rim"] if label == "sd-idle" else ink
         draw.polygon(((4, 3), (11, 3), (14, 6), (14, 18), (4, 18)), outline=stroke, width=2)
         for x in (6, 8, 10):
             draw.line((x, 6, x, 9), fill=stroke)
         if label == "sd":
             draw.line((7, 14, 11, 14), fill=accent, width=2)
+    elif label == "clock":
+        draw.ellipse((3, 5, 16, 18), outline=ink, width=2)
+        draw.line(((10, 7), (10, 12), (13, 14)), fill=accent, width=1)
+    elif label == "picture":
+        draw.rounded_rectangle((2, 5, 18, 17), radius=2, outline=ink)
+        draw.ellipse((12, 7, 14, 9), fill=accent)
+        draw.polygon(((4, 15), (8, 10), (11, 13), (13, 11), (16, 15)), fill=accent)
+    elif label == "radio":
+        draw.line((4, 6, 16, 2), fill=ink)
+        draw.rounded_rectangle((2, 7, 18, 18), radius=2, outline=ink)
+        draw.ellipse((4, 10, 9, 15), outline=accent)
+        draw.line((12, 10, 16, 10), fill=accent)
+        draw.line((12, 13, 16, 13), fill=ink)
+        draw.line((12, 16, 16, 16), fill=ink)
+    elif label == "sound":
+        draw.arc((0, 5, 9, 17), 285, 75, fill=ink, width=1)
+        draw.arc((0, 8, 5, 14), 285, 75, fill=accent, width=1)
+        draw.rectangle((0, 10, 1, 12), fill=accent)
+    else:
+        raise ValueError(f"Status label needs the badge renderer: {label}")
+    return image
+
+
+def status_badge(label, style, size, font):
+    image = Image.new("RGB", size, style["status_matte"])
+    draw = ImageDraw.Draw(image)
+    width, height = size
+    draw.rounded_rectangle((1, 3, width - 2, height - 4), radius=4,
+                           fill=style["well"], outline=style["rim"])
+    if label == "usb-com":
+        compact = font.font_variant(size=8)
+        draw.text((width // 2, 7), "USB", font=compact, anchor="mm", fill=style["active_edge"])
+        draw.text((width // 2, 15), "COM", font=compact, anchor="mm", fill=style["ink"])
+    else:
+        draw.text((width // 2, height // 2), "VOX", font=font, anchor="mm", fill=style["active_edge"])
     return image
 
 
@@ -179,6 +208,8 @@ def generate(outdir, font_path, component1, component4, *, compare=True):
                 raise ValueError(f"Unexpected geometry for {target.label}")
             if state == "battery":
                 image = battery(label, style, size)
+            elif label in ("usb-com", "vox"):
+                image = status_badge(label, style, size, small)
             elif state == "status":
                 image = status_icon(label, style, size)
             else:
@@ -218,3 +249,4 @@ def write_comparisons(outdir, font_path, layout, modified):
     )} for bank in range(2)]
     small = ImageFont.truetype(str(font_path), 11)
     comparisons(outdir / "comparison", layout, modified, ids, cells, proof_geometry(c1), small)
+    widget_comparisons(outdir / "comparison", layout, modified, native_widgets(c1), small)

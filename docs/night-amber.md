@@ -13,7 +13,7 @@ python3 tools/id52_ui.py build "$c1" "$c4" "$lab/current-ui/recipe.json" "$lab/c
 python3 tools/id52_ui.py preview "$c1" "$c4" "$lab/current-patch/patch.json" "$lab/current-review"
 ```
 
-The combined recipe contains 416 edits. `current-ui/coverage.json` lists the geometry and coverage of all 842 stock raster IDs. It records 241 patched and 601 stock rasters. The menu and operator comparison directories contain local 1× fixtures from the compiled image, color and font data. Open `reference-english.png` or `reference-japanese-to-russian.png` for the two themes side by side. These boards pair the compact operating study with the compiled menu tiles at native size. Use `operator/comparison/dual-watch-bank-*.png` to review the traced frequency and meter placement in the 320 × 280 frame. The generic review shows the edited extents and all Russian titles. The apply and reverse commands below work with the combined patch as well.
+The combined recipe contains 427 edits. `current-ui/coverage.json` lists the geometry and coverage of all 842 stock raster IDs. It records 252 patched and 590 stock rasters. The menu and operator comparison directories contain local 1× fixtures from the compiled image, color and font data. Open `reference-english.png` or `reference-japanese-to-russian.png` for the two themes side by side. These boards pair the compact operating study with the compiled menu tiles at native size. Use `operator/comparison/dual-watch-bank-*.png` to review the traced frequency and meter placement in the 320 × 280 frame. The generic review shows the edited extents and all Russian titles. The apply and reverse commands below work with the combined patch as well.
 
 ## Resource triage
 
@@ -29,7 +29,7 @@ python3 tools/id52_ui.py inventory "$c1" "$c4" "$lab/triage" \
 | Edit | Prepared replacement |
 |---|---|
 | Images 0–37 | Both complete banks of chrome: frame strips, chevrons, scroll arrows and folders |
-| Images 38–56 | Nineteen original line-art motifs, including clock, satellite, sun, radio and warning symbols |
+| Images 38–56 | Nineteen original line-art motifs, including clock, satellite, sun, radio and geometric symbols |
 | Japanese display labels | Six fixed-size Russian substitutions in the existing Japanese branch |
 | Font 3 | Inter SemiBold masks for all 66 Russian letters in the 21-pixel font |
 | Ramp 0 in both themes and Night Amber ramp 4 | Blue-black and cream ink with stock white or black paper in ramp 0, plus an amber-on-brown accent ramp in Night Amber |
@@ -93,7 +93,7 @@ The design uses the two upstream Duotone shapes for each pictogram. GPS uses a n
 
 ## Operator and Band Scope
 
-The `--operator` recipe adds 64 status and mode rasters, 77 frequency masks, ten S-meter and scope color words, two waterfall palettes and 11 Russian Quick and scope titles. It retains the distinctive red low-battery, blue-filled and lightning states. Both themes style the S-meter and scope, with subdued grid lines and separate dark and light waterfall gradients. See the [operator trace](reverse-engineering/operator.md) and [typography trace](reverse-engineering/themes-and-typography.md).
+The `--operator` recipe adds 76 status and mode rasters, 77 frequency masks, ten S-meter and scope color words, two waterfall palettes and 11 Russian Quick and scope titles. It retains the distinctive red low-battery, blue-filled and lightning states. Both themes style the S-meter and scope, with subdued grid lines and separate dark and light waterfall gradients. See the [operator trace](reverse-engineering/operator.md) and [typography trace](reverse-engineering/themes-and-typography.md).
 
 Use the verified inputs and Inter font from the earlier sections. This mode uses Pillow and the existing reversible patch workflow.
 
@@ -107,6 +107,8 @@ python3 tools/id52_ui.py preview "$c1" "$c4" \
 ```
 
 The private comparison directory contains both banks of the 320 × 280 Dual Watch and Band Scope fixtures and a full-resolution comparison of the two waterfall palettes. The widgets, numeral masks and plot colors are decoded from the stock and modified bytes. The Dual Watch fixture uses a traced pair of frequency rows and meter origins. The clock, frequency values, icon states and levels are sample inputs. The scope plot also uses synthetic samples. Its upper area remains a fixture. The separate `reference-bank-*.png` files compose rounded cards, dividers and compact badge placement from the supplied visual reference. Those layout changes remain a study. The Resource Explorer shows the edited rasters and color tables individually. The review writes `labels.json` and numbered PNG pages for the Russian titles.
+
+The complete status-strip trace and the 76-state widget gallery are described in the [status-strip study](reverse-engineering/status-strip.md). Open `widget-states-bank-*.png` for every individual stock/patched state and `status-strip-bank-*.png` for native-position header fixtures. The combined pass assigns clock image 38 to the operator renderer, so the chrome and operator recipes have independent ownership in this build.
 
 The Japanese display branch supplies the Russian scope titles. In the stock flow select **Japanese** under **System Language** and **Display Language**. Scope mode controls, the complete operating-screen layout and on-device rendering remain validation targets.
 

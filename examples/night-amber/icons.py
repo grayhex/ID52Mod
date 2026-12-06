@@ -15,8 +15,8 @@ INK = "#ffebc5"
 HOT = "#ff7354"
 MOTIFS = (
     "clock", "star", "gateway", "question", "circle", "beacon", "satellite",
-    "sun", "radio", "diamond", "camp", "flag", "shop", "excavator",
-    "speed", "warning", "target", "tornado", "blocked",
+    "sun", "radio", "diamond", "triangle-in-circle", "flag", "shop", "excavator",
+    "speed", "triangle", "target", "tornado", "blocked",
 )
 FIRST_MOTIF = 38
 IMAGE_END = FIRST_MOTIF + len(MOTIFS)
@@ -125,10 +125,9 @@ def motif(role, size, font, small_font):
         box((11, 17, 26, 26), INK)
         ring((30, 17, 38, 25))
         line([(11, 31), (24, 31)], MUTED, 2)
-    elif role == "camp":
+    elif role == "triangle-in-circle":
         ring((6, 6, 42, 42))
         line([(11, 34), (24, 13), (37, 34), (11, 34)], INK)
-        line([(24, 22), (24, 34)], MUTED, 2)
     elif role == "flag":
         line([(11, 40), (11, 9), (37, 9), (29, 18), (11, 18)], HOT)
         line([(7, 40), (17, 40)], MUTED, 2)
@@ -145,9 +144,8 @@ def motif(role, size, font, small_font):
         box((6, 10, 42, 32))
         label("SPD", (24, 21), face=small_font)
         line([(24, 33), (24, 40)], MUTED, 2)
-    elif role == "warning":
+    elif role == "triangle":
         line([(24, 7), (43, 40), (5, 40), (24, 7)], HOT)
-        label("!", (24, 28), HOT)
     elif role == "target":
         ring((6, 6, 42, 42), HOT)
         ring((14, 14, 34, 34), INK)

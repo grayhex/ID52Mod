@@ -13,6 +13,13 @@ if currentProgram.getMinAddress().getOffset() != 0xffe00000:
 delta = 8 if arguments[0] == "126" else 0
 for name, first, last in (
     ("Battery status slot", 0xfff165a4, 0xfff165c9),
+    ("USB COM status", 0xfff165ca, 0xfff165fe),
+    ("VOX status", 0xfff165ff, 0xfff16634),
+    ("Radio status", 0xfff1666c, 0xfff166a2),
+    ("Picture status", 0xfff166a3, 0xfff166d9),
+    ("Sound status", 0xfff16712, 0xfff16748),
+    ("Clock status", 0xfff1678c, 0xfff167c2),
+    ("Status row dispatcher", 0xfff1684c, 0xfff168c9),
     ("A/B status chip and band origin", 0xfff1a8e9, 0xfff1a943),
     ("Secondary band origin adjustment", 0xfff319a4, 0xfff31a15),
     ("Mode chip table", 0xfff1b99c, 0xfff1b9d4),
@@ -37,6 +44,7 @@ for name, first, last in (
 memory = currentProgram.getMemory()
 for name, start, count in (
     ("Battery", 0xffe3d954, 7),
+    ("Complete status strip", 0xffe3d98c, 21),
     ("Channel", 0xffe40a08, 10),
     ("Full and compact modes", 0xffe40d58, 12),
 ):

@@ -31,11 +31,11 @@ Physical alias groups require the same byte extent. Identical-pixel groups requi
 |---|---:|---:|---:|
 | Main menu | 120 | 120 | 0 |
 | Operating badges | 38 | 38 | 0 |
-| Status strip | 26 | 26 | 0 |
+| Status strip | 38 | 38 | 0 |
 | Shared keyed indicator | 2 | 2 | 0 |
-| Unresolved screen caller | 656 | 55 | 601 |
-| Total | 842 | 241 | 601 |
+| Unresolved screen caller | 644 | 54 | 590 |
+| Total | 842 | 252 | 590 |
 
-The two shared indicators use role 11 through the traced color-key path. Their recipe masks retain the declared matte words. Other chrome and motif screen uses remain open. The table counts image IDs. Future images used by multiple traced surfaces will appear in each relevant surface count.
+The two shared indicators use role 11 through the traced color-key path. Their recipe masks retain the declared matte words. The [complete status-strip registry](status-strip.md) adds six newly traced widget families. Other chrome and motif screen uses remain open. The table counts image IDs. Future images used by multiple traced surfaces will appear in each relevant surface count.
 
 The current stock data contains 24 identical-pixel groups and no shared image extents. Six duplicate groups mix selected and stock descriptors. The report preserves those distinctions so follow-up UI-03 work can establish each caller and its drawing mode before choosing replacement artwork. Settings, scan and D-STAR screen assignments remain research targets.

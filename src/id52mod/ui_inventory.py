@@ -4,6 +4,7 @@ from collections import Counter, defaultdict
 import struct
 
 from .container import digest
+from .status_widgets import STATUS_WIDGETS
 from .ui_patch import THEME_BASE, THEME_STRIDE
 
 THEME_ROLES = 0x4CC
@@ -32,9 +33,6 @@ def known_uses(component):
                                        None, "main-idle", "a-idle", "b-idle", "tm-idle")),
         (0x40D58, "operating", "mode", ("dr", "vfo", "mr", "call", "wx")),
         (0x40D88, "operating", "compact-mode", ("dr", "vfo", "mr", "call", "wx")),
-        (0x3D9B4, "status-strip", "bluetooth", ("enabled",)),
-        (0x3D9E4, "status-strip", "gps", ("search", "receive", "fix")),
-        (0x3DA14, "status-strip", "sd", ("active", "idle")),
     )
     for base, screen, role_name, states in groups:
         for index, state in enumerate(states):
@@ -47,6 +45,15 @@ def known_uses(component):
             uses[role].append({"screen": screen, "role": role_name, "state": state,
                                "priority": "high", "render_mode": "opaque", "table_offset": offset,
                                "evidence": "docs/reverse-engineering/operator.md"})
+    status_names = {"bt": ("bluetooth", "enabled"), "gps-search": ("gps", "search"),
+                    "gps-receive": ("gps", "receive"), "gps-fix": ("gps", "fix"),
+                    "sd": ("sd", "active"), "sd-idle": ("sd", "idle")}
+    for widget in STATUS_WIDGETS:
+        role_name, state = status_names.get(widget.name, (widget.name, "enabled"))
+        uses[widget.role].append({"screen": "status-strip", "role": role_name, "state": state,
+                                  "priority": "high", "render_mode": "opaque",
+                                  "table_offset": widget.table_offset,
+                                  "evidence": "docs/reverse-engineering/status-strip.md"})
     uses[11].append({"screen": "shared-chrome", "role": "right-indicator", "state": "keyed",
                      "priority": "high", "render_mode": "color-keyed",
                      "evidence": "docs/reverse-engineering/graphics.md"})

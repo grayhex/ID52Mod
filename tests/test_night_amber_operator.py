@@ -59,3 +59,38 @@ class OperatorProofTests(unittest.TestCase):
             self.assertEqual(canvas.getpixel((x + 7, 178)), ink)
             for point in ((x, top - 1), (x + 8, 178), (x + 9, 178), (x, 179)):
                 self.assertEqual(canvas.getpixel(point), blank)
+
+    def test_status_pixels_fit_their_cells_and_keep_the_factory_matte(self):
+        from id52mod.status_widgets import STATUS_WIDGETS
+        from operator_ui import STYLES, status_icon
+
+        expected = {"radio": (405, 0x3D9C4), "picture": (404, 0x3D9D4)}
+        self.assertEqual({widget.name: (widget.role, widget.table_offset) for widget in STATUS_WIDGETS
+                          if widget.name in expected}, expected)
+        for widget in STATUS_WIDGETS:
+            if widget.name in ("usb-com", "vox"):
+                continue
+            for style in STYLES:
+                style = style | {"status_matte": (57, 60, 57)}
+                rendered = status_icon(widget.name, style, widget.size)
+                self.assertEqual(rendered.size, widget.size)
+                self.assertEqual(rendered.getpixel((0, 0)), style["status_matte"])
+                self.assertEqual(rendered.getpixel((widget.size[0] - 1, widget.size[1] - 1)),
+                                 style["status_matte"])
+        radio = status_icon("radio", style, (21, 22))
+        picture = status_icon("picture", style, (21, 22))
+        self.assertNotEqual(radio.tobytes(), picture.tobytes())
+        with self.assertRaisesRegex(ValueError, "badge renderer"):
+            status_icon("unknown", style, (20, 22))
+
+    def test_battery_and_gps_states_remain_distinguishable(self):
+        from operator_ui import STYLES, battery, status_icon
+
+        for style in STYLES:
+            style = style | {"status_matte": (57, 60, 57)}
+            battery_states = [battery(name, style, (34, 22)).tobytes()
+                              for name in ("empty", "one", "two", "three", "low", "blue", "bolt")]
+            self.assertEqual(len(set(battery_states)), 7)
+            gps_states = [status_icon("gps-" + state, style, (21, 22)).tobytes()
+                          for state in ("search", "receive", "fix")]
+            self.assertEqual(len(set(gps_states)), 3)
