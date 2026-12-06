@@ -13,5 +13,9 @@ if ($LASTEXITCODE -ne 0) { throw "Dependency installation failed." }
 if (-not (Test-Path (Join-Path $CairoBin "libcairo-2.dll"))) {
     throw "Cairo DLL missing. Install MSYS2 UCRT64 Cairo as described in docs/builder.md, then run setup again."
 }
+$env:PATH = $CairoBin + [System.IO.Path]::PathSeparator + $env:PATH
+$env:CAIROCFFI_DLL_DIRECTORIES = $CairoBin
+& $Python -c "import cairosvg, cairocffi; print('Cairo ' + cairocffi.cairo_version_string())"
+if ($LASTEXITCODE -ne 0) { throw "Cairo or its dependent DLLs could not be loaded from $CairoBin" }
 [System.IO.File]::WriteAllText((Join-Path $Root ".venv\id52-cairo-path.txt"), $CairoBin, [System.Text.UTF8Encoding]::new($false))
 Write-Host "Setup complete. Run builder.cmd and open the printed loopback address."

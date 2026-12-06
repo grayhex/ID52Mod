@@ -41,6 +41,7 @@ jobs:
           powershell -NoProfile -ExecutionPolicy Bypass -File tools/setup-builder.ps1 -CairoBin $CairoBin
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $env:ID52_CAIRO_BIN = $CairoBin
+          $env:PATH = $CairoBin + [System.IO.Path]::PathSeparator + $env:PATH
           $env:CAIROCFFI_DLL_DIRECTORIES = $CairoBin
           .venv\Scripts\python.exe -c "import cairosvg, cairocffi; print(cairocffi.cairo_version_string())"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

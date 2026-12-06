@@ -55,7 +55,8 @@ def environment():
         if not directory.is_dir():
             raise ValueError("ID52_CAIRO_BIN must name the Cairo DLL directory")
         result["CAIROCFFI_DLL_DIRECTORIES"] = str(directory)
-        result["PATH"] = str(directory) + os.pathsep + result.get("PATH", "")
+        entries = [entry for entry in result.get("PATH", "").split(os.pathsep) if entry != str(directory)]
+        result["PATH"] = os.pathsep.join([str(directory), *entries])
     return result
 
 
@@ -63,6 +64,7 @@ def doctor(font):
     env = environment()
     if env.get("CAIROCFFI_DLL_DIRECTORIES"):
         os.environ["CAIROCFFI_DLL_DIRECTORIES"] = env["CAIROCFFI_DLL_DIRECTORIES"]
+        os.environ["PATH"] = env["PATH"]
     try:
         versions = {name: importlib.metadata.version(name) for name in DEPENDENCIES}
         import PIL.Image
