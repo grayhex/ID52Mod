@@ -53,30 +53,89 @@ def fixture():
     return history
 
 
-def plot(canvas, component, bank):
-    colors = theme_words(component, bank)
-    grid, center, signal = (colors[PALETTE_COLORS[name]] for name in ("scope.grid", "scope.center", "scope.signal"))
-    draw = ImageDraw.Draw(canvas)
-    draw.rectangle((0, 159, 319, 161), fill=grid)
-    draw.rectangle((162, 164, 163, 188), fill=center)
-    draw.rectangle((24, 189, 301, 190), fill=grid)
-    for x in range(27, 298, 45):
-        draw.rectangle((x, 191, x + 1, 194), fill=grid)
+def _paste_keyed(canvas, sprite, origin, key_rgb=(255, 0, 255)):
+    """Composite a color-keyed RGB565 sprite (e.g. 0xF81F magenta key) onto canvas."""
+    diff = ImageChops.difference(sprite, Image.new("RGB", sprite.size, key_rgb))
+    mask = ImageChops.lighter(*diff.split()[:2])
+    mask = ImageChops.lighter(mask, diff.getchannel("B")).point(lambda value: 255 if value else 0)
+    canvas.paste(sprite, origin, mask)
 
+
+def plot(canvas, layout, data, bank, ids, spec, *, waterfall=True):
+    """Render the traced 31-bin Band Scope (waterfall or bottom-panel no-waterfall)."""
+    c1, c4 = data["component1"], data["component4"]
+    colors = theme_words(c1, bank)
+    grid, center, signal, sweep, border = (
+        colors[PALETTE_COLORS[name]]
+        for name in ("scope.grid", "scope.center", "scope.signal", "scope.sweep", "scope.border")
+    )
+    draw = ImageDraw.Draw(canvas)
     samples = fixture()
-    palette_bank = 1 - bank
-    palette = WATERFALL_BASE + palette_bank * 2 * WATERFALL_COLORS
-    heat = rgb_row(component[palette:palette + WATERFALL_COLORS * 2], "rgb565be")
+
+    # Active focus 4-edge border (0xfff0b782, theme word 46)
+    for rect_bounds in spec["border"]:
+        draw.rectangle(rect_bounds, fill=border)
+
+    # [F] FIX and [S] Scroll opaque mode badges (0xfff0b836 / 0xfff0b854)
+    canvas.paste(image(c4, layout.images[ids["scope_f"]]), spec["badge_f"][:2])
+    canvas.paste(image(c4, layout.images[ids["scope_s"]]), spec["badge_s"][:2])
+
+    # Center marker line, baseline and 7 ticks
+    draw.rectangle(spec["center"], fill=center)
+    bar_x0, bar_y0, _, bar_y1 = spec["bar0"]
+    base_y = bar_y1 + 2
+    if waterfall:
+        draw.rectangle((24, base_y, 162, base_y + 1), fill=grid)
+        draw.rectangle((163, base_y, 301, base_y + 1), fill=grid)
+    else:
+        draw.rectangle((24, base_y, 158, base_y + 1), fill=grid)
+        draw.rectangle((167, base_y, 301, base_y + 1), fill=grid)
+    for x in range(27, 298, 45):
+        tick_top = base_y if x == 162 else base_y + 2
+        draw.rectangle((x, tick_top, x + 1, base_y + 5), fill=grid)
+
+    # 31-bin signal columns
+    step_px = 3 if waterfall else 7
     for column, sample in enumerate(samples[0]):
-        x = 24 + column * 9
-        height = min(8, (sample + 31) // 32) * 3
-        draw.rectangle((x, 188 - height, x + 7, 187), fill=signal)
-    for row, samples_at_time in enumerate(samples):
-        y = 197 + row * 2
-        for column, sample in enumerate(samples_at_time):
-            x = 24 + column * 9
-            rgb = tuple(heat[sample * 3:sample * 3 + 3])
-            draw.rectangle((x, y, x + 7, y + 1), fill=rgb)
+        x = bar_x0 + column * 9
+        height = min(8, (sample + 31) // 32) * step_px
+        if height > 0:
+            draw.rectangle((x, bar_y1 + 1 - height, x + 7, bar_y1), fill=signal)
+
+    if waterfall:
+        palette_bank = 1 - bank
+        palette = WATERFALL_BASE + palette_bank * 2 * WATERFALL_COLORS
+        heat = rgb_row(c1[palette:palette + WATERFALL_COLORS * 2], "rgb565be")
+        for row, samples_at_time in enumerate(samples):
+            y = 197 + row * 2
+            for column, sample in enumerate(samples_at_time):
+                x = 24 + column * 9
+                rgb = tuple(heat[sample * 3:sample * 3 + 3])
+                draw.rectangle((x, y, x + 7, y + 1), fill=rgb)
+        # Side waterfall time-axis ticks every 8 rows (0xfff0b9e4)
+        for row in range(0, 40, 8):
+            dy = row * 2
+            for tick in (spec["wf_tick_left"], spec["wf_tick_right"]):
+                draw.rectangle((tick[0], tick[1] + dy, tick[2], tick[3] + dy), fill=grid)
+
+    # Active sweep cursor vertical bar (0xfff0b975, theme word 11) at bin 22
+    sweep_bin = 22
+    sx0, sy0, sx1, sy1 = spec["sweep"]
+    draw.rectangle((sx0 + sweep_bin * 9, sy0, sx1 + sweep_bin * 9, sy1), fill=sweep)
+
+    # Color-keyed tuning UP arrow at center bin 15 + LEFT/RIGHT edge arrows (0xfff0b7a5)
+    up_x, up_y = spec["arrow_up"][:2]
+    _paste_keyed(canvas, image(c4, layout.images[ids["scope_up"]]), (up_x + 15 * 9, up_y))
+    _paste_keyed(canvas, image(c4, layout.images[ids["scope_left"]]), spec["arrow_left"][:2])
+    _paste_keyed(canvas, image(c4, layout.images[ids["scope_right"]]), spec["arrow_right"][:2])
+
+    # Edge frequency labels (0xfff0b6b8: Font 3, Ramp 33 over WF or Ramp 0 in No-WF)
+    edge_ramp = native_ramp(c1, bank, 33 if waterfall else 0)
+    edge_font = layout.fonts[3]
+    for bounds, freq_text in ((spec["edge_left"], "145.350"), (spec["edge_right"], "145.650")):
+        if waterfall:
+            draw.rectangle(bounds, fill=tuple(edge_ramp[-3:]))
+        draw_native_text(canvas, c4, edge_font, freq_text, bounds, edge_ramp)
 
 
 def native_ramp(component, bank, index):
@@ -89,11 +148,14 @@ def draw_frequency(canvas, pixels, glyphs, text, position, *, ramp=None, ink=Non
     left, top, right, bottom = rectangle
     y = top + y_shift
     x = left
-    if sum(glyphs[character].advance for character in text) > right - left + 1:
+    if sum((glyphs["."] if character == " " else glyphs[character]).advance for character in text) > right - left + 1:
         raise ValueError(f"Frequency exceeds {rectangle}: {text}")
     if ramp:
         ImageDraw.Draw(canvas).rectangle((left, y, right, bottom + y_shift), fill=tuple(ramp[-3:]))
     for character in text:
+        if character == " ":
+            x += glyphs["."].advance
+            continue
         glyph = glyphs[character]
         cell = image(pixels, glyph.raster).convert("L")
         origin = x, y + glyph.top
@@ -266,9 +328,38 @@ def native_state_screen(layout, data, bank, ids, layouts, small, state, language
                        (bounds, 0), ramp=native_ramp(c1, bank, style))
         meter(canvas, c1, bank, spec["meter"], segments, 8)
         canvas.paste(image(c4, layout.images[ids["compact_vfo"]]), spec["mode_chip"])
-        plot(canvas, c1, bank)
-        span_text = "ОБЗОР 100к" if russian else "SPAN 100k"
-        draw_native_text(canvas, c4, text_font, span_text, (141, 24, 315, 44), ramp1, align="right")
+        plot(canvas, layout, data, bank, ids, spec, waterfall=True)
+
+    elif state == "scope-nowf":
+        spec = layouts["single"]
+        canvas.paste(image(c4, layout.images[ids["main_active"]]), band_origin)
+        _draw_top_indicators(canvas, layout, data, bank, "FM", layouts)
+        bounds, size, style = spec["freq"]
+        draw_frequency(canvas, c4, layout.frequency_glyphs[size], "145.500",
+                       (bounds, 0), ramp=native_ramp(c1, bank, style))
+        meter(canvas, c1, bank, spec["meter"], segments, 7)
+        canvas.paste(image(c4, layout.images[ids["vfo"]]), spec["mode_chip"])
+        plot(canvas, layout, data, bank, ids, layouts["scope_nowf"], waterfall=False)
+
+    elif state == "scan":
+        spec = layouts["memory"]
+        canvas.paste(image(c4, layout.images[ids["main_active"]]), band_origin)
+        _draw_top_indicators(canvas, layout, data, bank, "FM", layouts, dup_label="D-")
+        canvas.paste(image(c4, layout.images[ids["auto_reply"]]), layouts["top_extra"][:2])
+        draw_native_text(canvas, c4, small_font, "ATT", layouts["att"], ramp0)
+        bounds, size, style = spec["freq"]
+        # Traced scan state blanks the decimal point during sweep (0xfff1b080).
+        draw_frequency(canvas, c4, layout.frequency_glyphs[size], "145 625",
+                       (bounds, 0), ramp=native_ramp(c1, bank, style))
+        ch_name = "СКАН: РЕПИТЕР 2М" if russian else "SCAN: LOCAL RPT"
+        draw_native_text(canvas, c4, text_font, ch_name, spec["name_rect"],
+                         native_ramp(c1, bank, spec["name_ramp"]), align="center")
+        draw_native_text(canvas, c4, text_font, "SKIP", spec["skip_rect"],
+                         native_ramp(c1, bank, spec["skip_ramp"]), align="right")
+        canvas.paste(image(c4, layout.images[ids["meter_mute"]]), spec["meter_left"])
+        meter(canvas, c1, bank, spec["meter"], segments, 5)
+        canvas.paste(image(c4, layout.images[ids["mr"]]), spec["mode_chip"])
+        draw_native_text(canvas, c4, text_font, "012", spec["ch_rect"], ramp0, align="right")
 
     else:
         raise ValueError(f"Unknown operating screen state: {state}")
@@ -332,8 +423,46 @@ def reference_screen(layout, data, bank, ids, segments, small):
     return canvas
 
 
-OPERATING_STATES = ("single-vfo", "dual-watch", "memory", "dr", "scope")
+OPERATING_STATES = ("single-vfo", "dual-watch", "memory", "dr", "scope", "scope-nowf", "scan")
 LANGUAGES = ("english", "japanese-to-russian")
+
+
+def concept_scope_pro_screen(layout, modified, bank, ids, layouts, small):
+    """Separate offline concept study (SC-06): mocked annotations, peak markers & hit summary."""
+    base = native_state_screen(layout, modified, bank, ids, layouts, small, "scope", "english")
+    draw = ImageDraw.Draw(base)
+    tiny = small.font_variant(size=9)
+    pill_bg = "#eef3f2" if bank == 0 else "#1a1d22"
+    pill_edge = "#0d7a7a" if bank == 0 else "#f5a623"
+    pill_ink = "#142024" if bank == 0 else "#f2c46d"
+    peak_accent = "#d96b1f" if bank == 0 else "#ffe394"
+
+    # Mocked peak-hold markers and channel-name annotations (NOT native firmware bindings).
+    # Place pills in the open band (y=118..131) between frequency (y<=111) and S-meter (y>=142)
+    # with subtle leader stems down to peak triangles above the spectrum bars so nothing overlaps.
+    stem_color = "#8fa6a8" if bank == 0 else "#595045"
+    for col, label in ((9, "RPT-2M"), (15, "CALL"), (24, "WX")):
+        px = 24 + col * 9 + 3
+        box_w = 42 if len(label) > 4 else 32
+        bx0 = max(20, min(300 - box_w, px - box_w // 2))
+        draw.rounded_rectangle((bx0, 118, bx0 + box_w, 131), radius=2, fill=pill_bg, outline=pill_edge)
+        draw.text((bx0 + box_w // 2, 125), label, font=tiny, anchor="mm", fill=pill_ink)
+        for dy in range(133, 140, 2):
+            draw.point((px, dy), fill=stem_color)
+        draw.polygon(((px, 167), (px - 3, 163), (px + 3, 163)), fill=peak_accent)
+
+    # Mocked frequency-hit summary strip along bottom edge of waterfall (offline study only)
+    draw.rectangle((24, 261, 301, 276), fill="#142024" if bank == 0 else "#141619")
+    draw.text((28, 268), "HITS 145.500 (14) · 145.625 (6) · PEAK HOLD", font=tiny,
+              anchor="lm", fill="#ffffff" if bank == 0 else "#f5a623")
+
+    board = Image.new("RGB", (340, 326), "#edf1f0" if bank == 0 else "#15171b")
+    bdraw = ImageDraw.Draw(board)
+    ink = "#142024" if bank == 0 else "#d8cfc0"
+    bdraw.text((10, 6), f"{THEMES[bank]} · OFFLINE CONCEPT STUDY (SC-06)", font=small, fill=pill_edge)
+    board.paste(base, (10, 24))
+    bdraw.text((10, 309), "Mocked annotations, peak markers & hits · No native data bindings", font=tiny, fill=ink)
+    return board
 
 
 def comparisons(outdir, layout, modified, ids, layouts, small):
@@ -355,6 +484,8 @@ def comparisons(outdir, layout, modified, ids, layouts, small):
                     board.save(outdir / f"{state}-bank-{bank}.png")
         design = reference_screen(layout, modified, bank, ids[bank], layouts["segments"], small)
         design.save(outdir / f"reference-bank-{bank}.png")
+        concept = concept_scope_pro_screen(layout, modified, bank, ids[bank], layouts, small)
+        concept.save(outdir / f"concept-scope-pro-bank-{bank}.png")
 
     strip = Image.new("RGB", (600, 128), "#15171b")
     draw = ImageDraw.Draw(strip)

@@ -24,6 +24,7 @@ RAMP_START, RAMP_LENGTH, RAMP_COUNT = 0x6A, 32, 35
 PALETTE_COLORS = {
     "operator.meter-idle": 6, "operator.meter-active": 7,
     "scope.grid": 8, "scope.center": 9, "scope.signal": 10,
+    "scope.sweep": 11, "scope.border": 46,
 }
 WATERFALL_BASE, WATERFALL_COLORS = 0x154F2, 256
 FIELDS = {

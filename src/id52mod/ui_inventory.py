@@ -143,6 +143,24 @@ def known_uses(component):
         uses[role].append({"screen": screen, "role": role_name, "state": state,
                            "priority": "high", "render_mode": "opaque",
                            "evidence": "docs/reverse-engineering/ui03-chrome.md"})
+
+    # UI-05 traced Band Scope arrows/badges and operating scan/meter indicators
+    ui05_records = (
+        (0x59F3C, "band-scope", "marker-arrow", "up", "color-keyed"),
+        (0x59F4C, "band-scope", "edge-arrow", "left", "color-keyed"),
+        (0x59F5C, "band-scope", "edge-arrow", "right", "color-keyed"),
+        (0x3AA30, "band-scope", "mode-badge", "fix", "opaque"),
+        (0x3AA40, "band-scope", "mode-badge", "scroll", "opaque"),
+        (0x40D14, "operating", "meter-mute", "active", "opaque"),
+        (0x40C08, "operating", "top-indicator", "auto-reply", "opaque"),
+    )
+    for offset, screen, role_name, state, render_mode in ui05_records:
+        role, x, y = struct.unpack_from(">I2H", component, offset)
+        if x or y:
+            raise ValueError(f"Unexpected UI-05 widget adjustment at 0x{offset:x}")
+        uses[role].append({"screen": screen, "role": role_name, "state": state,
+                           "priority": "high", "render_mode": render_mode, "table_offset": offset,
+                           "evidence": "docs/reverse-engineering/ui05-scope-scan.md"})
     return uses
 
 

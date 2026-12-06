@@ -92,16 +92,20 @@
   },
   "scope_palettes": [
     {
-      "scope.grid": "#c8d5d4",
+      "scope.grid": "#8fa6a8",
       "scope.center": "#142024",
       "scope.signal": "#0d7a7a",
+      "scope.sweep": "#d96b1f",
+      "scope.border": "#0d7a7a",
       "operator.meter-idle": "#cfd9d8",
       "operator.meter-active": "#14877c"
     },
     {
-      "scope.grid": "#38342e",
-      "scope.center": "#c99b52",
+      "scope.grid": "#595045",
+      "scope.center": "#d6ab62",
       "scope.signal": "#f5a623",
+      "scope.sweep": "#ffe394",
+      "scope.border": "#f5a623",
       "operator.meter-idle": "#332a21",
       "operator.meter-active": "#f5a623"
     }

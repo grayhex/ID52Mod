@@ -3,7 +3,7 @@
 > **Offline UI modernization & reverse-engineering toolkit for the original Icom ID-52A / ID-52E (not PLUS)** — verified on official firmware **1.26** and **1.27**, strictly **OFFLINE ONLY — NOT FLASHABLE**.
 
 ![Firmware 1.26 & 1.27](https://img.shields.io/badge/firmware-ID--52A%2FE%201.26%20%26%201.27-0d7a7a?style=flat-square)
-![Coverage 472/842](https://img.shields.io/badge/UI%20rasters-472%20%2F%20842%20(56.1%25)-f5a623?style=flat-square)
+![Coverage 486/842](https://img.shields.io/badge/UI%20rasters-486%20%2F%20842%20(57.7%25)-f5a623?style=flat-square)
 ![Typography Inter 4.1](https://img.shields.io/badge/typography-Inter%204.1%20SemiBold%20(414%20glyphs)-1c1f24?style=flat-square)
 ![Russian 95 titles](https://img.shields.io/badge/Russian%20labels-95%20verified%20titles-2468b2?style=flat-square)
 ![Status Offline Only](https://img.shields.io/badge/status-OFFLINE%20ONLY%20%E2%80%94%20NOT%20FLASHABLE-c93b32?style=flat-square)
@@ -22,21 +22,25 @@ ID52Mod unpacks official firmware archives, builds deterministic, byte-exact rev
 
 ![ID52Mod native 320x280 Band Scope, D-STAR DR, Memory, and Russian Settings menu](docs/media/screens-showcase.svg)
 
-> *The vector illustrations above reflect the exact compiled Daylight / Teal and Night / Amber palettes, icons, and layout geometry without distributing proprietary firmware pixels. Running the local Builder on your own verified 1.26 or 1.27 archive exports 1× pixel-exact RGB565 before/after PNG proofs for all five operating screens, the main menu, status strip, settings icons, and all 95 Russian titles.*
+### Band Scope, Active Scan & Separate SC-06 Concept Study (UI-05)
+
+![ID52Mod UI-05 Band Scope with waterfall, no-waterfall scope, active Scan with SKIP and MUTE, and separate SC-06 concept study](docs/media/scope-scan-showcase.svg)
+
+> *The vector illustrations above reflect the exact compiled Daylight / Teal and Night / Amber palettes, icons, and traced native layout geometry without distributing proprietary firmware pixels. The bottom-right SC-06 panel is explicitly marked as an offline concept study with no native runtime data bindings. Running the local Builder on your own verified 1.26 or 1.27 archive exports 1× pixel-exact RGB565 before/after PNG proofs for all seven operating/scope/scan states, the main menu, status strip, settings icons, UI-05 scope/scan assets, and all 95 Russian titles.*
 
 ---
 
-## Current UI coverage (`1,075` reversible edits)
+## Current UI coverage (`1,095` reversible edits)
 
 | Surface | Verified offline patch coverage |
 |---|---|
-| **Dual Native Themes** | **Daylight / Teal** (via native **White** background) and **Night / Amber** (via native **Black** background) with **5** harmonized RGB565 text ramps (primary, secondary, and accent). |
+| **Dual Native Themes** | **Daylight / Teal** (via native **White** background) and **Night / Amber** (via native **Black** background) with **7** harmonized RGB565 text ramps (Ramps 0, 1, 2 in both themes + Night Ramp 4) and **14** verified S-meter & Band Scope palette color words. |
 | **Unified Typography** | **Inter 4.1 SemiBold** across the entire UI: **414** baseline-locked 4-bpp glyphs in Fonts 2 (`18 px` ASCII), 3 (`21 px` ASCII + Russian), and 4 (`27 px` ASCII + Russian), plus **77** Inter frequency masks across all 7 native readout sizes. |
 | **Main Menu & Settings** | All **120** main-menu tiles (Phosphor Duotone icons, 1 px normal / 2 px selected borders, English & Russian Inter labels) and all **106** Settings (`SET`) list icons, checkboxes, and header folder with seamless stock row-gradient matching. |
-| **Operating, DR & Media** | All **38** status-strip states, **46** band/mode/`144`/`430` badges, **64** D-STAR / DR `TO` & `FROM` widgets, **12** voice recording/playback icons, **8** speaker `ON`/`MUTE` icons, **8** channel-detail compact badges, **6** list right-indicators, **6** softkey caps (`QUICK`/`PTT`/`ENT`), **4** FM Radio headers (`FM RADIO` / `FM РАДИО`), and S-meter colors. |
-| **Band Scope & Waterfall** | Subdued grid, crisp center marker, themed signal columns, and separate dark/light 256-entry RGB565 waterfall palettes. |
+| **Operating, DR & Media** | All **38** status-strip states, **50** operating band/mode/`144`/`430`/`MUTE`/`A⚡` badges, **64** D-STAR / DR `TO` & `FROM` widgets, **12** voice recording/playback icons, **8** speaker `ON`/`MUTE` icons, **8** channel-detail compact badges, **6** list right-indicators, **6** softkey caps (`QUICK`/`PTT`/`ENT`), **4** FM Radio headers (`FM RADIO` / `FM РАДИО`), and S-meter colors. |
+| **Band Scope & Scan** | Contrast-audited `scope.grid` (ticks & waterfall side time-markers), `scope.center`, `scope.signal`, `scope.sweep` (live vertical sweep cursor), and `scope.border` (4-edge active focus border); color-keyed UP/LEFT/RIGHT tuning arrows (`0xf81f` preserved); `[F]` FIX & `[S]` Scroll badges; separate dark/light 256-entry waterfalls; and Ramp 2 `SKIP`/`PSKIP` + blinking-decimal Scan proofs. |
 | **Russian Localization** | **95** verified fixed-size Russian titles across Settings (`SET`), Quick Menu, Scan, D-STAR / DR, Display, Sounds, Time, SD Card, Bluetooth, Voice Recording, and Band Scope — reusing the stock **Japanese** display branch while keeping English strings and speech/system-language options untouched. |
-| **Inventory & Integrity** | **472 / 842** native rasters (**56.1%**, **418** caller-qualified), **0** partially patched identical-pixel duplicates (`partially_patched_duplicates == []`), zero bytes modified outside approved UI spans, and byte-exact reversal verified on both **1.26** and **1.27**. |
+| **Inventory & Integrity** | **486 / 842** native rasters (**57.7%**, **432** caller-qualified across 12 screens), **0** partially patched identical-pixel duplicates (`partially_patched_duplicates == []`), zero bytes modified outside approved UI spans, and byte-exact reversal verified on both **1.26** and **1.27**. |
 
 ---
 
@@ -64,7 +68,7 @@ Every build checks the complete release manifest, repeats artwork generation to 
 
 | Topic | Documentation |
 |---|---|
-| **Operating & UI layouts** | [Operating-screen layouts & duplicates](docs/reverse-engineering/operating-layouts.md) · [UI-03 settings, list & media chrome](docs/reverse-engineering/ui03-chrome.md) · [Status strip](docs/reverse-engineering/status-strip.md) · [Main menu](docs/reverse-engineering/main-menu.md) · [Operator & Band Scope](docs/reverse-engineering/operator.md) |
+| **Operating & UI layouts** | [Operating-screen layouts & duplicates](docs/reverse-engineering/operating-layouts.md) · [UI-03 settings, list & media chrome](docs/reverse-engineering/ui03-chrome.md) · [UI-05 Band Scope & Scan](docs/reverse-engineering/ui05-scope-scan.md) · [Status strip](docs/reverse-engineering/status-strip.md) · [Main menu](docs/reverse-engineering/main-menu.md) · [Operator & Band Scope](docs/reverse-engineering/operator.md) |
 | **Typography & Localization** | [Themes & typography](docs/reverse-engineering/themes-and-typography.md) · [Native fonts & localization](docs/reverse-engineering/localization.md) · [Language selector](docs/reverse-engineering/language-selector.md) · [UI-04 menu labels](docs/reverse-engineering/ui04-localization.md) |
 | **Firmware & Container RE** | [Firmware update & boot recovery audit](docs/reverse-engineering/firmware-update.md) · [Container & startup study (1.23–1.27)](docs/reverse-engineering/container-and-startup.md) · [Vendor recovery guidance](docs/reverse-engineering/update-recovery.md) · [Pinned Ghidra setup](docs/reverse-engineering/ghidra.md) |
 | **Workflows & Roadmap** | [Builder guide](docs/builder.md) · [Night Amber artwork workflow](docs/night-amber.md) · [UI resource inventory](docs/reverse-engineering/ui-inventory.md) · [Roadmap](ROADMAP.md) · [Research log](docs/RESEARCH_LOG.md) · [Third-party notices](THIRD_PARTY_NOTICES.md) |

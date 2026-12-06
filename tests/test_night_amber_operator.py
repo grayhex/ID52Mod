@@ -270,3 +270,38 @@ class OperatorProofTests(unittest.TestCase):
                                      Image.new("RGB", (16, 16), style["matte"]), font)
             self.assertNotEqual(rec.tobytes(), pause.tobytes())
             self.assertEqual(rec.getpixel((0, 0)), (255, 255, 255) if bank == 0 else (0, 0, 0))
+
+    def test_ui05_scope_arrows_preserve_magenta_key_and_badges_keep_mattes(self):
+        from PIL import Image, ImageFont
+        from operator_preview import draw_frequency
+        from operator_ui import STYLES
+        from ui05_scope import MAGENTA_KEY, draw_scope_arrow, draw_ui05_widget
+
+        # Color-keyed scope arrow preserves every 0xF81F magenta key pixel verbatim.
+        stock_words = (MAGENTA_KEY, 0xFFFF, 0xEB21, 0xF590)
+        c4_day = struct.pack(">4H", *stock_words)
+        arrow_day = draw_scope_arrow(c4_day, Raster(0, 4, 1), 0)
+        self.assertEqual(arrow_day.getpixel((0, 0)), (255, 0, 255))
+        self.assertEqual(arrow_day.getpixel((1, 0)), (255, 255, 255))
+        self.assertNotEqual(arrow_day.getpixel((2, 0)), (255, 0, 255))
+
+        font = ImageFont.load_default(size=11)
+        for bank, style in enumerate(STYLES):
+            expected_matte = (255, 255, 255) if bank == 0 else (0, 0, 0)
+            f_badge = draw_ui05_widget("F", "scope-badge", (14, 17), style, font)
+            s_badge = draw_ui05_widget("S", "scope-badge", (14, 19), style, font)
+            mute = draw_ui05_widget("meter-mute", "meter-mute", (52, 20), style, font)
+            auto_r = draw_ui05_widget("auto-reply", "auto-reply", (26, 20), style, font)
+            for im in (f_badge, s_badge, mute, auto_r):
+                self.assertEqual(im.getpixel((0, 0)), expected_matte)
+            self.assertNotEqual(f_badge.tobytes(), s_badge.tobytes())
+
+        # Scan state blanks decimal point while keeping exact glyph advance.
+        canvas = Image.new("RGB", (40, 8), "#000000")
+        g0 = SimpleNamespace(advance=10, top=1, raster=Raster(0, 8, 1, "gray4"))
+        gdot = SimpleNamespace(advance=6, top=1, raster=Raster(0, 4, 1, "gray4"))
+        pixels = bytes.fromhex("01234567")
+        draw_frequency(canvas, pixels, {"1": g0, ".": gdot}, "1 1", ((2, 1, 38, 5), 0), ink=(255, 255, 255))
+        # Middle blanked decimal region (x=12..17) stays black while second '1' draws at x=18.
+        self.assertEqual(canvas.getpixel((14, 2)), (0, 0, 0))
+        self.assertNotEqual(canvas.getpixel((18, 2)), (0, 0, 0))
