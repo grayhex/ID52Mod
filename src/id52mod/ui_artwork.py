@@ -4,6 +4,8 @@ import re
 import struct
 from pathlib import Path
 
+from .ui_patch import MAX_EDITS
+
 
 def color(value):
     if not isinstance(value, str) or not re.fullmatch(r"#[\da-fA-F]{6}", value, re.ASCII):
@@ -91,8 +93,8 @@ def compile_artwork(layout, recipe, directory):
     if not isinstance(recipe, dict) or set(recipe) != {"edits"}:
         raise ValueError("A UI recipe must contain an edits array")
     edits = recipe["edits"]
-    if not isinstance(edits, list) or not 1 <= len(edits) <= 1024:
-        raise ValueError("A UI recipe requires 1–1024 edits")
+    if not isinstance(edits, list) or not 1 <= len(edits) <= MAX_EDITS:
+        raise ValueError(f"A UI recipe requires 1–{MAX_EDITS} edits")
     for edit in edits:
         if not isinstance(edit, dict) or not isinstance(edit.get("selector"), dict):
             raise ValueError("Recipe edit requires a selector object")
