@@ -12,12 +12,30 @@ from id52mod.battery_pro import (
     compact_battery_readout,
     render_battery_pro_preview,
 )
+from id52mod.custom_keys import (
+    DEFAULT_KEY_MAP,
+    KeyEventDispatcher,
+    render_custom_keys_preview,
+)
+from id52mod.instant_replay import (
+    RadioAudioState,
+    RecordingEntry,
+    SDCardState,
+    render_instant_replay_preview,
+    trigger_instant_replay,
+)
 from id52mod.quick_menu_pro import (
     DEFAULT_PRO_ORDER,
     RadioContext,
     extract_quick_menu_records,
     render_quick_menu_preview,
     resolve_quick_menu,
+)
+from id52mod.radio_profiles import (
+    PRESET_PROFILES,
+    apply_profile,
+    default_radio_state,
+    render_profile_preview,
 )
 from id52mod.smeter_pro import (
     SMeterProTracker,
@@ -112,6 +130,72 @@ def cmd_smeter(args):
     return summary
 
 
+def cmd_instant_replay(args):
+    sample_rec = RecordingEntry(
+        "20261206_123015.wav", "20261206", "2026-12-06T12:30:15", 24000, 384044, True, "145.500",
+    )
+    sd = SDCardState(
+        present=not args.no_sd,
+        full=args.sd_full,
+        recordings=() if args.empty else (sample_rec,),
+    )
+    audio = RadioAudioState(
+        recording_active=args.recording,
+        playback_active=args.playing,
+        live_rx_active=args.live_rx,
+        previous_screen=args.return_screen,
+    )
+    res = trigger_instant_replay(sd, audio)
+    if args.out:
+        args.out.mkdir(parents=True, exist_ok=True)
+        for bank in (0, 1):
+            img = render_instant_replay_preview(res, position_ms=8000, bank=bank,
+                                                language=args.language, font_path=args.font)
+            img.save(args.out / f"instant-replay-bank-{bank}-{res.status}.png")
+    return {
+        "status": res.status,
+        "selected": res.selected.filename if res.selected else None,
+        "return_screen": res.return_screen,
+        "sd_full_advisory": res.sd_full_advisory,
+        "uses_rolling_buffer": res.uses_rolling_buffer,
+        "mutated_sd": res.mutated_sd,
+    }
+
+
+def cmd_custom_keys(args):
+    disp = KeyEventDispatcher(DEFAULT_KEY_MAP)
+    sample = disp.dispatch(args.key, args.duration_ms, screen=args.screen, key_locked=args.locked)
+    if args.out:
+        args.out.mkdir(parents=True, exist_ok=True)
+        for bank in (0, 1):
+            img = render_custom_keys_preview(disp, bank=bank, language=args.language,
+                                             key_locked=args.locked, font_path=args.font)
+            img.save(args.out / f"custom-keys-bank-{bank}.png")
+    return {
+        "key": sample.key,
+        "gesture": sample.gesture,
+        "action": sample.action_id,
+        "outcome": sample.outcome,
+        "reason": sample.reason,
+        "repeat_count": sample.repeat_count,
+    }
+
+
+def cmd_profiles(args):
+    profile = PRESET_PROFILES[args.preset]
+    tx = apply_profile(default_radio_state(), profile)
+    if args.out:
+        args.out.mkdir(parents=True, exist_ok=True)
+        img = render_profile_preview(tx, language=args.language, font_path=args.font)
+        img.save(args.out / f"profile-{profile.name.lower()}.png")
+    return {
+        "profile": profile.name,
+        "description": profile.description,
+        "changes": [{"key": c.key, "ram": f"0x{c.ram_address:08x}", "before": c.before, "after": c.after}
+                    for c in tx.changes],
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -145,6 +229,36 @@ def main():
     p_sm.add_argument("--font", type=Path)
     p_sm.add_argument("--out", type=Path)
     p_sm.set_defaults(run=cmd_smeter)
+
+    p_ir = sub.add_parser("instant-replay", help="Essentials 04: Instant Replay Lite prototype & preview")
+    p_ir.add_argument("--no-sd", action="store_true")
+    p_ir.add_argument("--sd-full", action="store_true")
+    p_ir.add_argument("--empty", action="store_true")
+    p_ir.add_argument("--recording", action="store_true")
+    p_ir.add_argument("--playing", action="store_true")
+    p_ir.add_argument("--live-rx", action="store_true")
+    p_ir.add_argument("--return-screen", default="single-vfo")
+    p_ir.add_argument("--language", default="ru", choices=("en", "ru"))
+    p_ir.add_argument("--font", type=Path)
+    p_ir.add_argument("--out", type=Path)
+    p_ir.set_defaults(run=cmd_instant_replay)
+
+    p_ck = sub.add_parser("custom-keys", help="Essentials 05: Custom Keys prototype & preview")
+    p_ck.add_argument("--key", default="MIC_A")
+    p_ck.add_argument("--duration-ms", type=int, default=1100)
+    p_ck.add_argument("--screen", default="single-vfo")
+    p_ck.add_argument("--locked", action="store_true")
+    p_ck.add_argument("--language", default="ru", choices=("en", "ru"))
+    p_ck.add_argument("--font", type=Path)
+    p_ck.add_argument("--out", type=Path)
+    p_ck.set_defaults(run=cmd_custom_keys)
+
+    p_pr = sub.add_parser("profiles", help="Essentials 06: Radio Profiles prototype & preview")
+    p_pr.add_argument("--preset", default="Outdoor", choices=tuple(PRESET_PROFILES.keys()))
+    p_pr.add_argument("--language", default="ru", choices=("en", "ru"))
+    p_pr.add_argument("--font", type=Path)
+    p_pr.add_argument("--out", type=Path)
+    p_pr.set_defaults(run=cmd_profiles)
 
     args = parser.parse_args()
     print(json.dumps(args.run(args), ensure_ascii=False, indent=2))
