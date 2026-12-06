@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import dataclass, replace
+from datetime import datetime, timedelta
 import struct
 from typing import Sequence
 
@@ -330,13 +331,11 @@ class RfEventLogger:
 
     def to_studio_log_entries(self, *, base_date_iso: str = "2026-12-06") -> list[LogEntry]:
         """Export ring events as ST-01 LogEntry objects for host-side ID52 Studio fallback."""
+        base_dt = datetime.fromisoformat(f"{base_date_iso}T00:00:00") if "T" not in base_date_iso else datetime.fromisoformat(base_date_iso)
         out: list[LogEntry] = []
         for ev in self._ring:
-            sec = ev.first_seen_ms // 1000
-            hh = (sec // 3600) % 24
-            mm = (sec // 60) % 60
-            ss = sec % 60
-            ts = f"{base_date_iso}T{hh:02d}:{mm:02d}:{ss:02d}"
+            ev_dt = base_dt + timedelta(milliseconds=ev.first_seen_ms)
+            ts = ev_dt.strftime("%Y-%m-%dT%H:%M:%S")
             out.append(
                 LogEntry(
                     source_kind="rx_log",
