@@ -77,11 +77,11 @@ All coordinates are inclusive `(x0, y0, x1, y1)` in the `320 × 280` framebuffer
 | Horizontal divider | `0x3b6c0` (`0xfff0e4ef`) | `(1, 114, 318, 114)` | Theme word 4 |
 | Vertical divider | `0x3b6e0` (`0xfff0e4ef`) | `(55, 54, 55, 174)` | Theme word 4 |
 | `TO` cell fill | `0x3bd60` (`0xfff0e5c8`) | `(2, 55, 54, 113)` | Theme word from `0x3ad28` (`2` idle / `5` active) |
-| `TO` icon | `0x3bd40` (`0xfff0e5c8`) | `(2, 65, 54, 102)` | Opaque `53 × 38` role 181 (stock IDs `199` / `587`, not yet redesigned) |
+| `TO` icon | `0x3bd40` (`0xfff0e5c8`) | `(2, 65, 54, 102)` | Opaque `53 × 38` roles `181–185` (idle) / `186–190` (selected), plus `53 × 23` compact (`201–210`) and `53 × 36` enlarged (`221–230`); all 30 `TO` roles (60 rasters) qualified & redrawn |
 | `TO` name | `0x3c040` (`+4`) | `(58, 57, 315, 90)` | Native text (table font 0; ramp 0) |
 | `TO` callsign | `0x3bfc0` (`+4`) | `(58, 91, 315, 113)` | Native text (table font 4; ramp 1) |
 | `FROM` cell fill | `0x3c180` (`0xfff0e9d3`) | `(2, 115, 54, 173)` | Theme word from `0x3ad28` (`2` idle / `5` active) |
-| `FROM` icon | `0x3c160` (`0xfff0e9d3`) | `(2, 135, 54, 153)` | Opaque `53 × 19` role 179 (stock IDs `197` / `585`, not yet redesigned) |
+| `FROM` icon | `0x3c160` (`0xfff0e9d3`) | `(2, 135, 54, 153)` | Opaque `53 × 19` roles `179` (idle) / `180` (selected) at `0x3ad48` (4 rasters, qualified & redrawn) |
 | `FROM` name | `0x3c740` (`+4`) | `(58, 117, 315, 150)` | Native text (table font 0; ramp 0) |
 | `FROM` frequency | `0x3c8e0` (`+4`) | `(58, 151, 162, 173)` | Native text (table font 1; ramp 1) |
 | `FROM` callsign | `0x3c640` (`+4`) | `(173, 153, 315, 173)` | Native text (table font 3; ramp 1) |

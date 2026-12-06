@@ -1,26 +1,27 @@
 # ID52Mod
 
-Offline UI project for the original Icom ID-52A and ID-52E, verified on official firmware **1.26** and **1.27**. It builds and reviews reversible patches for decoded interface resources.
+Offline UI modernization and reverse-engineering toolkit for the **original Icom ID-52A and ID-52E** (not PLUS), verified on official firmware **1.26** and **1.27**. It unpacks official archives, builds deterministic, byte-exact reversible patches for verified decoded UI resources, and renders 1× (`320 × 280`) before/after proofs — strictly **OFFLINE ONLY — NOT FLASHABLE**.
 
-![Daylight and Night Amber operator display and main menu](docs/media/current-ui.svg)
+![Daylight / Teal and Night / Amber operator display and main menu](docs/media/current-ui.svg)
 
-The illustration shows the compact operating screen study and menu direction. The [artwork workflow](docs/night-amber.md) generates side-by-side boards in English and Russian, along with separate 320 × 280 comparisons for the traced Dual Watch positions.
+The illustration above shows the two native theme directions and compiled main-menu tiles. The [artwork workflow](docs/night-amber.md) and [local Builder](docs/builder.md) generate side-by-side 1× (`320 × 280`) native-coordinate before/after proofs for **Single VFO**, **Dual Watch**, **Memory**, **D-STAR / DR**, **Band Scope**, **Main Menu**, **Status Strip**, and Russian display labels across both themes and both display branches.
 
-## Current UI
+## Current UI coverage
 
-| Area | Offline patch coverage |
+| Area | Verified offline patch coverage (847 reversible edits) |
 |---|---|
-| Themes | **Daylight / Teal** through White and **Night / Amber** through Black. The native setting offers two choices. Graphite / Cyan remains a [design study](design/ui-concepts/README.md). |
-| Main menu | All 120 icon and label rasters across both banks, with duotone tiles, highlighted selection and English or Russian Inter labels |
-| Operating screen | Battery and all traced status-strip states, band and mode widgets, S-meter colors, and tinted Inter frequency digits in all seven native sizes |
-| Band Scope | Grid, center marker, signal columns, both waterfall palettes and Russian settings |
-| Coverage | 252 of 842 native images, 77 frequency masks, 66 Cyrillic masks and 17 fixed-width Russian titles |
+| Themes | **Daylight / Teal** (via native **White** background) and **Night / Amber** (via native **Black** background) with five harmonized RGB565 text ramps (primary, secondary and accent). |
+| Typography | Unified **Inter 4.1 SemiBold** across the entire interface: **414** baseline-locked glyphs across native 4-bpp UI Fonts 2 (`18 px` ASCII), 3 (`21 px` ASCII + Russian) and 4 (`27 px` ASCII + Russian), plus **77** Inter frequency masks across all seven native readout sizes. |
+| Main menu | All **120** icon and label rasters across both theme banks: Phosphor Duotone tiles with 1 px normal / 2 px selected borders and crisp English or Russian Inter labels. |
+| Operating & DR screens | All **38** status-strip states (battery, USB COM, VOX, Bluetooth, GPS, SD, radio, picture, sound, clock), **38** band/mode badges, **64** D-STAR / DR `TO` & `FROM` widgets (all idle/selected normal, compact and enlarged variants), **4** channel-detail compact badges (`MR`/`CALL`), **4** shared chrome right-indicators, and S-meter colors. |
+| Band Scope | Subdued grid, center marker, signal bars, dark/light 256-entry waterfall palettes and 11 Russian Quick/scope settings. |
+| Inventory & integrity | **322 of 842** native rasters (38.2%, **268** caller-qualified), **17** fixed-width Russian titles, **0** partially patched identical-pixel duplicates (`partially_patched_duplicates == []`), zero bytes modified outside approved UI spans, and byte-exact reverse verified on both 1.26 and 1.27. |
 
-Russian strings use the stock **Japanese** display branch. The [state gallery](docs/reverse-engineering/status-strip.md) reviews 76 operator widget rasters at native size. The combined recipe reports every patched and stock raster, with traced screen uses and unresolved roles. A [resource triage gallery](docs/reverse-engineering/ui-inventory.md) groups theme pairs and identical images for the next redraws. Frequency cards, the remaining screen layouts and on-radio validation are tracked in the [roadmap](ROADMAP.md).
+Russian labels reuse the stock **Japanese** display branch (selected via **Japanese** under both **System Language** and **Display Language**); English strings and stock speech/language options remain untouched. See the [operating-layouts trace](docs/reverse-engineering/operating-layouts.md), [status-strip study](docs/reverse-engineering/status-strip.md), and [resource inventory](docs/reverse-engineering/ui-inventory.md) for exact 1.26/1.27 coordinates and coverage details.
 
-## Local builder
+## Local Builder (CLI & browser UI)
 
-The [Builder quick start](docs/builder.md) provides Windows 11 setup, a local browser UI and a portable CLI. It accepts official original ID-52A/E 1.26/1.27 ZIP or DAT inputs and produces verified, reversible UI artifacts labelled **OFFLINE ONLY — NOT FLASHABLE**.
+The [Builder quick start](docs/builder.md) provides Windows 11 setup (`builder.cmd`), a loopback browser UI, and a portable Python CLI. It accepts your own official ID-52A/E 1.26 or 1.27 ZIP/DAT, checks the full reference manifest and pinned assets, verifies patch reproducibility and byte-exact reversal, and keeps all vendor-derived outputs strictly local.
 
 ```sh
 python3 tools/id52_builder.py doctor --font /path/to/Inter-SemiBold.otf
@@ -29,8 +30,14 @@ python3 tools/id52_builder.py build /path/to/52E127.zip \
 python3 tools/id52_builder.py serve --output-root work/builder
 ```
 
-Install the pinned dependencies and native Cairo using the [setup instructions](docs/builder.md). On Windows, run `builder.cmd` after setup. The builder verifies the source and pinned artwork, repeats generation, checks the patch in both directions and exports previews, decoded components and a detailed build report. Completed outputs stay on your computer.
+## Reverse-engineering documentation
 
-The [artwork workflow](docs/night-amber.md) retains the individual research commands. See the [UI trace](docs/reverse-engineering/themes-and-typography.md), [research log](docs/RESEARCH_LOG.md) and [third-party notices](THIRD_PARTY_NOTICES.md) for implementation details.
+- [Operating-screen layouts & duplicate resolution](docs/reverse-engineering/operating-layouts.md) — Single/Dual VFO, Memory, D-STAR/DR, Band Scope draw order and exact coordinates.
+- [Firmware update & boot recovery audit](docs/reverse-engineering/firmware-update.md) — DAT validation, `38 67` trailer, external NOR flash bank map, and resident boot-block analysis across 1.25–1.27.
+- [Container & startup study](docs/reverse-engineering/container-and-startup.md) and [vendor recovery guidance](docs/reverse-engineering/update-recovery.md) — read-only research across 1.23–1.27.
+- [Themes & typography](docs/reverse-engineering/themes-and-typography.md), [main menu](docs/reverse-engineering/main-menu.md), [operator & Band Scope](docs/reverse-engineering/operator.md), [status strip](docs/reverse-engineering/status-strip.md), [language selector](docs/reverse-engineering/language-selector.md), and [UI inventory](docs/reverse-engineering/ui-inventory.md).
+- [Roadmap](ROADMAP.md), [research log](docs/RESEARCH_LOG.md), and [third-party notices](THIRD_PARTY_NOTICES.md).
 
-The [container and startup study](docs/reverse-engineering/container-and-startup.md) extends read-only research to official 1.23 and 1.25, traces the RX application entry and records the [vendor repair guidance](docs/reverse-engineering/update-recovery.md) for interrupted updates.
+## Safety & offline boundary
+
+This project modifies **only** verified decoded UI resource spans offline. It does **not** distribute proprietary firmware, does **not** generate flashable DAT files, and leaves RF behavior, transmit limits, calibration, authenticity checks, bootloader code, and components 2/3 untouched.

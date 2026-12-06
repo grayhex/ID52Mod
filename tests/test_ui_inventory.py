@@ -85,3 +85,22 @@ class InventoryTests(unittest.TestCase):
             "priority": "high", "render_mode": "opaque",
             "evidence": "docs/reverse-engineering/operating-layouts.md",
         }])
+
+    def test_known_uses_qualifies_dr_widget_tables(self):
+        component = bytearray(0x50000)
+        tables = (
+            (0x3AD48, (179, 180)),
+            (0x3AB48, (181, 182, 183, 184, 185)),
+            (0x3AC38, (186, 187, 188, 189, 190)),
+            (0x3AA80, (201, 202, 203, 204, 205)),
+            (0x3ACB0, (206, 207, 208, 209, 210)),
+            (0x3AB98, (221, 222, 223, 224, 225)),
+            (0x3AC88, (226, 227, 228, 229, 230)),
+        )
+        for base, roles in tables:
+            for idx, role in enumerate(roles):
+                struct.pack_into(">I2H", component, base + idx * 8, role, 0, 0)
+        uses = known_uses(component)
+        for _, roles in tables:
+            for role in roles:
+                self.assertTrue(any(u["screen"] == "operating-dr" for u in uses[role]), f"Missing DR role {role}")

@@ -7,13 +7,13 @@ from pathlib import Path
 import struct
 import sys
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import ImageFont
 
 from icons import chrome, FIRST_MOTIF, IMAGE_END, motif, MOTIFS
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
-from id52mod.localization import RUSSIAN
+from typography import ui_font_edits
 from id52mod.ui_artwork import compile_artwork
 from id52mod.ui_patch import Layout, THEME_BASE, THEME_STRIDE, checked_patch, create_patch
 from id52mod.ui_inventory import THEME_ROLES, inventory
@@ -54,19 +54,7 @@ def generate(outdir, font_path, component1, component4, *, exclude_images=()):
         image.save(outdir / name)
         recipe["edits"].append({"selector": selector, "png": name})
 
-    font = ImageFont.truetype(str(font_path), 72)
-    for character in RUSSIAN:
-        selector = {"kind": "glyph", "font": 3, "character": character}
-        raster = layout.resolve(selector).raster
-        left, top, right, bottom = font.getbbox(character)
-        glyph = Image.new("L", (right - left, bottom - top), 255)
-        ImageDraw.Draw(glyph).text((-left, -top), character, font=font, fill=0)
-        glyph.thumbnail((raster.width, raster.height), Image.Resampling.LANCZOS)
-        cell = Image.new("L", (raster.width, raster.height), 255)
-        cell.paste(glyph, ((raster.width - glyph.width) // 2, raster.height - glyph.height))
-        name = f"glyph-{ord(character):04x}.png"
-        cell.save(outdir / name)
-        recipe["edits"].append({"selector": selector, "png": name})
+    recipe["edits"].extend(ui_font_edits(outdir, layout, font_path))
 
     (outdir / recipe_path.name).write_text(
         json.dumps(recipe, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"

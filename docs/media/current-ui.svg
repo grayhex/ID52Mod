@@ -10,12 +10,12 @@
       .detail { font-size: 10px; font-weight: 500; }
       .glyph { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linejoin: round; stroke-linecap: round; }
     </style>
-    <linearGradient id="day-panel" x2="0" y2="1"><stop stop-color="#e9f1f0"/><stop offset="1" stop-color="#d3e2e4"/></linearGradient>
-    <linearGradient id="night-panel" x2="0" y2="1"><stop stop-color="#30261b"/><stop offset="1" stop-color="#231b14"/></linearGradient>
-    <linearGradient id="day-tile" x2="0" y2="1"><stop stop-color="#eaf0ef"/><stop offset="1" stop-color="#e3ecec"/></linearGradient>
-    <linearGradient id="night-tile" x2="0" y2="1"><stop stop-color="#30261c"/><stop offset="1" stop-color="#231d16"/></linearGradient>
-    <radialGradient id="day-selected"><stop stop-color="#c9ffff"/><stop offset="1" stop-color="#91dadd"/></radialGradient>
-    <radialGradient id="night-selected"><stop stop-color="#875d2b"/><stop offset="1" stop-color="#302213"/></radialGradient>
+    <linearGradient id="day-panel" x2="0" y2="1"><stop stop-color="#fafbfa"/><stop offset="1" stop-color="#eff3f2"/></linearGradient>
+    <linearGradient id="night-panel" x2="0" y2="1"><stop stop-color="#1c1f24"/><stop offset="1" stop-color="#15181c"/></linearGradient>
+    <linearGradient id="day-tile" x2="0" y2="1"><stop stop-color="#fafbfa"/><stop offset="1" stop-color="#f2f6f5"/></linearGradient>
+    <linearGradient id="night-tile" x2="0" y2="1"><stop stop-color="#1a1d22"/><stop offset="1" stop-color="#16181c"/></linearGradient>
+    <radialGradient id="day-selected"><stop stop-color="#d2efee"/><stop offset="1" stop-color="#e7f5f4"/></radialGradient>
+    <radialGradient id="night-selected"><stop stop-color="#453017"/><stop offset="1" stop-color="#231b12"/></radialGradient>
     <g id="battery">
       <rect x="4" y="5" width="25" height="13" rx="3" fill="none" stroke="currentColor"/>
       <path d="M31 9v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
@@ -57,40 +57,40 @@
     </g>
   </defs>
 
-  <rect width="704" height="558" rx="10" fill="#e9edee"/>
-  <text class="name" x="22" y="28" color="#112a35">Daylight / Teal</text>
-  <text class="name" x="362" y="28" color="#49331c">Night / Amber</text>
-  <g transform="translate(22 42)" color="#112a35">
-    <rect width="320" height="218" rx="4" fill="#f0f5f4"/><path d="M0 0h320v28H0z" fill="#ccd9da"/>
-    <rect x="10" y="45" width="300" height="89" rx="9" fill="url(#day-panel)"/><rect x="10" y="168" width="300" height="46" rx="9" fill="url(#day-panel)"/>
-    <path d="M70 151h104m83 0h43M263 79v17m0 90v17M253 7v13" stroke="#b2c7ca"/>
-    <use href="#battery" x="10" y="2" color="#006e80"/><use href="#status" x="20" y="3"/>
-    <rect x="20" y="37" width="42" height="14" rx="7" fill="#007982"/>
-    <rect x="20" y="144" width="42" height="14" rx="7" fill="#d6e2e3"/>
-    <rect x="193" y="143" width="44" height="16" rx="8" fill="#d6e2e3"/>
-    <use href="#operator-text"/><use href="#meter-active" x="14" y="-6" fill="#006e80"/><use href="#meter-idle" x="14" y="-6" fill="#97aaa9"/>
+  <rect width="704" height="558" rx="10" fill="#edf1f0"/>
+  <text class="name" x="22" y="28" color="#142024">Daylight / Teal</text>
+  <text class="name" x="362" y="28" color="#6e4714">Night / Amber</text>
+  <g transform="translate(22 42)" color="#142024">
+    <rect width="320" height="218" rx="4" fill="#f4f6f5"/><path d="M0 0h320v28H0z" fill="#e4eae9"/>
+    <rect x="10" y="45" width="300" height="89" rx="9" fill="url(#day-panel)" stroke="#cdd9d8"/><rect x="10" y="168" width="300" height="46" rx="9" fill="url(#day-panel)" stroke="#cdd9d8"/>
+    <path d="M70 151h104m83 0h43M263 79v17m0 90v17M253 7v13" stroke="#c5d2d1"/>
+    <use href="#battery" x="10" y="2" color="#0d7a7a"/><use href="#status" x="20" y="3"/>
+    <rect x="20" y="37" width="42" height="14" rx="7" fill="#0d7a7a"/>
+    <rect x="20" y="144" width="42" height="14" rx="7" fill="#76898c"/>
+    <rect x="193" y="143" width="44" height="16" rx="8" fill="#6e8185"/>
+    <use href="#operator-text"/><use href="#meter-active" x="14" y="-6" fill="#0d7a7a"/><use href="#meter-idle" x="14" y="-6" fill="#ccd8d7"/>
   </g>
-  <g transform="translate(362 42)" color="#ffebc5">
-    <rect width="320" height="218" rx="4" fill="#14100d"/><path d="M0 0h320v28H0z" fill="#30291f"/>
-    <rect x="10" y="45" width="300" height="89" rx="9" fill="url(#night-panel)"/><rect x="10" y="168" width="300" height="46" rx="9" fill="url(#night-panel)"/>
-    <path d="M70 151h104m83 0h43M263 79v17m0 90v17M253 7v13" stroke="#51412d"/>
-    <use href="#battery" x="10" y="2" color="#ffba55"/><use href="#status" x="20" y="3"/>
-    <rect x="20" y="37" width="42" height="14" rx="7" fill="#72491f" stroke="#ffba55"/>
-    <rect x="20" y="144" width="42" height="14" rx="7" fill="#42362a"/>
-    <rect x="193" y="143" width="44" height="16" rx="8" fill="#42362a"/>
-    <use href="#operator-text"/><use href="#meter-active" x="14" y="-6" fill="#ffba55"/><use href="#meter-idle" x="14" y="-6" fill="#493921"/>
+  <g transform="translate(362 42)" color="#d8cfc0">
+    <rect width="320" height="218" rx="4" fill="#0e1012"/><path d="M0 0h320v28H0z" fill="#141619"/>
+    <rect x="10" y="45" width="300" height="89" rx="9" fill="url(#night-panel)" stroke="#2a2e33"/><rect x="10" y="168" width="300" height="46" rx="9" fill="url(#night-panel)" stroke="#2a2e33"/>
+    <path d="M70 151h104m83 0h43M263 79v17m0 90v17M253 7v13" stroke="#2a2e33"/>
+    <use href="#battery" x="10" y="2" color="#f5a623"/><use href="#status" x="20" y="3"/>
+    <rect x="20" y="37" width="42" height="14" rx="7" fill="#f5a623"/>
+    <rect x="20" y="144" width="42" height="14" rx="7" fill="#211d18" stroke="#4c3f30"/>
+    <rect x="193" y="143" width="44" height="16" rx="8" fill="#1c1915" stroke="#453b2e"/>
+    <use href="#operator-text"/><use href="#meter-active" x="14" y="-6" fill="#f5a623"/><use href="#meter-idle" x="14" y="-6" fill="#2e271e"/>
   </g>
-  <g transform="translate(22 253)" color="#112a35">
+  <g transform="translate(22 253)" color="#142024">
     <rect y="41" width="320" height="237" rx="4" fill="#fff"/><text class="name" y="32">Main menu</text>
-    <use href="#tiles" fill="url(#day-tile)"/>
-    <rect x="109" y="122" width="102" height="75" rx="7" fill="url(#day-selected)" stroke="#4eacb3"/>
+    <use href="#tiles" fill="url(#day-tile)" stroke="#cdd9d8"/>
+    <rect x="109" y="122" width="102" height="75" rx="7" fill="url(#day-selected)" stroke="#0d7a7a" stroke-width="2"/>
     <use href="#menu-symbols" y="4"/><use href="#menu-labels"/>
   </g>
-  <g transform="translate(362 253)" color="#ffebc5">
-    <rect y="41" width="320" height="237" rx="4" fill="#000"/><text class="name" y="32" color="#49331c">Main menu</text>
-    <use href="#tiles" fill="url(#night-tile)"/>
-    <rect x="109" y="122" width="102" height="75" rx="7" fill="url(#night-selected)" stroke="#ffba55"/>
+  <g transform="translate(362 253)" color="#d8cfc0">
+    <rect y="41" width="320" height="237" rx="4" fill="#000"/><text class="name" y="32" color="#6e4714">Main menu</text>
+    <use href="#tiles" fill="url(#night-tile)" stroke="#2a2e33"/>
+    <rect x="109" y="122" width="102" height="75" rx="7" fill="url(#night-selected)" stroke="#f5a623" stroke-width="2"/>
     <use href="#menu-symbols" y="4"/><use href="#menu-labels"/>
   </g>
-  <text class="detail" x="22" y="548" color="#415963">Compact operating composition · menu tiles at native size</text>
+  <text class="detail" x="22" y="548" color="#4c6064">Compact operating study · compiled native menu tiles at 1× RGB565</text>
 </svg>

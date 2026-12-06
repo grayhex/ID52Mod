@@ -31,12 +31,13 @@ Physical alias groups require the same byte extent. Identical-pixel groups requi
 |---|---:|---:|---:|
 | Main menu | 120 | 120 | 0 |
 | Operating badges | 38 | 38 | 0 |
+| Operating D-STAR / DR (`TO` & `FROM`) | 64 | 64 | 0 |
 | Status strip | 38 | 38 | 0 |
 | Shared chrome indicators (roles 11, 175) | 4 | 4 | 0 |
 | Channel-detail compact badges (roles 148, 174) | 4 | 4 | 0 |
-| Unresolved screen caller | 638 | 54 | 584 |
-| Total | 842 | 258 | 584 |
+| Unresolved screen caller | 574 | 54 | 520 |
+| Total | 842 | 322 | 520 |
 
-The four shared chrome indicators cover role 11 (IDs `10` / `29`, color-keyed path) and role 175 (IDs `193` / `581`, opaque list-style-2 path at `0xfff091d6`); both retain the declared matte words. The [complete status-strip registry](status-strip.md) adds six newly traced widget families, and the [operating-layouts trace](operating-layouts.md) qualifies the channel-detail compact `MR` and `CALL` pairs (roles 174 and 148, IDs `192` / `580` and `166` / `554`). Other chrome and motif screen uses remain open. The table counts image IDs. Future images used by multiple traced surfaces will appear in each relevant surface count.
+The four shared chrome indicators cover role 11 (IDs `10` / `29`, color-keyed path) and role 175 (IDs `193` / `581`, opaque list-style-2 path at `0xfff091d6`); both retain the declared matte words. The [complete status-strip registry](status-strip.md) adds six newly traced widget families, and the [operating-layouts trace](operating-layouts.md) qualifies the channel-detail compact `MR` and `CALL` pairs (roles 174 and 148, IDs `192` / `580` and `166` / `554`) as well as all 32 D-STAR / DR `TO` and `FROM` widget roles (64 rasters across both banks, roles `179–190`, `201–210`, `221–230`). Other chrome and motif screen uses remain open. The table counts image IDs. Future images used by multiple traced surfaces will appear in each relevant surface count.
 
-The current stock data contains 24 identical-pixel groups and no shared image extents. All six previously partially patched duplicate groups are now resolved (`partially_patched_duplicates == []`) with corroborated call-site traces in both 1.26 and 1.27; the remaining 18 identical-pixel groups remain completely stock until their callers are traced. Settings, scan and D-STAR icon assignments remain research targets.
+The current stock data contains 24 identical-pixel groups and no shared image extents. All six previously partially patched duplicate groups are resolved (`partially_patched_duplicates == []`) with corroborated call-site traces in both 1.26 and 1.27; the remaining 18 identical-pixel groups remain completely stock until their callers are traced. Settings and scan icon assignments remain research targets.

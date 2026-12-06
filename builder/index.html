@@ -69,12 +69,25 @@ async function refresh() {
     link(links, 'review/resources/index.html', 'Before / after resource gallery');
     link(links, 'patch.json', 'Download reversible UI patch', true);
     const boards = document.querySelector('#boards'); boards.replaceChildren();
-    let boardFiles = job.files.filter(name => /^artwork\/reference-.*\.png$/.test(name));
-    if (!boardFiles.length) boardFiles = job.files.filter(name => /comparison\/(dual-watch-bank-[01]|bank-[01]-english-layout-1)\.png$/.test(name));
+    const refBoards = job.files.filter(name => /^artwork\/reference-.*\.png$/.test(name));
+    const nativeBoards = job.files.filter(name =>
+      /operator\/comparison\/(single-vfo|dual-watch|memory|dr|scope)-bank-1-japanese-to-russian\.png$/.test(name) ||
+      /operator\/comparison\/status-strip-bank-[01]\.png$/.test(name)
+    );
+    const fallbackBoards = job.files.filter(name =>
+      /comparison\/(dual-watch-bank-[01]|bank-[01]-english-layout-1)\.png$/.test(name)
+    );
+    const boardFiles = refBoards.length || nativeBoards.length ? [...refBoards, ...nativeBoards] : fallbackBoards;
     for (const file of boardFiles) {
       const figure = document.createElement('figure'); const img = document.createElement('img');
-      img.src = fileUrl(file); img.alt = file.includes('japanese') ? 'Russian menu and both themes' : 'English menu and both themes';
-      const caption = document.createElement('figcaption'); caption.textContent = img.alt + ' · compact operating study';
+      img.src = fileUrl(file);
+      const isRef = /^artwork\/reference-/.test(file);
+      const base = file.split('/').pop().replace(/\.png$/, '');
+      const label = isRef
+        ? (file.includes('japanese') ? 'Russian menu and both themes · compact operating study' : 'English menu and both themes · compact operating study')
+        : base + ' · 1× native coordinates';
+      img.alt = label;
+      const caption = document.createElement('figcaption'); caption.textContent = label;
       figure.append(img, caption); boards.append(figure);
     }
     const files = document.querySelector('#files'); files.replaceChildren();

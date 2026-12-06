@@ -192,6 +192,23 @@ def native_widgets(component):
     # Qualified channel-detail compact badges (roles 174 MR and 148 CALL),
     # pixel-identical in stock firmware to operating compact-mode roles 389 and 130.
     result.extend(((174, "MR", (43, 16), "mode"), (148, "CALL", (43, 16), "mode")))
+    # Qualified D-STAR / DR TO and FROM widgets (roles 179-190, 201-210, 221-230).
+    dr_to_variants = ("group", "person", "local", "reply", "server")
+    dr_tables = (
+        (0x3AD48, (179, 180), ("from-idle", "from-selected"), (53, 19), "dr-from"),
+        (0x3AB48, (181, 182, 183, 184, 185), dr_to_variants, (53, 38), "dr-to-idle"),
+        (0x3AC38, (186, 187, 188, 189, 190), dr_to_variants, (53, 38), "dr-to-selected"),
+        (0x3AA80, (201, 202, 203, 204, 205), dr_to_variants, (53, 23), "dr-to-idle"),
+        (0x3ACB0, (206, 207, 208, 209, 210), dr_to_variants, (53, 23), "dr-to-selected"),
+        (0x3AB98, (221, 222, 223, 224, 225), dr_to_variants, (53, 36), "dr-to-idle"),
+        (0x3AC88, (226, 227, 228, 229, 230), dr_to_variants, (53, 36), "dr-to-selected"),
+    )
+    for base, expected_roles, labels, size, kind in dr_tables:
+        for index, (expected, label) in enumerate(zip(expected_roles, labels)):
+            role, x, y = struct.unpack_from(">I2H", component, base + index * 8)
+            if (role, x, y) != (expected, 0, 0):
+                raise ValueError("Unexpected DR widget record")
+            result.append((role, label, size, kind))
     return result
 
 
@@ -304,6 +321,77 @@ def chip(label, state, style, size, font):
     return image
 
 
+def dr_widget(label, state, style, size, font):
+    """Draw D-STAR / DR TO and FROM badges in unified Inter + line-icon style."""
+    width, height = size
+    selected = state == "dr-to-selected" or label == "from-selected"
+    bg = style["select_matte"] if selected else style["matte"]
+    fg = style["select_ink"] if selected else style["ink"]
+    accent = style["select_ink"] if selected else style["accent"]
+    image = Image.new("RGB", size, bg)
+    draw = ImageDraw.Draw(image)
+    cx = width // 2
+
+    if state == "dr-from":
+        from_font = font.font_variant(size=14)
+        draw.text((cx, height // 2), "FROM", font=from_font, anchor="mm", fill=accent)
+        return image
+
+    compact = height <= 25
+    to_font = font.font_variant(size=9 if compact else 13)
+    draw.text((cx, 5 if compact else 8), "TO", font=to_font, anchor="mm", fill=accent)
+
+    def draw_person(px, py, r, body_w, body_h, color):
+        draw.ellipse((px - r, py - r, px + r, py + r), outline=color, width=1)
+        draw.pieslice((px - body_w, py + r + 1, px + body_w, py + r + 1 + body_h * 2),
+                      180, 360, outline=color, width=1)
+
+    if compact:
+        py = 14
+        if label == "group":
+            draw_person(cx - 8, py, 2, 4, 4, fg)
+            draw_person(cx + 8, py, 2, 4, 4, fg)
+            draw_person(cx, py + 1, 2, 5, 4, accent)
+        elif label == "person":
+            draw_person(cx, py, 2, 6, 5, fg)
+        elif label == "local":
+            draw_person(cx - 4, py, 2, 5, 5, fg)
+            draw.ellipse((cx + 5, py, cx + 9, py + 4), fill=accent)
+        elif label == "reply":
+            draw_person(cx - 5, py, 2, 5, 5, fg)
+            draw.line((cx + 10, py + 3, cx + 3, py + 3), fill=accent, width=2)
+            draw.line((cx + 6, py, cx + 3, py + 3, cx + 6, py + 6), fill=accent, width=1)
+        else:  # server / gateway
+            draw.rounded_rectangle((cx - 9, py - 2, cx + 3, py + 6), radius=1, outline=fg)
+            draw.line((cx - 5, py + 7, cx - 1, py + 7), fill=fg)
+            draw.rectangle((cx + 5, py - 2, cx + 10, py + 7), outline=accent)
+            draw.point((cx + 7, py), fill=accent)
+    else:
+        py = 21 if height >= 38 else 20
+        if label == "group":
+            draw_person(cx - 10, py, 3, 6, 7, fg)
+            draw_person(cx + 10, py, 3, 6, 7, fg)
+            draw_person(cx, py + 2, 3, 7, 7, accent)
+        elif label == "person":
+            draw_person(cx, py, 4, 9, 9, fg)
+        elif label == "local":
+            draw_person(cx - 5, py, 4, 8, 9, fg)
+            draw.arc((cx + 4, py - 2, cx + 12, py + 8), 300, 60, fill=accent, width=2)
+            draw.arc((cx + 7, py - 5, cx + 16, py + 11), 300, 60, fill=accent, width=1)
+        elif label == "reply":
+            draw_person(cx - 6, py, 4, 8, 9, fg)
+            draw.line((cx + 13, py + 4, cx + 3, py + 4), fill=accent, width=2)
+            draw.line((cx + 7, py, cx + 3, py + 4, cx + 7, py + 8), fill=accent, width=2)
+        else:  # server / gateway
+            draw.rounded_rectangle((cx - 12, py - 3, cx + 3, py + 8), radius=2, outline=fg, width=2)
+            draw.line((cx - 7, py + 11, cx - 2, py + 11), fill=fg, width=2)
+            draw.line((cx - 4, py + 8, cx - 4, py + 11), fill=fg, width=2)
+            draw.rounded_rectangle((cx + 6, py - 3, cx + 13, py + 11), radius=1, outline=accent, width=2)
+            draw.point((cx + 9, py), fill=accent)
+            draw.line((cx + 8, py + 7, cx + 11, py + 7), fill=accent)
+    return image
+
+
 def generate(outdir, font_path, component1, component4, *, compare=True):
     config = json.loads(Path(__file__).with_name("operator.json").read_text(encoding="utf-8"))
     originals = {"component1": component1.read_bytes(), "component4": component4.read_bytes()}
@@ -316,7 +404,12 @@ def generate(outdir, font_path, component1, component4, *, compare=True):
     edits = []
     for bank, colors in enumerate(STYLES):
         offset = THEME_BASE + bank * THEME_STRIDE
-        style = colors | {"status_matte": tuple(rgb_row(c1[offset:offset + 2], "rgb565be"))}
+        select_offset = offset + 5 * 2
+        style = colors | {
+            "status_matte": tuple(rgb_row(c1[offset:offset + 2], "rgb565be")),
+            "select_matte": tuple(rgb_row(c1[select_offset:select_offset + 2], "rgb565be")),
+            "select_ink": "#ffffff" if bank == 0 else "#0e1012",
+        }
         for role, label, size, state in widgets:
             selector = {"kind": "image", "id": image_id(c1, bank, role), "preserve": []}
             target = layout.resolve(selector)
@@ -328,6 +421,8 @@ def generate(outdir, font_path, component1, component4, *, compare=True):
                 image = status_badge(label, style, size, small)
             elif state == "status":
                 image = status_icon(label, style, size)
+            elif state.startswith("dr-"):
+                image = dr_widget(label, state, style, size, small)
             else:
                 image = chip(label, state, style, size, small)
             name = f'image-{selector["id"]:03d}.png'
