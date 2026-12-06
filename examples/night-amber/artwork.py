@@ -18,7 +18,7 @@ from id52mod.ui_patch import Layout, checked_patch, create_patch
 from id52mod.ui_inventory import inventory
 
 
-def generate(outdir, font_path, component1, component4):
+def generate(outdir, font_path, component1, component4, *, exclude_images=()):
     layout = Layout({"component1": component1.read_bytes(), "component4": component4.read_bytes()})
     outdir.mkdir(parents=True)
     recipe_path = Path(__file__).with_name("recipe.json")
@@ -26,6 +26,8 @@ def generate(outdir, font_path, component1, component4):
     motif_font = ImageFont.truetype(str(font_path), 24)
     small_font = ImageFont.truetype(str(font_path), 11)
     for image_id in range(IMAGE_END):
+        if image_id in exclude_images:
+            continue
         selector = {"kind": "image", "id": image_id, "preserve": {10: [65535], 29: [0]}.get(image_id, [])}
         raster = layout.resolve(selector).raster
         size = (raster.width, raster.height)
@@ -65,7 +67,8 @@ def generate_current(outdir, font_path, component1, component4):
     layout = Layout(originals)
     outdir.mkdir(parents=True)
     edits = []
-    for section, render in (("chrome", generate), ("menu", main_menu),
+    # The traced clock pair is owned by the operator pass in the combined recipe.
+    for section, render in (("chrome", partial(generate, exclude_images=(38,))), ("menu", main_menu),
                             ("operator", partial(operator, compare=False))):
         directory = outdir / section
         render(directory, font_path, component1, component4)

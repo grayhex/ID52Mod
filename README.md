@@ -12,11 +12,11 @@ The illustration shows the compact operating screen study and menu direction. Th
 |---|---|
 | Themes | **Daylight / Teal** through White and **Night / Amber** through Black. The native setting offers two choices. Graphite / Cyan remains a [design study](design/ui-concepts/README.md). |
 | Main menu | All 120 icon and label rasters across both banks, with duotone tiles, highlighted selection and English or Russian Inter labels |
-| Operating screen | Compact battery, band and mode widgets, Bluetooth, GPS and SD icons, S-meter colors, and tinted Inter frequency digits in all seven native sizes |
+| Operating screen | Battery and all traced status-strip states, band and mode widgets, S-meter colors, and tinted Inter frequency digits in all seven native sizes |
 | Band Scope | Grid, center marker, signal columns, both waterfall palettes and Russian settings |
-| Coverage | 241 of 842 native images, 77 frequency masks, 66 Cyrillic masks and 17 fixed-width Russian titles |
+| Coverage | 252 of 842 native images, 77 frequency masks, 66 Cyrillic masks and 17 fixed-width Russian titles |
 
-Russian strings use the stock **Japanese** display branch. The combined recipe reports every patched and stock raster, with traced screen uses and unresolved roles. A [resource triage gallery](docs/reverse-engineering/ui-inventory.md) groups theme pairs and identical images for the next redraws. Frequency cards, the remaining screen layouts and on-radio validation are tracked in the [roadmap](ROADMAP.md).
+Russian strings use the stock **Japanese** display branch. The [state gallery](docs/reverse-engineering/status-strip.md) reviews 76 operator widget rasters at native size. The combined recipe reports every patched and stock raster, with traced screen uses and unresolved roles. A [resource triage gallery](docs/reverse-engineering/ui-inventory.md) groups theme pairs and identical images for the next redraws. Frequency cards, the remaining screen layouts and on-radio validation are tracked in the [roadmap](ROADMAP.md).
 
 ## Build and review
 

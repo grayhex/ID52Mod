@@ -245,3 +245,66 @@ def reference_board(outdir, font_path):
         draw.text((16, 537), "Compact operating composition · menu tiles at native size",
                   font=note, fill="#41585e")
         board.save(outdir / f"reference-{language}.png")
+
+
+def widget_comparisons(outdir, layout, modified, widgets, small):
+    """Export every authored widget state at native size from compiled bytes."""
+    import json
+    import struct
+
+    from id52mod.status_widgets import STATUS_WIDGETS
+
+    component = layout.originals["component1"]
+    manifest = []
+    for bank, theme in enumerate(THEMES):
+        rows = []
+        for role, label, size, state in widgets:
+            offset = THEME_BASE + bank * THEME_STRIDE + 0x4CC + role * 4
+            image_id, = struct.unpack_from(">I", component, offset)
+            rows.append((image_id, label, size, state))
+            manifest.append({"bank": bank, "role": role, "id": image_id,
+                             "label": label, "kind": state, "size": size})
+        heights = [max(size[1], 16) + 10 for _, _, size, _ in rows]
+        board = Image.new("RGB", (440, 30 + sum(heights)), "#e8eeee" if bank == 0 else "#211a13")
+        draw = ImageDraw.Draw(board)
+        ink = "#112f3a" if bank == 0 else "#ffebc5"
+        draw.text((8, 6), theme + " · native widgets", font=small, fill=ink)
+        draw.text((270, 6), "Stock", font=small, fill=ink)
+        draw.text((355, 6), "Patched", font=small, fill=ink)
+        y = 30
+        for (image_id, label, size, state), height in zip(rows, heights):
+            draw.text((8, y + 4), f"{image_id} · {state} · {label}", font=small, fill=ink)
+            raster = layout.images[image_id]
+            for x, data in ((270, layout.originals), (355, modified)):
+                board.paste(image(data["component4"], raster), (x, y))
+            y += height
+        board.save(outdir / f"widget-states-bank-{bank}.png")
+
+        board = Image.new("RGB", (652, 144), "#241c13")
+        draw = ImageDraw.Draw(board)
+        for row, (gps, battery) in enumerate((("gps-search", 121), ("gps-receive", 125), ("gps-fix", 127))):
+            for column, data in enumerate((layout.originals, modified)):
+                x, y = column * 332, row * 48
+                draw.text((x + 4, y + 2), f'{("Stock", "Patched")[column]} · {gps}',
+                          font=small, fill="#ffebc5")
+                strip = Image.new("RGB", (320, 24), theme_words(data["component1"], bank)[0])
+                for widget in STATUS_WIDGETS:
+                    if widget.name.startswith("gps") and widget.name != gps:
+                        continue
+                    if widget.name == "sd-idle":
+                        continue
+                    rect = struct.unpack_from(">4H", component, 0x159A8 + widget.rectangle_offset)
+                    image_id, = struct.unpack_from(">I", component,
+                                                  THEME_BASE + bank * THEME_STRIDE + 0x4CC + widget.role * 4)
+                    raster = layout.images[image_id]
+                    if (rect[0] + raster.width > 320 or rect[1] + raster.height > 24):
+                        raise ValueError(f"Status state exceeds the native strip: {widget.name}")
+                    strip.paste(image(data["component4"], raster), rect[:2])
+                image_id, = struct.unpack_from(">I", component,
+                                              THEME_BASE + bank * THEME_STRIDE + 0x4CC + battery * 4)
+                strip.paste(image(data["component4"], layout.images[image_id]), (3, 1))
+                ImageDraw.Draw(strip).text((315, 8), "12:34", font=small,
+                                           fill=REFERENCE_SURFACES[bank]["ink"], anchor="ra")
+                board.paste(strip, (x, y + 21))
+        board.save(outdir / f"status-strip-bank-{bank}.png")
+    (outdir / "widget-states.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
