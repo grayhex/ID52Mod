@@ -161,8 +161,10 @@ class ID52VirtualLab:
         self.active_screen = "quick-menu"
         return f"quick-menu opened ({len(resolved.visible)} items)"
 
-    def _open_instant_replay(self) -> str:
-        if self.active_screen != "instant-replay":
+    def _open_instant_replay(self, *, return_screen: str | None = None) -> str:
+        if return_screen is not None:
+            self.previous_screen = return_screen
+        elif self.active_screen not in ("instant-replay", "quick-menu"):
             self.previous_screen = self.active_screen
         sd = SDCardState(present=self.sd_present, full=self.sd_full, recordings=self.recordings)
         audio = RadioAudioState(
@@ -238,7 +240,15 @@ class ID52VirtualLab:
                 self.sd_full = bool(p["full"])
             if "recording_active" in p:
                 self.recording_active = bool(p["recording_active"])
-            summary = f"sd present={self.sd_present} full={self.sd_full} rec={self.recording_active}"
+            replay_note = ""
+            if self.replay_ctrl is not None and self.replay_ctrl._active:
+                if not self.sd_present:
+                    self.active_screen = self.replay_ctrl.close_and_return()
+                    replay_note = " -> replay-aborted:no-sd"
+                elif self.recording_active:
+                    self.active_screen = self.replay_ctrl.close_and_return()
+                    replay_note = " -> replay-aborted:conflict-recording"
+            summary = f"sd present={self.sd_present} full={self.sd_full} rec={self.recording_active}{replay_note}"
 
         elif kind == "gps":
             if "enabled" in p:
@@ -307,7 +317,7 @@ class ID52VirtualLab:
                 dispatched = self.quick_menu_nav.select()
                 aid = dispatched["dispatched"]
                 if aid == "voice_player":
-                    summary = f"quick-menu select {aid} -> {self._open_instant_replay()}"
+                    summary = f"quick-menu select {aid} -> {self._open_instant_replay(return_screen=self.previous_screen)}"
                 elif aid == "voltage":
                     self.active_screen = "battery"
                     summary = f"quick-menu select {aid} -> battery"
@@ -334,12 +344,19 @@ class ID52VirtualLab:
                 summary = f"profile applied {name} ({len(tx.changes)} changes, bank={self.theme_bank})"
 
         elif kind == "replay_advance":
-            if self.replay_ctrl is not None:
-                if p.get("resume"):
-                    self.replay_ctrl.paused = False
-                st = self.replay_ctrl.advance(int(p.get("delta_ms", 1000)), live_rx_active=self._live_rx_active())
-                self.active_screen = self.replay_ctrl.active_screen
-                summary = f"replay advance -> {st} (pos={self.replay_ctrl.position_ms}ms)"
+            if self.replay_ctrl is not None and self.replay_ctrl._active:
+                if not self.sd_present:
+                    self.active_screen = self.replay_ctrl.close_and_return()
+                    summary = "replay aborted -> no-sd"
+                elif self.recording_active:
+                    self.active_screen = self.replay_ctrl.close_and_return()
+                    summary = "replay aborted -> conflict-recording"
+                else:
+                    if p.get("resume"):
+                        self.replay_ctrl.paused = False
+                    st = self.replay_ctrl.advance(int(p.get("delta_ms", 1000)), live_rx_active=self._live_rx_active())
+                    self.active_screen = self.replay_ctrl.active_screen
+                    summary = f"replay advance -> {st} (pos={self.replay_ctrl.position_ms}ms)"
             else:
                 summary = "replay idle"
 
@@ -413,15 +430,55 @@ class ID52VirtualLab:
             "rf_events_logged": len(self.rf_logger.events),
             "smart_scan_active_count": len(scan_plan.active_channels),
             "replay": {
+                "active": bool(self.replay_ctrl and self.replay_ctrl._active),
                 "status": self.replay_ctrl.result.status if (self.replay_ctrl and self.replay_ctrl.result) else "idle",
                 "paused": self.replay_ctrl.paused if self.replay_ctrl else False,
                 "position_ms": self.replay_ctrl.position_ms if self.replay_ctrl else 0,
+                "selected_file": (
+                    self.replay_ctrl.result.selected.filename
+                    if (self.replay_ctrl and self.replay_ctrl.result and self.replay_ctrl.result.selected)
+                    else None
+                ),
+            },
+            "quick_menu": {
+                "open": bool(self.quick_menu_nav and self.quick_menu_nav.is_open),
+                "cursor": self.quick_menu_nav.cursor if self.quick_menu_nav else -1,
+                "selected_action": (
+                    self.quick_menu_nav.current().action_id
+                    if (self.quick_menu_nav and self.quick_menu_nav.current() is not None)
+                    else None
+                ),
+                "visible_actions": (
+                    [a.action_id for a in self.quick_menu_nav.resolved.visible]
+                    if self.quick_menu_nav
+                    else []
+                ),
+            },
+            "smart_scan": {
+                "preset_id": scan_plan.preset_id,
+                "active_groups": list(scan_plan.active_groups),
+                "favorites_only": scan_plan.favorites_only,
+                "hold_resume": scan_plan.hold_resume.name,
+                "temp_avoid_count": scan_plan.active_temp_avoid_count,
+                "active_channel_ids": [c.channel_id for c in scan_plan.active_channels],
             },
             "events_processed": len(self.history),
         }
 
     def state_sha256(self) -> str:
-        blob = json.dumps(self.snapshot_state(), sort_keys=True, separators=(",", ":")).encode("utf-8")
+        """Canonical behavioral fingerprint including navigator, Smart Scan, S-meter history, and settings."""
+        sa = self.smeter.snapshot("A")
+        sb = self.smeter.snapshot("B")
+        canonical = {
+            "snapshot": self.snapshot_state(),
+            "previous_screen": self.previous_screen,
+            "smeter_history_a": list(sa.history),
+            "smeter_history_b": list(sb.history),
+            "radio_state": {k: str(v) for k, v in sorted(self.radio_state.items())},
+            "last_key_outcome": self.last_key_result.outcome if self.last_key_result else None,
+            "last_key_action": self.last_key_result.action_id if self.last_key_result else None,
+        }
+        blob = json.dumps(canonical, sort_keys=True, separators=(",", ":")).encode("utf-8")
         return hashlib.sha256(blob).hexdigest()
 
     def render_current_frame(self, *, font_path: Path | None = None):

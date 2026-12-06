@@ -12,7 +12,9 @@ Strictly read-only:
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Protocol, Sequence
+import re
+import time
+from typing import Callable, Protocol, Sequence
 
 from id52mod.companion_io import LogEntry
 
@@ -380,7 +382,10 @@ class CivTelemetryPoller:
         f_resp, lat = self._query(0x03)
         total_latency += lat
         if f_resp is not None and len(f_resp.data) == 5:
-            freq_mhz = round(decode_bcd_frequency_hz(f_resp.data) / 1_000_000.0, 6)
+            try:
+                freq_mhz = round(decode_bcd_frequency_hz(f_resp.data) / 1_000_000.0, 6)
+            except ValueError:
+                missing.append("frequency")
         else:
             missing.append("frequency")
 
@@ -404,13 +409,17 @@ class CivTelemetryPoller:
         sm_resp, lat = self._query(0x15, 0x02)
         total_latency += lat
         if sm_resp is not None and len(sm_resp.data) == 2:
-            smeter = decode_bcd_u16(sm_resp.data)
+            try:
+                smeter = decode_bcd_u16(sm_resp.data)
+            except ValueError:
+                missing.append("smeter")
         else:
             missing.append("smeter")
 
+        src_name = getattr(self.transport, "source_name", "civ_live_mock")
         return CivTelemetrySample(
             sample_index=sample_index,
-            source="civ_live_mock",
+            source=src_name,
             frequency_mhz=freq_mhz,
             mode=mode,
             squelch_open=squelch,
@@ -463,9 +472,10 @@ class CivTelemetryPoller:
         samples = [self.poll_once(i) for i in range(count)]
         latencies = [s.latency_ms for s in samples if s.latency_ms is not None]
         complete = sum(1 for s in samples if s.complete)
+        src_name = getattr(self.transport, "source_name", "civ_live_mock")
         return CivPollReport(
             samples=tuple(samples),
-            source="civ_live_mock",
+            source=src_name,
             total_polls=len(samples),
             complete_polls=complete,
             missing_sample_count=len(samples) - complete,
@@ -477,3 +487,188 @@ class CivTelemetryPoller:
                 "Dual-Watch SUB receiver attribution and real USB/BT jitter require owner-approved hardware measurement."
             ),
         )
+
+
+_VALID_PORT_RE = re.compile(
+    r"^(?:COM[1-9]\d{0,2}|/dev/(?:ttyUSB|ttyACM|ttyS|cu\.)[A-Za-z0-9._-]+|mock://[A-Za-z0-9._-]+)$",
+    re.IGNORECASE,
+)
+
+
+def validate_serial_port_name(port: str) -> str:
+    """Validate a local serial port identifier (COMx on Windows or /dev/tty* on POSIX)."""
+    cleaned = (port or "").strip()
+    if not cleaned or not _VALID_PORT_RE.match(cleaned):
+        raise ValueError(
+            f"Unsupported serial port identifier {port!r}; expected COM1..COM256 or /dev/ttyUSB*/ttyACM*/cu.*"
+        )
+    return cleaned
+
+
+class SerialPortLike(Protocol):
+    is_open: bool
+
+    def write(self, data: bytes) -> int: ...
+    def read(self, size: int = 1) -> bytes: ...
+    def reset_input_buffer(self) -> None: ...
+    def close(self) -> None: ...
+
+
+class SerialCivTransport:
+    """Read-only USB CI-V serial transport with strict allowlist, echo filtering, timeouts, and reconnect.
+
+    Uses optional `pyserial` by default or any injected `port_factory` for deterministic mock tests.
+    Hard-blocks all PTT, retuning, settings-write, and undocumented commands before writing a single byte.
+    """
+
+    source_name = "civ_usb_serial"
+
+    def __init__(
+        self,
+        port: str,
+        *,
+        baudrate: int = 19200,
+        timeout_s: float = 0.35,
+        radio_addr: int = CIV_DEFAULT_RADIO_ADDR,
+        host_addr: int = CIV_DEFAULT_HOST_ADDR,
+        auto_reconnect: bool = True,
+        port_factory: Callable[[str, int, float], SerialPortLike] | None = None,
+    ):
+        self.port_name = validate_serial_port_name(port)
+        if baudrate not in (4800, 9600, 19200):
+            raise ValueError(f"Unsupported ID-52A/E CI-V baudrate {baudrate}; expected 4800, 9600, or 19200")
+        if timeout_s <= 0:
+            raise ValueError("timeout_s must be positive")
+        self.baudrate = baudrate
+        self.timeout_s = timeout_s
+        self.radio_addr = radio_addr
+        self.host_addr = host_addr
+        self.auto_reconnect = auto_reconnect
+        self._port_factory = port_factory or self._default_pyserial_factory
+        self._port: SerialPortLike | None = None
+
+        self.connected = False
+        self.disconnect_count = 0
+        self.reconnect_count = 0
+        self.timeout_count = 0
+        self.echo_frames_discarded = 0
+        self.queries_sent = 0
+        self.last_error: str | None = None
+
+    @staticmethod
+    def _default_pyserial_factory(port: str, baudrate: int, timeout_s: float) -> SerialPortLike:
+        try:
+            import serial  # type: ignore[import-not-found]
+        except ImportError as exc:
+            raise RuntimeError(
+                "pyserial is required for live USB serial CI-V access (`pip install pyserial`). "
+                "Use --mock for offline testing without hardware."
+            ) from exc
+        return serial.Serial(port=port, baudrate=baudrate, bytesize=8, parity="N", stopbits=1, timeout=timeout_s)
+
+    def connect(self) -> None:
+        if self._port is not None and getattr(self._port, "is_open", False):
+            self.connected = True
+            return
+        self._port = self._port_factory(self.port_name, self.baudrate, self.timeout_s)
+        self.connected = True
+        self.last_error = None
+
+    def close(self) -> None:
+        if self._port is not None:
+            try:
+                self._port.close()
+            except OSError:
+                pass
+        self._port = None
+        self.connected = False
+
+    def _handle_disconnect(self, reason: str) -> None:
+        self.disconnect_count += 1
+        self.last_error = reason
+        self.close()
+
+    def _read_one_frame(self, max_bytes: int = 96) -> bytes | None:
+        assert self._port is not None
+        buf = bytearray()
+        started = False
+        for _ in range(max_bytes):
+            chunk = self._port.read(1)
+            if not chunk:
+                return None
+            b = chunk[0]
+            if not started:
+                if b == 0xFE:
+                    buf.append(b)
+                    if len(buf) == 2:
+                        started = True
+                else:
+                    buf.clear()
+                continue
+            if len(buf) == 2 and b == 0xFE:
+                # Skip extra leading 0xFE wake-up preamble bytes emitted on real CI-V buses.
+                continue
+            buf.append(b)
+            if b == CIV_EOM:
+                return bytes(buf)
+        return None
+
+    def exchange(self, frame: bytes) -> tuple[bytes | None, float]:
+        # Defense-in-depth: validate read-only allowlist BEFORE touching the serial port.
+        req = parse_civ_frame(frame)
+        assert_readonly_command(req.cmd, req.sub)
+
+        t0 = time.perf_counter()
+        if not self.connected or self._port is None:
+            if not self.auto_reconnect and self.disconnect_count > 0:
+                return None, round((time.perf_counter() - t0) * 1000.0, 2)
+            try:
+                was_disconnected = self.disconnect_count > 0
+                self.connect()
+                if was_disconnected:
+                    self.reconnect_count += 1
+            except OSError as exc:
+                self._handle_disconnect(f"connect failed: {exc}")
+                return None, round((time.perf_counter() - t0) * 1000.0, 2)
+
+        assert self._port is not None
+        try:
+            self._port.reset_input_buffer()
+            self._port.write(frame)
+            self.queries_sent += 1
+            # Discard up to 2 local CI-V echo frames before returning the radio's response.
+            for _ in range(3):
+                resp = self._read_one_frame()
+                if resp is None:
+                    self.timeout_count += 1
+                    return None, round((time.perf_counter() - t0) * 1000.0, 2)
+                try:
+                    parsed = parse_civ_frame(resp)
+                except ValueError:
+                    continue
+                if parsed.dst == self.radio_addr and parsed.src == self.host_addr:
+                    self.echo_frames_discarded += 1
+                    continue
+                if parsed.dst in (self.host_addr, 0x00) and parsed.src == self.radio_addr:
+                    return resp, round((time.perf_counter() - t0) * 1000.0, 2)
+            self.timeout_count += 1
+            return None, round((time.perf_counter() - t0) * 1000.0, 2)
+        except OSError as exc:
+            self._handle_disconnect(f"serial I/O error: {exc}")
+            return None, round((time.perf_counter() - t0) * 1000.0, 2)
+
+    def status(self) -> dict:
+        return {
+            "port": self.port_name,
+            "baudrate": self.baudrate,
+            "timeout_s": self.timeout_s,
+            "connected": self.connected,
+            "disconnect_count": self.disconnect_count,
+            "reconnect_count": self.reconnect_count,
+            "timeout_count": self.timeout_count,
+            "echo_frames_discarded": self.echo_frames_discarded,
+            "queries_sent": self.queries_sent,
+            "last_error": self.last_error,
+            "readonly_enforced": True,
+        }
+

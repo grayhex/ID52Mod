@@ -71,3 +71,19 @@ Disassembly confirms stock scanner settings are indexed relative to RAM base **`
 
 ### Unknowns & Native Gate
 - Exact RTOS task priorities, scan-step dwell timing on hardware, and FATFS mutex ownership during concurrent RX + SD writes remain **unverified without hardware instrumentation**. Native integration stays gated behind UI-07.
+
+---
+
+## 4. Deep Ghidra Comparative RE: IC-R15 `1.02E` Call Graph & Base Address (`InspectR15ComparativeRe.py`)
+
+Importing `work/decoded/r15-102/component1.bin` into a private headless Ghidra project (`RX:BE:32:RXv2`) and running [tools/ghidra/InspectR15ComparativeRe.py](../../tools/ghidra/InspectR15ComparativeRe.py) established four exact architectural facts:
+
+1. **Verified IC-R15 load base = `0xFFE08000` (not `0xFFE00000`):** Startup disassembly at file offset `0x430` (`VA 0xFFE08430`) executes:
+   `CLRPSW I` -> `MOV.L #0xffe08030, R14` -> `MVTC R14, INTB`. Because `component1.bin` is `0x1F8000` bytes (`2 MiB - 32 KiB`), `0xFFE08000 + 0x1F8000 = 0x100000000` — confirming that IC-R15 omits the **lower 32 KiB** (`0xFFE00000`–`0xFFE07FFF`) from its DAT image rather than the upper boot region.
+2. **Identical 68-byte (`0x44`) Settings record stride & 60-byte (`0x3C`) Quick Menu stride:**
+   - Settings pointers in IC-R15: `Pause Timer` (`0xffe30210`), `Resume Timer` (`0xffe30254`, delta `= 0x44`), `Auto MW SCAN` (`0xffe30324`), `CI-V Address` (`0xffe3082c`) — matching ID-52's exact `0x44` record stride.
+   - Quick Menu pointers in IC-R15: `Set Temp SKIP` (`0xffe29fa8`), `Cancel Temp SKIP` (`0xffe29fe4`, delta `= 0x3C`), `Favorite Mode` (`0xffe29abc`), `Add to Favorites` (`0xffe29e04` / `0xffe2be5c` / `0xffe2c30c`), `SKIP Select Mode` (`0xffe2a7a0`) — matching ID-52's exact `0x3C` record stride.
+   - `Group Link 1 / 2 / 3` labels sit consecutively in a 3-pointer table at `0xffe536e8`, `0xffe536ec`, `0xffe536f0`.
+3. **Call-graph density & shared FATFS logger idioms:** `5,281` distinct `BSR.A` call targets in IC-R15 main code; SD path builders (`C:\IC-R15\RxLog` `0xffe681e0` -> `0xfff350d3` using `SMOVF`/`SUNTIL.B`/`SMOVU`, `C:\IC-R15\VoiceRec` `0xffe68200` -> 4 call sites `0xfff364b5`..`0xfff392c2`) mirror the ID-52 FATFS string-copy architecture while retaining vestigial code references to `C:\IC-R15\QsoLog` (`0xfff39589`, `0xfff3cf6c`, `0xfff41d40`, `0xfff43122`).
+4. **Additional donor models (`ID-50`, `ID-52 PLUS`, `IC-R30`):** Official firmware binaries for `ID-50`, `ID-52 PLUS`, and `IC-R30` are **not present in local `work/input/`** and remain **pending owner-supplied official DAT inputs** (never assumed from branding or manuals).
+

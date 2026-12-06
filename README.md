@@ -72,8 +72,9 @@ python3 tools/id52_builder.py serve --output-root work/builder
 # 5. Launch the offline ID52 Virtual Lab simulation harness (all 6 Essentials + Smart Scan)
 python3 tools/id52_virtual_lab.py serve --port 8766 --font /path/to/Inter-SemiBold.otf
 
-# 6. Run Companion Scanner Tools (ST-01..ST-07) or Scanner Pro prototypes (SC-01..SC-03)
+# 6. Run Companion Scanner Tools (ST-01..ST-07), Studio Live (read-only CI-V), or Scanner Pro prototypes (SC-01..SC-03)
 python3 tools/id52_companion.py studio --synthetic --out work/companion/studio
+python3 tools/id52_studio_live.py serve --port-http 8767
 python3 tools/id52_scanner.py smart-scan --preset link-1-local --out work/scanner
 ```
 
@@ -91,7 +92,7 @@ Every build checks the complete release manifest, repeats artwork generation to 
 | **Essentials Prototypes** | [Quick Menu Pro (#29)](docs/reverse-engineering/essentials-01-quick-menu.md) · [Battery Pro (#30)](docs/reverse-engineering/essentials-02-battery.md) · [S-Meter Pro (#31)](docs/reverse-engineering/essentials-03-smeter.md) · [Instant Replay Lite (#32)](docs/reverse-engineering/essentials-04-instant-replay.md) · [Custom Keys (#33)](docs/reverse-engineering/essentials-05-custom-keys.md) · [Radio Profiles (#34)](docs/reverse-engineering/essentials-06-radio-profiles.md) (`tools/id52_essentials.py`) |
 | **Companion Tools (`ST-01`–`ST-07`)** | [Companion Scanner Tools guide](docs/companion-tools.md) — stock microSD log/CSV/NMEA/WAV parsers, offline ID52 Studio RF Activity Center, ChannelBook & location-aware planner, Replay & Discovery review, read-only CI-V telemetry matrix/poller, and host-side AF Scope / Spectrogram / CTCSS tools (`tools/id52_companion.py`) |
 | **Scanner Pro RE (`SC-01`–`SC-03`)** | [SC-01 IC-R15 donor comparison & ID-52 scan primitives](docs/reverse-engineering/sc01-donor-comparison.md) · [SC-02 Bounded RF Event Log & Discovery](docs/reverse-engineering/sc02-rf-event-log.md) · [SC-03 Smart Scan & Quick Groups](docs/reverse-engineering/sc03-smart-scan.md) (`tools/id52_scanner.py`) |
-| **P0 Foundation & Virtual Lab** | [P0.1 Native Development Toolkit & RX ABI Verifier](docs/reverse-engineering/native-dev-toolkit.md) · [P0.2 Windows 11 Acceptance & Hardware Lab Prerequisites](docs/windows11-acceptance.md) · [P0.3 ID52 Virtual Lab Simulation Harness](docs/virtual-lab.md) (`tools/id52_virtual_lab.py`) |
+| **P0 Foundation & Virtual Lab** | [P0.1 Native Development Toolkit & RX ABI Verifier](docs/reverse-engineering/native-dev-toolkit.md) · [P0.2 Windows 11 Acceptance & Hardware Lab Prerequisites](docs/windows11-acceptance.md) · [P0.3 ID52 Virtual Lab Simulation Harness](docs/virtual-lab.md) (`tools/id52_virtual_lab.py`) · [P1 ID52 Studio Live Read-Only CI-V](docs/studio-live.md) (`tools/id52_studio_live.py`) |
 | **Workflows & Roadmap** | [Builder guide](docs/builder.md) · [Night Amber artwork workflow](docs/night-amber.md) · [UI resource inventory](docs/reverse-engineering/ui-inventory.md) · [Roadmap](ROADMAP.md) · [Research log](docs/RESEARCH_LOG.md) · [Third-party notices](THIRD_PARTY_NOTICES.md) |
 
 ---
