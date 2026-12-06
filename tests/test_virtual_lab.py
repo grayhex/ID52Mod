@@ -60,6 +60,40 @@ class VirtualLabTests(unittest.TestCase):
         lab.apply_event(LabEvent(3100, "profile", {"rollback": True}))
         self.assertEqual(lab.theme_bank, 1)
 
+    def test_pr41_regressions_quick_menu_return_active_sd_abort_and_fingerprint(self):
+        # 1. Launching Instant Replay via Quick Menu -> BACK returns to operating screen (not closed menu).
+        lab = ID52VirtualLab()
+        lab.apply_event(LabEvent(1000, "key", {"key": "QUICK"}))
+        # Move to voice_player in DEFAULT_PRO_ORDER (index 3 in memory mode: backlight, band_scope, voice_rec, voice_player)
+        for t in (1100, 1200, 1300):
+            lab.apply_event(LabEvent(t, "quick_menu", {"op": "move", "delta": 1}))
+        self.assertEqual(lab.quick_menu_nav.current().action_id, "voice_player")
+        lab.apply_event(LabEvent(1400, "quick_menu", {"op": "select"}))
+        self.assertEqual(lab.active_screen, "instant-replay")
+        lab.apply_event(LabEvent(1500, "key", {"key": "BACK"}))
+        self.assertEqual(lab.active_screen, "dual-watch")
+
+        # 2. Removing SD or starting recording mid-playback aborts active replay immediately.
+        lab.apply_event(LabEvent(2000, "key", {"key": "MIC_B", "duration_ms": 1200}))
+        self.assertEqual(lab.active_screen, "instant-replay")
+        s_abort = lab.apply_event(LabEvent(2500, "sd", {"present": False}))
+        self.assertIn("replay-aborted:no-sd", s_abort.summary)
+        self.assertEqual(lab.active_screen, "dual-watch")
+        s_adv = lab.apply_event(LabEvent(3000, "replay_advance", {"delta_ms": 1000}))
+        self.assertEqual(s_adv.summary, "replay idle")
+
+        # Same for recording_active during live playback
+        lab.apply_event(LabEvent(3500, "sd", {"present": True, "recording_active": False}))
+        lab.apply_event(LabEvent(3600, "key", {"key": "MIC_B", "duration_ms": 1200}))
+        s_rec = lab.apply_event(LabEvent(3700, "sd", {"recording_active": True}))
+        self.assertIn("replay-aborted:conflict-recording", s_rec.summary)
+        self.assertEqual(lab.active_screen, "dual-watch")
+
+        # 3. Replay fingerprint MUST change when Quick Menu cursor moves by 1 vs 2 items.
+        t_move1 = replay_scenario([LabEvent(1000, "key", {"key": "QUICK"}), LabEvent(2000, "quick_menu", {"op": "move", "delta": 1})])
+        t_move2 = replay_scenario([LabEvent(1000, "key", {"key": "QUICK"}), LabEvent(2000, "quick_menu", {"op": "move", "delta": 2})])
+        self.assertNotEqual(t_move1.state_sha256, t_move2.state_sha256)
+
     @unittest.skipUnless(find_spec("PIL"), "requires Pillow")
     def test_renders_all_screens_and_loopback_http_api(self):
         lab = ID52VirtualLab()
