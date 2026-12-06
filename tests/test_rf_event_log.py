@@ -89,6 +89,22 @@ class RfEventLogTests(unittest.TestCase):
         self.assertEqual(ok.flushed_count, 16)
         self.assertEqual(logger.flush_to_sd().status, "nothing-to-flush")
 
+    def test_studio_export_preserves_day_rollover_past_24_hours(self):
+        # PR #40 Codex P2 regression: events 24h apart must advance the calendar date instead of
+        # wrapping % 24 onto the same day and being deduplicated by RFActivityStudio.
+        logger = RfEventLogger(capacity=16, min_active_ms=100, merge_gap_ms=500)
+        idle = encode_smeter_byte(0, active_visible=False)
+        logger.ingest(RxObservation(1_000, "A", 145_500_000, "FM", encode_smeter_byte(8)))
+        logger.ingest(RxObservation(2_000, "A", 145_500_000, "FM", idle))
+        logger.ingest(RxObservation(86_401_000, "A", 145_500_000, "FM", encode_smeter_byte(8)))
+        logger.ingest(RxObservation(86_402_000, "A", 145_500_000, "FM", idle))
+
+        entries = logger.to_studio_log_entries(base_date_iso="2026-12-06")
+        self.assertEqual([e.timestamp_iso for e in entries], ["2026-12-06T00:00:01", "2026-12-07T00:00:01"])
+        studio = RFActivityStudio()
+        res = studio.import_entries(entries)
+        self.assertEqual(res, {"added": 2, "duplicates_skipped": 0})
+
 
 if __name__ == "__main__":
     unittest.main()

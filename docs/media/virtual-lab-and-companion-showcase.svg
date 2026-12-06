@@ -1,0 +1,246 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 710" width="820" height="710" role="img" aria-label="ID52Mod Virtual Lab, Smart Scan, Companion Studio, Audio Tools, and Native RX Toolkit showcase">
+  <defs>
+    <style>
+      .t { font-family: 'Inter', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif; }
+      .mono { font-family: 'Inter', 'Segoe UI', -apple-system, sans-serif; font-variant-numeric: tabular-nums; }
+    </style>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0d1014"/>
+      <stop offset="100%" stop-color="#151a22"/>
+    </linearGradient>
+    <clipPath id="c1"><rect x="34" y="72" width="352" height="270" rx="8"/></clipPath>
+    <clipPath id="c2"><rect x="434" y="72" width="352" height="270" rx="8"/></clipPath>
+    <clipPath id="c3"><rect x="34" y="400" width="352" height="270" rx="8"/></clipPath>
+    <clipPath id="c4"><rect x="434" y="400" width="352" height="270" rx="8"/></clipPath>
+  </defs>
+
+  <rect width="820" height="710" rx="16" fill="url(#bgGrad)"/>
+
+  <!-- Title Header -->
+  <text x="34" y="34" class="t" font-size="18" font-weight="700" fill="#f2c46d">ID52Mod · Virtual Lab, Companion Tools &amp; Native RX Research</text>
+  <text x="34" y="54" class="t" font-size="12" fill="#9ca7b4">Offline behavioral simulation harness (NOT CPU emulation), ST-01–ST-07 host tools, SC-01–SC-03 prototypes &amp; P0.1 RX ABI verifier</text>
+
+  <!-- ==================== CARD 1: ID52 Virtual Lab (Dual Watch + S-Meter Pro + Battery Pro) ==================== -->
+  <rect x="26" y="64" width="368" height="314" rx="12" fill="#181d24" stroke="#2c3440" stroke-width="1"/>
+  <g clip-path="url(#c1)">
+    <rect x="34" y="72" width="352" height="270" fill="#000000"/>
+    <!-- Status strip -->
+    <rect x="34" y="72" width="352" height="24" fill="#393c39"/>
+    <rect x="40" y="77" width="24" height="13" rx="2" fill="#15181c" stroke="#f5a623" stroke-width="1.5"/>
+    <rect x="43" y="80" width="14" height="7" fill="#f5a623"/>
+    <rect x="65" y="80" width="3" height="7" rx="1" fill="#f5a623"/>
+    <!-- Battery Pro compact voltage slot -->
+    <rect x="74" y="75" width="44" height="18" rx="3" fill="#1c2128" stroke="#f5a623" stroke-width="1"/>
+    <text x="96" y="88" class="mono" font-size="11" font-weight="700" fill="#f5a623" text-anchor="middle">7.8V</text>
+    <text x="198" y="88" class="t" font-size="10" font-weight="600" fill="#d8cfc0" text-anchor="middle">VIRTUAL LAB · SIM</text>
+    <text x="378" y="88" class="mono" font-size="10" font-weight="600" fill="#f5a623" text-anchor="end">GPS · SD</text>
+
+    <!-- Band A -->
+    <rect x="40" y="102" width="42" height="18" rx="3" fill="#f5a623"/>
+    <text x="61" y="115" class="t" font-size="11" font-weight="700" fill="#0e1012" text-anchor="middle">A</text>
+    <text x="90" y="115" class="t" font-size="11" font-weight="700" fill="#eec26a">FM · VHF CALL</text>
+    <text x="378" y="115" class="mono" font-size="10" font-weight="700" fill="#ffe294" text-anchor="end">RX 00:14</text>
+    <text x="210" y="156" class="mono" font-size="38" font-weight="700" fill="#eec26a" text-anchor="middle">145.500</text>
+
+    <!-- 14-segment S-meter + Peak Hold cap -->
+    <g transform="translate(64,170)">
+      <rect x="0" y="6" width="8" height="6" fill="#f6a520"/>
+      <rect x="10" y="6" width="8" height="6" fill="#f6a520"/>
+      <rect x="20" y="6" width="8" height="6" fill="#f6a520"/>
+      <rect x="30" y="6" width="8" height="6" fill="#f6a520"/>
+      <rect x="40" y="6" width="8" height="6" fill="#f6a520"/>
+      <rect x="50" y="3" width="8" height="9" fill="#f6a520"/>
+      <rect x="60" y="3" width="8" height="9" fill="#f6a520"/>
+      <rect x="70" y="3" width="8" height="9" fill="#f6a520"/>
+      <rect x="80" y="3" width="8" height="9" fill="#f6a520"/>
+      <rect x="90" y="3" width="8" height="9" fill="#f6a520"/>
+      <rect x="100" y="0" width="8" height="12" fill="#f6a520"/>
+      <rect x="110" y="0" width="8" height="12" fill="#312820"/>
+      <rect x="110" y="-4" width="8" height="3" fill="#ffe294"/>
+      <rect x="120" y="0" width="8" height="12" fill="#312820"/>
+      <rect x="130" y="0" width="8" height="12" fill="#312820"/>
+    </g>
+    <text x="214" y="181" class="mono" font-size="10" font-weight="700" fill="#eec26a">S11 · PK 12 (rel 0..14)</text>
+
+    <!-- History sparkline -->
+    <rect x="64" y="190" width="140" height="20" fill="#15181c" stroke="#5a5041" stroke-width="1"/>
+    <g fill="#f6a520">
+      <rect x="68" y="203" width="6" height="6"/>
+      <rect x="77" y="199" width="6" height="10"/>
+      <rect x="86" y="196" width="6" height="13"/>
+      <rect x="95" y="193" width="6" height="16"/>
+      <rect x="104" y="195" width="6" height="14"/>
+      <rect x="113" y="198" width="6" height="11"/>
+      <rect x="122" y="194" width="6" height="15"/>
+      <rect x="131" y="193" width="6" height="16"/>
+      <rect x="140" y="195" width="6" height="14"/>
+      <rect x="149" y="197" width="6" height="12"/>
+      <rect x="158" y="194" width="6" height="15"/>
+      <rect x="167" y="196" width="6" height="13"/>
+      <rect x="176" y="195" width="6" height="14"/>
+      <rect x="185" y="194" width="6" height="15"/>
+      <rect x="194" y="195" width="6" height="14"/>
+    </g>
+    <text x="214" y="204" class="t" font-size="10" fill="#9b8e7e">RF Log: 2 events (0 heap)</text>
+
+    <!-- Dual Watch Divider -->
+    <rect x="34" y="220" width="352" height="2" fill="#7b797b"/>
+
+    <!-- Band B -->
+    <rect x="40" y="228" width="42" height="18" rx="3" fill="#211d18"/>
+    <text x="61" y="241" class="t" font-size="11" font-weight="700" fill="#9e886e" text-anchor="middle">B</text>
+    <text x="90" y="241" class="t" font-size="11" font-weight="600" fill="#9b8e7e">DV · UHF CALL</text>
+    <text x="378" y="241" class="mono" font-size="10" fill="#9b8e7e" text-anchor="end">LAST 00:08</text>
+    <text x="154" y="274" class="mono" font-size="26" font-weight="700" fill="#eec26a" text-anchor="middle">433.500</text>
+    <rect x="242" y="252" width="136" height="26" rx="4" fill="#15181c" stroke="#5a5041"/>
+    <text x="310" y="264" class="t" font-size="9" font-weight="700" fill="#f5a623" text-anchor="middle">REPLAY YIELDED TO RX</text>
+    <text x="310" y="275" class="t" font-size="9" fill="#9b8e7e" text-anchor="middle">Profile: Everyday · Lock OFF</text>
+
+    <!-- Bottom simulation notice bar -->
+    <rect x="34" y="320" width="352" height="22" fill="#1b1412"/>
+    <text x="210" y="334" class="t" font-size="9" font-weight="700" fill="#ff9b8a" text-anchor="middle">SIMULATION HARNESS — NOT CPU EMULATION · 127.0.0.1</text>
+  </g>
+  <text x="36" y="362" class="t" font-size="12" font-weight="700" fill="#f2c46d">P0.3 · ID52 Virtual Lab (All 6 Essentials Integrated)</text>
+  <text x="36" y="373" class="t" font-size="10" fill="#9ca7b4">Deterministic event replay, dual RX yield, battery, SD, GPS &amp; keys</text>
+
+  <!-- ==================== CARD 2: SC-03 Smart Scan / Quick Groups (Daylight / Teal) ==================== -->
+  <rect x="426" y="64" width="368" height="314" rx="12" fill="#181d24" stroke="#2c3440" stroke-width="1"/>
+  <g clip-path="url(#c2)">
+    <rect x="434" y="72" width="352" height="270" fill="#ffffff"/>
+    <rect x="434" y="72" width="352" height="24" fill="#a4a5a4"/>
+    <text x="442" y="88" class="t" font-size="10" font-weight="700" fill="#142024">SMART SCAN · QUICK GROUPS</text>
+    <text x="778" y="88" class="t" font-size="10" font-weight="700" fill="#085757" text-anchor="end">GRP LINK</text>
+
+    <!-- Active Preset Card -->
+    <rect x="444" y="104" width="332" height="52" rx="6" fill="#f4f6f5" stroke="#0d7a7a" stroke-width="2"/>
+    <text x="456" y="123" class="t" font-size="13" font-weight="700" fill="#0d7a7a">Link 1: Local VHF / UHF</text>
+    <text x="456" y="143" class="mono" font-size="11" fill="#142024">Groups: 00, 02 · Pause 10sec · Resume 2sec · TempSkip 10m</text>
+
+    <!-- Channel rows -->
+    <g font-size="12">
+      <rect x="444" y="166" width="332" height="28" rx="4" fill="#e6f2f1" stroke="#0d7a7a" stroke-width="1"/>
+      <text x="454" y="184" class="mono" font-weight="700" fill="#142024">145.500</text>
+      <text x="530" y="184" class="t" font-size="10" font-weight="700" fill="#0d7a7a">FM</text>
+      <text x="562" y="184" class="t" font-weight="600" fill="#142024">VHF CALL</text>
+      <text x="766" y="184" class="mono" font-size="10" font-weight="700" fill="#0d7a7a" text-anchor="end">G00 · FAV</text>
+
+      <rect x="444" y="200" width="332" height="28" rx="4" fill="#f4f6f5" stroke="#b5c9c7" stroke-width="1"/>
+      <text x="454" y="218" class="mono" font-weight="700" fill="#142024">145.725</text>
+      <text x="530" y="218" class="t" font-size="10" font-weight="700" fill="#0d7a7a">DV</text>
+      <text x="562" y="218" class="t" font-weight="600" fill="#142024">LOCAL RPT</text>
+      <text x="766" y="218" class="mono" font-size="10" fill="#5c6f73" text-anchor="end">G00 · DUP-</text>
+
+      <rect x="444" y="234" width="332" height="28" rx="4" fill="#f4f6f5" stroke="#b5c9c7" stroke-width="1"/>
+      <text x="454" y="252" class="mono" font-weight="700" fill="#142024">433.500</text>
+      <text x="530" y="252" class="t" font-size="10" font-weight="700" fill="#0d7a7a">FM</text>
+      <text x="562" y="252" class="t" font-weight="600" fill="#142024">UHF CALL</text>
+      <text x="766" y="252" class="mono" font-size="10" fill="#5c6f73" text-anchor="end">G02</text>
+
+      <rect x="444" y="268" width="332" height="24" rx="4" fill="#fff5f4" stroke="#e0b2ae" stroke-width="1"/>
+      <text x="454" y="284" class="mono" font-size="10" fill="#99423a">118.100 AM TOWER — skipped (group 01 inactive)</text>
+    </g>
+
+    <text x="444" y="314" class="t" font-size="10" font-weight="600" fill="#142024">Active: 3 · Skipped: 1 · TmpAvoid: 0 · PRIO Watch preserved</text>
+    <text x="444" y="330" class="t" font-size="9" fill="#5c6f73">Clean-room SC-03 around stock ID-52 0x0003BBD4 timers &amp; IC-R15 concepts</text>
+  </g>
+  <text x="436" y="362" class="t" font-size="12" font-weight="700" fill="#5fd3c9">SC-01 / SC-03 · Smart Scan &amp; IC-R15 Comparison</text>
+  <text x="436" y="373" class="t" font-size="10" fill="#9ca7b4">Daylight / Teal · Stock timers preserved · No cross-model code copied</text>
+
+  <!-- ==================== CARD 3: Companion Tools (ID52 Studio + ChannelBook + Location) ==================== -->
+  <rect x="26" y="392" width="368" height="314" rx="12" fill="#181d24" stroke="#2c3440" stroke-width="1"/>
+  <g clip-path="url(#c3)">
+    <rect x="34" y="400" width="352" height="270" fill="#11151b"/>
+    <rect x="34" y="400" width="352" height="28" fill="#1b222c"/>
+    <text x="44" y="418" class="t" font-size="11" font-weight="700" fill="#f5a623">ID52 STUDIO · RF ACTIVITY &amp; CHANNELBOOK</text>
+
+    <!-- Studio table -->
+    <rect x="42" y="436" width="336" height="18" fill="#1f2733"/>
+    <text x="48" y="449" class="t" font-size="9" font-weight="700" fill="#f5c26b">FREQ (MHz)</text>
+    <text x="122" y="449" class="t" font-size="9" font-weight="700" fill="#f5c26b">MODE</text>
+    <text x="164" y="449" class="t" font-size="9" font-weight="700" fill="#f5c26b">HITS</text>
+    <text x="200" y="449" class="t" font-size="9" font-weight="700" fill="#f5c26b">DUR</text>
+    <text x="242" y="449" class="t" font-size="9" font-weight="700" fill="#f5c26b">STATUS / LINK</text>
+
+    <g font-size="10" class="mono">
+      <text x="48" y="469" fill="#ece7dc">145.5000</text>
+      <text x="122" y="469" fill="#5fd3c9">FM</text>
+      <text x="168" y="469" fill="#ece7dc">2</text>
+      <text x="200" y="469" fill="#ece7dc">23s</text>
+      <text x="242" y="469" fill="#7ee787">KNOWN · WAV+GPS</text>
+
+      <text x="48" y="489" fill="#ece7dc">438.2000</text>
+      <text x="122" y="489" fill="#f5a623">FM</text>
+      <text x="168" y="489" fill="#ece7dc">1</text>
+      <text x="200" y="489" fill="#ece7dc">9s</text>
+      <text x="242" y="489" fill="#f5a623">NEW DISCOVERY [FAV]</text>
+
+      <text x="48" y="509" fill="#ece7dc">118.1000</text>
+      <text x="122" y="509" fill="#5fd3c9">AM</text>
+      <text x="168" y="509" fill="#ece7dc">1</text>
+      <text x="200" y="509" fill="#ece7dc">11s</text>
+      <text x="242" y="509" fill="#9ca7b4">KNOWN · TOWER</text>
+
+      <text x="48" y="529" fill="#ece7dc">145.7250</text>
+      <text x="122" y="529" fill="#5fd3c9">DV</text>
+      <text x="168" y="529" fill="#ece7dc">1</text>
+      <text x="200" y="529" fill="#ece7dc">42s</text>
+      <text x="242" y="529" fill="#9ca7b4">KNOWN · LOCAL RPT</text>
+    </g>
+
+    <!-- Location planner + CI-V Read-Only panel -->
+    <rect x="42" y="546" width="164" height="72" rx="6" fill="#171d26" stroke="#2c3747"/>
+    <text x="50" y="562" class="t" font-size="10" font-weight="700" fill="#5fd3c9">ST-04 Location Plan</text>
+    <text x="50" y="578" class="mono" font-size="9" fill="#ece7dc">GPS: 55.760N 37.610E</text>
+    <text x="50" y="592" class="mono" font-size="9" fill="#ece7dc">Radius 40 km: 4 / 500 ch</text>
+    <text x="50" y="606" class="t" font-size="9" fill="#9ca7b4">Dedup OK · No radio write</text>
+
+    <rect x="214" y="546" width="164" height="72" rx="6" fill="#171d26" stroke="#2c3747"/>
+    <text x="222" y="562" class="t" font-size="10" font-weight="700" fill="#f5a623">ST-06 CI-V Read-Only</text>
+    <text x="222" y="578" class="mono" font-size="9" fill="#7ee787">Allow: 03 04 15/01 15/02</text>
+    <text x="222" y="592" class="mono" font-size="9" fill="#ff9b8a">Block: 1C(PTT) 05 14 1A</text>
+    <text x="222" y="606" class="t" font-size="9" fill="#9ca7b4">Addr 0xA6 · Log fallback</text>
+
+    <rect x="42" y="628" width="336" height="32" rx="5" fill="#1a1f29" stroke="#303a49"/>
+    <text x="50" y="642" class="t" font-size="9" font-weight="700" fill="#ece7dc">Conservative WAV Attribution:</text>
+    <text x="50" y="654" class="t" font-size="9" fill="#9ca7b4">Ambiguous dual-VFO timestamps stay unlinked (unknown freq, never guessed)</text>
+  </g>
+  <text x="36" y="690" class="t" font-size="12" font-weight="700" fill="#f2c46d">ST-01–ST-06 · Companion Studio, ChannelBook &amp; CI-V</text>
+  <text x="36" y="701" class="t" font-size="10" fill="#9ca7b4">Lossless CSV/NMEA parsers, Haversine planning &amp; strict read-only CI-V</text>
+
+  <!-- ==================== CARD 4: ST-07 Audio Tools & P0.1 Native RX Toolkit ==================== -->
+  <rect x="426" y="392" width="368" height="314" rx="12" fill="#181d24" stroke="#2c3440" stroke-width="1"/>
+  <g clip-path="url(#c4)">
+    <rect x="434" y="400" width="352" height="270" fill="#11151b"/>
+    <rect x="434" y="400" width="352" height="28" fill="#1b222c"/>
+    <text x="444" y="418" class="t" font-size="11" font-weight="700" fill="#5fd3c9">ST-07 AF TOOLS · P0.1 NATIVE RX VERIFIER</text>
+
+    <!-- AF Scope box -->
+    <rect x="444" y="436" width="332" height="58" rx="5" fill="#161b22" stroke="#303846"/>
+    <text x="452" y="449" class="t" font-size="9" font-weight="700" fill="#9ca7b4">AF SCOPE · 8000 Hz · RMS -7.5 dBFS · CTCSS 88.5 Hz (61.7 dB)</text>
+    <line x1="446" y1="471" x2="774" y2="471" stroke="#2c3440" stroke-width="1"/>
+    <polyline points="452,471 460,456 468,486 476,458 484,484 492,455 500,487 508,459 516,483 524,456 532,486 540,457 548,485 556,455 564,487 572,458 580,484 588,456 596,486 604,457 612,485 620,455 628,487 636,458 644,484 652,456 660,486 668,457 676,485 684,455 692,487 700,458 708,484 716,456 724,486 732,457 740,485 748,456 756,486 764,462 770,471" fill="none" stroke="#f5a623" stroke-width="1.5"/>
+
+    <!-- Spectrogram box with 3 exact horizontal tone bands -->
+    <rect x="444" y="502" width="332" height="72" rx="5" fill="#161b22" stroke="#303846"/>
+    <text x="452" y="514" class="t" font-size="9" font-weight="700" fill="#9ca7b4">SPECTROGRAM (0..3500 Hz AF ONLY · NO RAW IQ)</text>
+    <!-- 1750 Hz line -->
+    <rect x="448" y="534" width="268" height="4" fill="#e69824" opacity="0.85"/>
+    <text x="722" y="539" class="mono" font-size="9" fill="#f5c26b">1750 Hz</text>
+    <!-- 1000 Hz line -->
+    <rect x="448" y="550" width="268" height="5" fill="#f5a623"/>
+    <text x="722" y="556" class="mono" font-size="9" fill="#f5a623">1000 Hz</text>
+    <!-- 88.5 Hz CTCSS line -->
+    <rect x="448" y="566" width="268" height="4" fill="#5fd3c9"/>
+    <text x="722" y="571" class="mono" font-size="9" fill="#5fd3c9">88.5 Hz</text>
+
+    <!-- Native RX Verifier box -->
+    <rect x="444" y="582" width="332" height="80" rx="6" fill="#171d26" stroke="#384457"/>
+    <text x="454" y="598" class="t" font-size="10" font-weight="700" fill="#f2c46d">P0.1 · Renesas RX Big-Endian Instruction Verifier</text>
+    <text x="454" y="614" class="mono" font-size="9" fill="#7ee787">[PASS] S-meter bitfield RX decode: 256 / 256 matched</text>
+    <text x="454" y="628" class="mono" font-size="9" fill="#7ee787">[PASS] Decivolt DIVU #10 split: 254 / 254 matched</text>
+    <text x="454" y="642" class="mono" font-size="9" fill="#7ee787">[PASS] Original 1.27 0xffe95a1d &amp; 0xffe95226: PASS</text>
+    <text x="454" y="656" class="t" font-size="9" fill="#ff9b8a">Memory gate: RAM &amp; 0xFF flash NOT assumed free</text>
+  </g>
+  <text x="436" y="690" class="t" font-size="12" font-weight="700" fill="#5fd3c9">ST-07 &amp; P0.1 · Audio Tools + RX ABI Verifier</text>
+  <text x="436" y="701" class="t" font-size="10" fill="#9ca7b4">Pure-Python Goertzel CTCSS + isolated RX instruction verification</text>
+</svg>
