@@ -69,7 +69,7 @@ class InventoryTests(unittest.TestCase):
                 export_inventory(directory, self.layout, report)
 
     def test_known_uses_qualifies_resolved_duplicate_roles(self):
-        uses = known_uses(bytearray(0x50000))
+        uses = known_uses(bytearray(0x5A000))
         self.assertEqual(uses[175], [{
             "screen": "shared-chrome", "role": "right-indicator", "state": "list-style-2",
             "priority": "high", "render_mode": "opaque",
@@ -87,7 +87,7 @@ class InventoryTests(unittest.TestCase):
         }])
 
     def test_known_uses_qualifies_dr_widget_tables(self):
-        component = bytearray(0x50000)
+        component = bytearray(0x5A000)
         tables = (
             (0x3AD48, (179, 180)),
             (0x3AB48, (181, 182, 183, 184, 185)),
@@ -106,7 +106,7 @@ class InventoryTests(unittest.TestCase):
                 self.assertTrue(any(u["screen"] == "operating-dr" for u in uses[role]), f"Missing DR role {role}")
 
     def test_known_uses_qualifies_ui03_chrome_and_settings_roles(self):
-        component = bytearray(0x50000)
+        component = bytearray(0x5A000)
         for base, roles in (
             (0x40C60, (406, 407)),
             (0x40DB8, (131, 133)),
@@ -124,3 +124,21 @@ class InventoryTests(unittest.TestCase):
             (131, "operating"), (149, "channel-detail"), (244, "key-hints"),
         ):
             self.assertTrue(any(u["screen"] == screen for u in uses[role]), f"Missing {screen} role {role}")
+
+    def test_known_uses_qualifies_ui05_scope_and_scan_roles(self):
+        component = bytearray(0x5A000)
+        records = (
+            (0x59F3C, 412, "band-scope", "color-keyed"),
+            (0x59F4C, 413, "band-scope", "color-keyed"),
+            (0x59F5C, 414, "band-scope", "color-keyed"),
+            (0x3AA30, 415, "band-scope", "opaque"),
+            (0x3AA40, 416, "band-scope", "opaque"),
+            (0x40D14, 390, "operating", "opaque"),
+            (0x40C08, 231, "operating", "opaque"),
+        )
+        for offset, role, _, _ in records:
+            struct.pack_into(">I2H", component, offset, role, 0, 0)
+        uses = known_uses(component)
+        for _, role, screen, mode in records:
+            matched = [u for u in uses[role] if u["screen"] == screen and u["render_mode"] == mode]
+            self.assertTrue(matched, f"Missing UI-05 role {role} ({screen}, {mode})")

@@ -136,6 +136,19 @@ class PatchTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Waterfall palette bank"):
             layout.resolve(waterfall | {"bank": 2})
 
+    def test_ui05_scope_sweep_and_border_palette_words(self):
+        self.base["component1"] = bytes(0x43000)
+        layout = Layout(self.base)
+        recipe = {"edits": [
+            {"selector": {"kind": "palette-color", "theme": 0, "id": "scope.sweep"}, "color": "#d96b1f"},
+            {"selector": {"kind": "palette-color", "theme": 1, "id": "scope.border"}, "color": "#f5a623"},
+        ]}
+        patch_data = create_patch(layout, compile_artwork(layout, recipe, Path(".")))
+        _, modified, targets = checked_patch(self.base, patch_data)
+        self.assertEqual(targets[0].offset, 0x417A6)
+        self.assertEqual(targets[1].offset, 0x423A8)
+        self.assertEqual(checked_patch(modified, patch_data, reverse=True)[0], self.base)
+
 
 class ArtworkTests(unittest.TestCase):
     def test_rgb565_and_ramp_endianness(self):

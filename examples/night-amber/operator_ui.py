@@ -15,6 +15,7 @@ from id52mod.ui_patch import Layout, THEME_BASE, THEME_STRIDE, create_patch, che
 from operator_preview import comparisons, widget_comparisons
 from typography import frequency_edits
 from ui03_chrome import ui03_edits, write_ui03_comparisons
+from ui05_scope import ui05_edits, write_ui05_comparisons
 
 
 GEOMETRY_TABLE = 0x159A8
@@ -79,6 +80,10 @@ def operating_layouts(component):
     ch_base = rect(component, 0x378)
     mem_name_rect = rect_slot(component, 0x3E9F0 + 4)
     mem_name_font, mem_name_ramp = struct.unpack_from(">2I", component, 0x3E9F0 + 0x10)
+    skip_rect = rect_slot(component, 0x3FFE0 + 4)
+    skip_font, skip_ramp = struct.unpack_from(">2I", component, 0x3FFE0 + 8)
+    meter_left_base = rect(component, 0x240)
+    single_meter_shift = rect_slot(component, 0x5A960 + 2 * 4)[1]
 
     return {
         "status_bar": rect(component, 0x08),
@@ -91,6 +96,8 @@ def operating_layouts(component):
         "rf_mode": rect(component, 0x188),
         "dup": rect(component, 0x198),
         "tone": rect(component, 0x1A0),
+        "top_extra": rect(component, 0x1A8),
+        "att": rect(component, 0x1B0),
         "dual_shift": shift,
         "dual_divider_a": rect_slot(component, 0x40E9C),
         "dual_divider_b": rect_slot(component, 0x40EA0),
@@ -98,6 +105,7 @@ def operating_layouts(component):
         "single": {
             "freq": freq_row(0x3DE20, 1),
             "meter": meter_pos(0, 2),
+            "meter_left": (meter_left_base[0], meter_left_base[1] + single_meter_shift),
             "mode_chip": single_mode_pos,
             "bottom_clock": rect(component, 0x1738),
         },
@@ -115,9 +123,13 @@ def operating_layouts(component):
             "name_font": mem_name_font,
             "name_ramp": mem_name_ramp,
             "meter": meter_pos(0, 2),
+            "meter_left": (meter_left_base[0], meter_left_base[1] + single_meter_shift),
             "mode_chip": single_mode_pos,
             "ch_rect": (ch_base[0], ch_base[1] + single_mode_shift,
                         ch_base[2], ch_base[3] + single_mode_shift),
+            "skip_rect": skip_rect,
+            "skip_font": skip_font,
+            "skip_ramp": skip_ramp,
         },
         "dr": {
             "frame": rect_slot(component, 0x3B700),
@@ -140,6 +152,32 @@ def operating_layouts(component):
             "meter": meter_pos(2, 2),
             "mode_chip": scope_mode_pos,
             "waterfall": rect(component, 0x1A18),
+            "center": rect(component, 0x18C8),
+            "bar0": rect(component, 0x1918),
+            "sweep": rect(component, 0x1A50),
+            "arrow_up": rect(component, 0x1920),
+            "arrow_left": rect(component, 0x1928),
+            "arrow_right": rect(component, 0x1930),
+            "border": tuple(rect(component, 0x1938 + i * 8) for i in range(4)),
+            "edge_left": rect(component, 0x1958),
+            "edge_right": rect(component, 0x1960),
+            "badge_f": rect(component, 0x1AC8),
+            "badge_s": rect(component, 0x1AD0),
+            "wf_tick_left": rect(component, 0x1A70),
+            "wf_tick_right": rect(component, 0x1A80),
+        },
+        "scope_nowf": {
+            "center": rect(component, 0x1778),
+            "bar0": rect(component, 0x17C8),
+            "sweep": rect(component, 0x1A38),
+            "arrow_up": rect(component, 0x17D0),
+            "arrow_left": rect(component, 0x17D8),
+            "arrow_right": rect(component, 0x17E0),
+            "border": tuple(rect(component, 0x17E8 + i * 8) for i in range(4)),
+            "edge_left": rect(component, 0x1808),
+            "edge_right": rect(component, 0x1810),
+            "badge_f": rect(component, 0x1AA8),
+            "badge_s": rect(component, 0x1AB0),
         },
     }
 
@@ -445,6 +483,7 @@ def generate(outdir, font_path, component1, component4, *, compare=True):
         edits.append({"selector": {"kind": "label", "id": key}, "text": russian})
     edits.extend(frequency_edits(outdir, layout, font_path))
     edits.extend(ui03_edits(outdir, layout, font_path, STYLES))
+    edits.extend(ui05_edits(outdir, layout, font_path, STYLES))
 
     recipe = {"edits": edits}
     (outdir / "recipe.json").write_text(json.dumps(recipe, ensure_ascii=False, indent=2) + "\n",
@@ -463,8 +502,11 @@ def write_comparisons(outdir, font_path, layout, modified):
         ("vfo", 424), ("compact_vfo", 425), ("mr", 388), ("dr", 177),
         ("dr_to", 181), ("dr_from", 179),
         ("bt", 128), ("gps", 238), ("sd", 419),
+        ("scope_up", 412), ("scope_left", 413), ("scope_right", 414),
+        ("scope_f", 415), ("scope_s", 416), ("meter_mute", 390), ("auto_reply", 231),
     )} for bank in range(2)]
     small = ImageFont.truetype(str(font_path), 11)
     comparisons(outdir / "comparison", layout, modified, ids, layouts, small)
     widget_comparisons(outdir / "comparison", layout, modified, native_widgets(c1), small)
     write_ui03_comparisons(outdir / "comparison", layout, modified, font_path)
+    write_ui05_comparisons(outdir / "comparison", layout, modified, font_path)
