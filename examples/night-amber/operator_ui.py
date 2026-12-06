@@ -24,12 +24,18 @@ CHANNELS = ("MAIN", "A", "B", "AP", "TM", None, "MAIN", "A", "B", "TM")
 MODES = ("DR", "VFO", "MR", "CALL", "WX")
 
 STYLES = (
-    {"matte": "#ffffff", "rim": "#547175", "well": "#d7e5e5",
-     "active": "#007982", "active_edge": "#006e80", "active_ink": "#ffffff",
-     "idle": "#d6e2e3", "ink": "#112a35", "bars": "#006e80", "low": "#a52525", "blue": "#265ca5"},
-    {"matte": "#000000", "rim": "#947752", "well": "#2b2117",
-     "active": "#72491f", "active_edge": "#ffba55", "active_ink": "#fff0ce",
-     "idle": "#42362a", "ink": "#ffebc5", "bars": "#ffba55", "low": "#ff6959", "blue": "#63bfeb"},
+    {"matte": "#ffffff", "rim": "#5c6f73", "well": "#eef3f2",
+     "active": "#0d7a7a", "active_edge": "#0a6565", "active_ink": "#ffffff",
+     "idle": "#76898c", "idle_edge": "#65787b", "idle_ink": "#f4f6f5",
+     "mode": "#6e8185", "mode_edge": "#5d7074", "mode_ink": "#f4f6f5",
+     "accent": "#0d7a7a", "ink": "#142024", "muted": "#5c6f73",
+     "bars": "#0d7a7a", "low": "#c93b32", "blue": "#2468b2"},
+    {"matte": "#000000", "rim": "#6d5b44", "well": "#181b1f",
+     "active": "#f5a623", "active_edge": "#f5a623", "active_ink": "#0e1012",
+     "idle": "#211d18", "idle_edge": "#4c3f30", "idle_ink": "#9e886e",
+     "mode": "#1c1915", "mode_edge": "#453b2e", "mode_ink": "#a89378",
+     "accent": "#f5a623", "ink": "#d8cfc0", "muted": "#7a6f62",
+     "bars": "#f5a623", "low": "#e85444", "blue": "#5bb4e8"},
 )
 
 
@@ -95,64 +101,76 @@ def native_widgets(component):
 def battery(state, style, size):
     image = Image.new("RGB", size, style["status_matte"])
     draw = ImageDraw.Draw(image)
-    outline = style["low"] if state == "low" else style["active_edge"]
-    draw.rounded_rectangle((1, 5, 28, 16), radius=4, fill=style["well"], outline=outline)
-    draw.rounded_rectangle((28, 8, 31, 13), radius=1, fill=outline)
+    outline = style["low"] if state == "low" else style["accent"]
+    draw.rounded_rectangle((2, 5, 27, 16), radius=2, fill=style["well"], outline=outline)
+    draw.rounded_rectangle((28, 8, 30, 13), radius=1, fill=outline)
     if state == "blue":
-        draw.rounded_rectangle((5, 8, 24, 13), radius=1, fill=style["blue"])
+        draw.rectangle((4, 7, 25, 14), fill=style["blue"])
     elif state == "bolt":
-        draw.polygon(((17, 6), (12, 11), (16, 11), (14, 15), (21, 9), (17, 9)),
+        draw.polygon(((16, 6), (11, 11), (15, 11), (13, 15), (20, 10), (16, 10)),
                      fill=style["bars"])
     elif state == "low":
-        draw.rounded_rectangle((19, 8, 24, 13), radius=1, fill=style["low"])
+        draw.rectangle((20, 7, 25, 14), fill=style["low"])
     else:
         count = {"empty": 0, "one": 1, "two": 2, "three": 3}[state]
-        for segment in range(count):
-            right = 24 - segment * 7
-            draw.rounded_rectangle((right - 5, 8, right, 13), radius=1, fill=style["bars"])
+        for left in (20, 12, 4)[:count]:
+            draw.rectangle((left, 7, left + 5, 14), fill=style["bars"])
     return image
 
 
 def status_icon(label, style, size):
     image = Image.new("RGB", size, style["status_matte"])
     draw = ImageDraw.Draw(image)
-    ink, accent = style["ink"], style["active_edge"]
+    ink, accent = style["ink"], style["accent"]
     if label == "bt":
-        draw.line(((8, 2), (8, 19), (13, 15), (4, 6)), fill=accent, width=2)
-        draw.line(((8, 2), (13, 7), (4, 16)), fill=accent, width=2)
+        draw.line(((8, 3), (8, 18), (13, 14), (4, 7)), fill=accent, width=2)
+        draw.line(((8, 3), (13, 7), (4, 14)), fill=accent, width=2)
     elif label.startswith("gps"):
-        draw.line(((3, 4), (15, 16)), fill=ink, width=2)
-        draw.polygon(((6, 2), (10, 6), (6, 10), (2, 6)), outline=ink)
-        draw.polygon(((13, 9), (17, 13), (13, 17), (9, 13)), outline=ink)
+        body = style["muted"] if label == "gps-search" else ink
+        draw.line(((4, 4), (15, 15)), fill=body, width=2)
+        draw.polygon(((7, 3), (10, 6), (7, 9), (4, 6)), outline=body)
+        draw.polygon(((13, 9), (16, 12), (13, 15), (10, 12)), outline=body)
         if label != "gps-search":
-            draw.arc((7, 7, 15, 17), 30, 150, fill=accent, width=2)
+            draw.arc((6, 7, 14, 16), 35, 145, fill=accent, width=2)
         if label == "gps-fix":
-            draw.arc((5, 8, 17, 20), 30, 150, fill=accent, width=2)
+            draw.arc((4, 8, 16, 19), 35, 145, fill=accent, width=2)
     elif label.startswith("sd"):
-        stroke = style["rim"] if label == "sd-idle" else ink
-        draw.polygon(((4, 3), (11, 3), (14, 6), (14, 18), (4, 18)), outline=stroke, width=2)
-        for x in (6, 8, 10):
-            draw.line((x, 6, x, 9), fill=stroke)
+        shape = ((3, 3), (11, 3), (14, 6), (14, 18), (3, 18))
         if label == "sd":
-            draw.line((7, 14, 11, 14), fill=accent, width=2)
+            draw.polygon(shape, fill=accent)
+            cut = style["active_ink"]
+            for x in (5, 7, 9):
+                draw.line((x, 4, x, 6), fill=cut)
+            # Crisp 3×5 / 4×5 pixel "SD" micro-glyphs centered in the card body.
+            draw.point((
+                (5, 10), (6, 10), (7, 10), (5, 11), (5, 12), (6, 12), (7, 12),
+                (7, 13), (5, 14), (6, 14), (7, 14),
+                (9, 10), (10, 10), (11, 10), (9, 11), (12, 11), (9, 12), (12, 12),
+                (9, 13), (12, 13), (9, 14), (10, 14), (11, 14),
+            ), fill=cut)
+        else:
+            stroke = style["muted"]
+            draw.polygon(shape, outline=stroke)
+            for x in (5, 7, 9):
+                draw.line((x, 5, x, 7), fill=stroke)
     elif label == "clock":
-        draw.ellipse((3, 5, 16, 18), outline=ink, width=2)
-        draw.line(((10, 7), (10, 12), (13, 14)), fill=accent, width=1)
+        draw.ellipse((3, 4, 16, 17), outline=ink, width=2)
+        draw.line(((10, 7), (10, 11), (13, 13)), fill=accent, width=1)
     elif label == "picture":
-        draw.rounded_rectangle((2, 5, 18, 17), radius=2, outline=ink)
-        draw.ellipse((12, 7, 14, 9), fill=accent)
+        draw.rounded_rectangle((2, 4, 18, 17), radius=2, outline=ink)
+        draw.ellipse((12, 6, 14, 8), fill=accent)
         draw.polygon(((4, 15), (8, 10), (11, 13), (13, 11), (16, 15)), fill=accent)
     elif label == "radio":
         draw.line((4, 6, 16, 2), fill=ink)
-        draw.rounded_rectangle((2, 7, 18, 18), radius=2, outline=ink)
-        draw.ellipse((4, 10, 9, 15), outline=accent)
-        draw.line((12, 10, 16, 10), fill=accent)
-        draw.line((12, 13, 16, 13), fill=ink)
-        draw.line((12, 16, 16, 16), fill=ink)
+        draw.rounded_rectangle((2, 6, 18, 17), radius=2, outline=ink)
+        draw.ellipse((4, 9, 9, 14), outline=accent)
+        draw.line((12, 9, 16, 9), fill=accent)
+        draw.line((12, 12, 16, 12), fill=ink)
+        draw.line((12, 15, 16, 15), fill=ink)
     elif label == "sound":
-        draw.arc((0, 5, 9, 17), 285, 75, fill=ink, width=1)
-        draw.arc((0, 8, 5, 14), 285, 75, fill=accent, width=1)
-        draw.rectangle((0, 10, 1, 12), fill=accent)
+        draw.arc((0, 4, 9, 17), 285, 75, fill=ink, width=1)
+        draw.arc((0, 7, 5, 14), 285, 75, fill=accent, width=1)
+        draw.rectangle((0, 9, 1, 12), fill=accent)
     else:
         raise ValueError(f"Status label needs the badge renderer: {label}")
     return image
@@ -162,14 +180,14 @@ def status_badge(label, style, size, font):
     image = Image.new("RGB", size, style["status_matte"])
     draw = ImageDraw.Draw(image)
     width, height = size
-    draw.rounded_rectangle((1, 3, width - 2, height - 4), radius=4,
+    draw.rounded_rectangle((1, 2, width - 2, height - 3), radius=3,
                            fill=style["well"], outline=style["rim"])
     if label == "usb-com":
-        compact = font.font_variant(size=8)
-        draw.text((width // 2, 7), "USB", font=compact, anchor="mm", fill=style["active_edge"])
-        draw.text((width // 2, 15), "COM", font=compact, anchor="mm", fill=style["ink"])
+        compact = font.font_variant(size=7)
+        draw.text((width // 2, 7), "USB", font=compact, anchor="mm", fill=style["accent"])
+        draw.text((width // 2, 14), "COM", font=compact, anchor="mm", fill=style["ink"])
     else:
-        draw.text((width // 2, height // 2), "VOX", font=font, anchor="mm", fill=style["active_edge"])
+        draw.text((width // 2, height // 2), "VOX", font=font, anchor="mm", fill=style["accent"])
     return image
 
 
@@ -177,14 +195,15 @@ def chip(label, state, style, size, font):
     width, height = size
     image = Image.new("RGB", size, style["matte"])
     draw = ImageDraw.Draw(image)
-    active = state == "active"
-    bounds = (3, 1, width - 4, height - 2)
-    draw.rounded_rectangle(
-        bounds, radius=(height - 2) // 2, fill=style["active"] if active else style["idle"],
-        outline=style["active_edge"] if active else None,
-    )
-    draw.text((width // 2, height // 2), label, font=font, anchor="mm",
-              fill=style["active_ink"] if active else style["ink"])
+    bounds = (2, 1, width - 3, height - 2)
+    if state == "active":
+        fill, outline, text = style["active"], style["active_edge"], style["active_ink"]
+    elif state == "idle":
+        fill, outline, text = style["idle"], style["idle_edge"], style["idle_ink"]
+    else:
+        fill, outline, text = style["mode"], style["mode_edge"], style["mode_ink"]
+    draw.rounded_rectangle(bounds, radius=4, fill=fill, outline=outline)
+    draw.text((width // 2, height // 2), label, font=font, anchor="mm", fill=text)
     return image
 
 

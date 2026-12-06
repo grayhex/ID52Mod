@@ -5,14 +5,14 @@ import math
 from PIL import Image, ImageDraw
 
 
-BG = "#17120d"
-PANEL = "#241c13"
-BAR = "#312418"
-DIM = "#5e4930"
-MUTED = "#c5a77d"
-AMBER = "#ffba55"
-INK = "#ffebc5"
-HOT = "#ff7354"
+BG = "#0e1012"
+PANEL = "#171a1e"
+BAR = "#22252b"
+DIM = "#383530"
+MUTED = "#7a6f62"
+AMBER = "#f5a623"
+INK = "#d8cfc0"
+HOT = "#e85444"
 MOTIFS = (
     "clock", "star", "gateway", "question", "circle", "beacon", "satellite",
     "sun", "radio", "diamond", "triangle-in-circle", "flag", "shop", "excavator",
@@ -28,8 +28,8 @@ def chrome(image_id, size):
     if variant:
         background, panel, bar, dim, muted, accent, ink = BG, PANEL, BAR, DIM, MUTED, AMBER, INK
     else:
-        background, panel, bar = "#f0f3f0", "#e3e9e7", "#d8e1df"
-        dim, muted, accent, ink = "#97aaa9", "#415963", "#006e80", "#112a35"
+        background, panel, bar = "#f4f6f5", "#e7eeed", "#d6e2e1"
+        dim, muted, accent, ink = "#a6b7b6", "#5c6f73", "#0d7a7a", "#142024"
     width, height = size
     image = Image.new("RGB", size, background)
     draw = ImageDraw.Draw(image)

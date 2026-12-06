@@ -224,3 +224,28 @@ The `"Firmware Update"` menu record (`0xffe20a2c` → `0xffe535da`) dispatches t
 - **Resident boot block (`0xffffe000`–`0xffffffff`, `DX3867 V0.10-000`):** Byte-identical across 1.25, 1.26, and 1.27. At reset (`0xffffe281`), `0xffffe89f` compares `0xffdffff0`–`0xffdfffff` against 16 × `0xff` and, if non-`0xff`, copies the 948-byte RAM flasher (`0xfffff3e0` → `0x0007d300`) to resume copying `0xffc00000` → `0xffe00000`, erases `0xffdf8000`, and triggers `SWRR = 0xa501`. Otherwise reset unconditionally calls `0xffe00430`. There is no SD-card, USB/UART, or key-combo recovery loader in the boot block. Note that `0x0007d442` permits erasing up to offset `0x3fe000` (`0xffffe000` inclusive) if a staged block differs from `0xffffe000`–`0xffffffff`.
 
 See [the firmware update and boot recovery audit](reverse-engineering/firmware-update.md) for full call graphs, validation tables, and reproduction commands. Sub CPU/DSP internal boot ROMs, physical RX flash lockbit configuration, and exact MCU silicon markings remain open; installable DAT generation remains out of scope for this phase.
+
+## 2026-12-06 · UI Polish: Daylight/Teal & Night/Amber palettes, Main/Sub hierarchy, Band Scope, and 3×3 Main Menu
+
+Refined the visual styling of both native theme banks (Daylight / Teal on White bank 0 and Night / Amber on Black bank 1) across the 3×3 main menu, Dual Watch operating widgets, Band Scope / waterfall palettes, status strip, and paired chrome bank while staying strictly within the 427 verified offline UI edit spans (issue #20).
+
+- **Achieved via verified native spans:**
+  - **3×3 Main Menu (`examples/night-amber/main-menu/manifest.json`):** Flat RGB565-clean normal card surfaces (`#F2F5F3` Daylight, `#19191B` Night) with 1 px hairline borders (`#CAD6D5` / `#36332E`), 2 px accent selected borders (`#0D7A7A` petrol-teal / `#F5A623` warm amber-gold) with soft inner tint/glow, calibrated Phosphor Duotone icon layers and Inter labels, and preserved 2 px stock matte margins (`#FFFFFF` / `#000000`) and continuous seams across the 55 + 24 px raster split.
+  - **Operating widgets & status strip (`examples/night-amber/operator_ui.py`):** Saturated active channel pills (`#0D7A7A` + white ink in Daylight; `#F5A623` + `#0E1012` ink in Night) contrasted against attenuated idle/Sub (`B`) and mode (`VFO`/`DR`/`MR`/`CALL`/`WX`) badges; crisp rectangular 3-bar battery states; filled chamfered `SD` badge with 1× pixel lettering vs. muted `sd-idle`; uniform optical weight and vertical centering across BT, GPS (search/receive/fix), radio, picture, sound, clock, USB COM, and VOX while preserving factory status-strip matte words.
+  - **Text ramps, S-meter, Band Scope & waterfall (`examples/night-amber/recipe.json`, `operator.json`, `icons.py`):** Calibrated ramp 0 inks (`#142024` Daylight, `#F2C46D` Night) preserving factory `#FFFFFF`/`#000000` paper endpoints; Night ramp 4 `#F5A623` on `#171A1E`; calibrated S-meter active/idle and scope grid/center/signal palette words; dual-tone 256-entry RGB565 waterfalls (Daylight cool aqua-teal with warm amber-coral peaks; Night deep obsidian-umber floor with warm amber-gold to ember-orange peaks); harmonized chrome/motif tokens.
+- **Deferred pending UI-02 renderer confirmation:**
+  - Rounded operating-screen card containers/hairline borders behind frequency cells (native `0xfff12852` draws solid rectangular fills).
+  - Independent dimmed Sub-band frequency numeral color on Dual Watch (both row 0 and row 3 select shared text ramp 0 at `0xffe3de20`).
+  - Per-segment S-meter color gradients and per-bar Band Scope coral peak tips (native S-meter uses single `operator.meter-active` / `operator.meter-idle` words; native scope bars use a single `scope.signal` word).
+
+Verified end-to-end offline through `id52_builder` (`Pillow 12.3.0`, `CairoSVG 2.8.2`, `cairocffi 1.7.1`, Cairo `1.18.6`, pinned `Inter-SemiBold.otf` SHA-256 `0a4d30778fa2dc239368d90fd854b88b27e7ede737450da72686a90eca66f02c`) on official ID-52A/E 1.26 (`34be0c4eeb755e3c42dc4822c1b94e566327359fe30a4704f353075ee19dc8f2`) and 1.27 (`e89a917dc934fcb975f1021babf449006901f464fd0816d8a2c564403b67c9ce`):
+
+| Release / Profile | Edits | C1 spans / diff bytes | C4 spans / diff bytes | PNGs | Verification |
+|---|---:|---:|---:|---:|---|
+| 1.26 · `current` | 427 | 32 / 1,358 B | 395 / 1,043,472 B | 420 | Manifest, repeat, reverse, span-bound, C2/C3 unchanged |
+| 1.27 · `current` | 427 | 32 / 1,358 B | 395 / 1,043,472 B | 420 | Identical across repeat run & identical 420 PNGs + C4 vs 1.26 |
+| 1.27 · `chrome` | 132 | 9 / 152 B | 123 / 124,970 B | 123 | Manifest, repeat, reverse, span-bound, C2/C3 unchanged |
+| 1.27 · `main-menu` | 120 | 0 / 0 B | 120 / 818,489 B | 132 | Manifest, repeat, reverse, span-bound, C2/C3 unchanged |
+| 1.27 · `operator` | 176 | 23 / 1,206 B | 153 / 100,885 B | 164 | Manifest, repeat, reverse, span-bound, C2/C3 unchanged |
+
+All 68 synthetic tests (`python -m unittest discover -s tests -v` and `pytest tests -v`, 0 skipped) passed, including new assertions for 1 px normal / 2 px selected menu borders, exact matte margins, and distinct active/idle channel & SD states.
