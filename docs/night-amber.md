@@ -15,6 +15,15 @@ python3 tools/id52_ui.py preview "$c1" "$c4" "$lab/current-patch/patch.json" "$l
 
 The combined recipe contains 416 edits. `current-ui/coverage.json` lists the geometry and coverage of all 842 stock raster IDs. It records 241 patched and 601 stock rasters. The menu and operator comparison directories contain local 1× fixtures from the compiled image, color and font data. Open `reference-english.png` or `reference-japanese-to-russian.png` for the two themes side by side. These boards pair the compact operating study with the compiled menu tiles at native size. Use `operator/comparison/dual-watch-bank-*.png` to review the traced frequency and meter placement in the 320 × 280 frame. The generic review shows the edited extents and all Russian titles. The apply and reverse commands below work with the combined patch as well.
 
+## Resource triage
+
+The combined `coverage.json` records every image's traced screen uses, states, theme bindings, disposition and duplicate groups. The [inventory workflow](reverse-engineering/ui-inventory.md) explains the evidence fields and current per-screen coverage. To inspect the stock resources alongside those annotations, export a private searchable gallery with a fresh output directory.
+
+```sh
+python3 tools/id52_ui.py inventory "$c1" "$c4" "$lab/triage" \
+  --recipe "$lab/current-ui/recipe.json"
+```
+
 ## Chrome and Cyrillic subset
 
 | Edit | Prepared replacement |

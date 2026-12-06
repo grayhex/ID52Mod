@@ -16,7 +16,7 @@ The illustration shows the compact operating screen study and menu direction. Th
 | Band Scope | Grid, center marker, signal columns, both waterfall palettes and Russian settings |
 | Coverage | 241 of 842 native images, 77 frequency masks, 66 Cyrillic masks and 17 fixed-width Russian titles |
 
-Russian strings use the stock **Japanese** display branch. The combined recipe reports every patched and stock raster. Frequency cards, the remaining screen layouts and on-radio validation are tracked in the [roadmap](ROADMAP.md).
+Russian strings use the stock **Japanese** display branch. The combined recipe reports every patched and stock raster, with traced screen uses and unresolved roles. A [resource triage gallery](docs/reverse-engineering/ui-inventory.md) groups theme pairs and identical images for the next redraws. Frequency cards, the remaining screen layouts and on-radio validation are tracked in the [roadmap](ROADMAP.md).
 
 ## Build and review
 
