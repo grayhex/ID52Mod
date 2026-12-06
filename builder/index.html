@@ -63,21 +63,27 @@ async function refresh() {
     clearInterval(polling); start.disabled = false; cancel.disabled = true;
     if (job.status !== 'complete') return;
     document.querySelector('#result').hidden = false;
-    document.querySelector('#checks').textContent = 'Source verified · repeated patch identical · byte-exact reverse · non-UI bytes unchanged';
+    document.querySelector('#checks').textContent = 'Source verified · repeated patch identical · byte-exact reverse · non-UI bytes unchanged · UI-06 regression audit passed';
     const links = document.querySelector('#links'); links.replaceChildren();
     link(links, 'build-report.json', 'Build report and output hashes');
+    if (job.files.includes('regression-report.json')) link(links, 'regression-report.json', 'UI-06 regression & RGB565 contrast audit');
+    const stateGallery = job.files.find(name => name.endsWith('/state-gallery.html'));
+    if (stateGallery) link(links, stateGallery, '1× Native 8-state release gallery');
     link(links, 'review/resources/index.html', 'Before / after resource gallery');
     link(links, 'patch.json', 'Download reversible UI patch', true);
     const boards = document.querySelector('#boards'); boards.replaceChildren();
+    const galleryBoards = job.files.filter(name => /comparison\/state-gallery-bank-[01]-japanese-to-russian\.png$/.test(name));
     const refBoards = job.files.filter(name => /^artwork\/reference-.*\.png$/.test(name));
     const nativeBoards = job.files.filter(name =>
-      /operator\/comparison\/(single-vfo|dual-watch|memory|dr|scope)-bank-1-japanese-to-russian\.png$/.test(name) ||
-      /operator\/comparison\/status-strip-bank-[01]\.png$/.test(name)
+      /comparison\/(single-vfo|dual-watch|memory|dr|scope|scope-nowf|scan|alert-rec)-bank-1-japanese-to-russian\.png$/.test(name) ||
+      /comparison\/status-strip-bank-[01]\.png$/.test(name)
     );
     const fallbackBoards = job.files.filter(name =>
       /comparison\/(dual-watch-bank-[01]|bank-[01]-english-layout-1)\.png$/.test(name)
     );
-    const boardFiles = refBoards.length || nativeBoards.length ? [...refBoards, ...nativeBoards] : fallbackBoards;
+    const boardFiles = galleryBoards.length || refBoards.length || nativeBoards.length
+      ? [...galleryBoards, ...refBoards, ...nativeBoards]
+      : fallbackBoards;
     for (const file of boardFiles) {
       const figure = document.createElement('figure'); const img = document.createElement('img');
       img.src = fileUrl(file);

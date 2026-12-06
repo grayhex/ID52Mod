@@ -61,9 +61,10 @@ A successful directory contains the following files and subdirectories.
 - `original/` contains decoded copies and the verified original manifest.
 - `artwork/` contains the recipe, generated PNGs and native-size proof boards.
 - `patch.json` records the reversible UI operations and whole-component fingerprints.
+- `regression-report.json` records the automated UI-06 audit across WCAG 2.1 RGB565 contrast (ramps & palette words), label clipping, icon legibility, zero partial duplicates, descriptor bounds, unchanged non-UI bytes and byte-exact reverse.
 - `edited/` contains all four decoded components. Components 2 and 3 are copied byte-for-byte.
-- `review/resources/index.html` shows the before/after resource gallery. Label previews appear under `review/` when applicable.
-- `build-report.json` records the release, DAT hash, complete input manifest, profile, dependency and Cairo versions, font/SVG hashes, project source hash, recipe hash, modified spans, output file hashes and completed verification checks.
+- `review/resources/index.html` shows the before/after resource gallery, and `artwork/operator/comparison/state-gallery.html` (or `artwork/comparison/state-gallery.html` in `operator` mode) presents the 1× native-resolution 8-state release gallery. Label previews appear under `review/` when applicable.
+- `build-report.json` records the release, DAT hash, complete input manifest, profile, dependency and Cairo versions, font/SVG hashes, project source hash, recipe hash, modified spans, `regression_summary`, output file hashes and completed verification checks.
 
 The build checks both directions through the existing patch engine and compares every byte outside the approved UI spans. A second artwork pass must produce the identical complete patch, including component fingerprints. Same inputs and profile under the same tool environment yield identical patch and edited-component hashes. The report records platform and native library versions for comparison between environments. Logs contain local build paths.
 

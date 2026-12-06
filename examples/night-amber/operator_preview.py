@@ -215,13 +215,14 @@ def meter(canvas, component, bank, origin, segments, level):
         x += width + 2
 
 
-def _draw_status_strip(canvas, layout, data, bank, ids, layouts, small):
+def _draw_status_strip(canvas, layout, data, bank, ids, layouts, small, *,
+                       battery_key="battery", gps_key="gps"):
     c1, c4 = data["component1"], data["component4"]
     colors = theme_words(c1, bank)
     draw = ImageDraw.Draw(canvas)
     draw.rectangle(layouts["status_bar"], fill=colors[0])
-    for role in ("battery", "bt", "gps", "sd"):
-        canvas.paste(image(c4, layout.images[ids[role]]), layouts[role])
+    for slot, key in (("battery", battery_key), ("bt", "bt"), ("gps", gps_key), ("sd", "sd")):
+        canvas.paste(image(c4, layout.images[ids[key]]), layouts[slot])
     draw.text((315, 8), "12:34", font=small, fill=REFERENCE_SURFACES[bank]["ink"], anchor="ra")
 
 
@@ -237,12 +238,16 @@ def _draw_top_indicators(canvas, layout, data, bank, rf_label, layouts, y_shift=
 
 
 def native_state_screen(layout, data, bank, ids, layouts, small, state, language="english"):
-    """Render one of the five traced operating screens at exact 1× native coordinates."""
+    """Render one of the eight traced operating screens at exact 1× native coordinates."""
     c1, c4 = data["component1"], data["component4"]
     colors = theme_words(c1, bank)
     canvas = Image.new("RGB", FRAME, colors[2])
     draw = ImageDraw.Draw(canvas)
-    _draw_status_strip(canvas, layout, data, bank, ids, layouts, small)
+    if state == "alert-rec":
+        _draw_status_strip(canvas, layout, data, bank, ids, layouts, small,
+                           battery_key="battery_low", gps_key="gps_search")
+    else:
+        _draw_status_strip(canvas, layout, data, bank, ids, layouts, small)
 
     russian = language == "japanese-to-russian"
     text_font = layout.fonts[3]
@@ -361,6 +366,19 @@ def native_state_screen(layout, data, bank, ids, layouts, small, state, language
         canvas.paste(image(c4, layout.images[ids["mr"]]), spec["mode_chip"])
         draw_native_text(canvas, c4, text_font, "012", spec["ch_rect"], ramp0, align="right")
 
+    elif state == "alert-rec":
+        spec = layouts["single"]
+        canvas.paste(image(c4, layout.images[ids["main_active"]]), band_origin)
+        _draw_top_indicators(canvas, layout, data, bank, "FM", layouts)
+        canvas.paste(image(c4, layout.images[ids["rec_small"]]), layouts["rec_slot"][:2])
+        bounds, size, style = spec["freq"]
+        draw_frequency(canvas, c4, layout.frequency_glyphs[size], "145.500",
+                       (bounds, 0), ramp=native_ramp(c1, bank, style))
+        meter(canvas, c1, bank, spec["meter"], segments, 6)
+        canvas.paste(image(c4, layout.images[ids["vfo"]]), spec["mode_chip"])
+        alert_text = "ЗАПИСЬ / НЕТ GPS" if russian else "REC / NO GPS FIX"
+        draw_native_text(canvas, c4, text_font, alert_text, spec["bottom_clock"], ramp1, align="center")
+
     else:
         raise ValueError(f"Unknown operating screen state: {state}")
     return canvas
@@ -423,7 +441,20 @@ def reference_screen(layout, data, bank, ids, segments, small):
     return canvas
 
 
-OPERATING_STATES = ("single-vfo", "dual-watch", "memory", "dr", "scope", "scope-nowf", "scan")
+OPERATING_STATES = (
+    "single-vfo", "dual-watch", "memory", "dr",
+    "scope", "scope-nowf", "scan", "alert-rec",
+)
+STATE_TITLES = {
+    "single-vfo": "1. Single VFO",
+    "dual-watch": "2. Dual Watch",
+    "memory": "3. Memory (MR)",
+    "dr": "4. D-STAR (DR)",
+    "scope": "5. Band Scope + WF",
+    "scope-nowf": "6. Band Scope (No WF)",
+    "scan": "7. Scan + Skip / ATT",
+    "alert-rec": "8. Low Batt + REC + No GPS",
+}
 LANGUAGES = ("english", "japanese-to-russian")
 
 
@@ -500,6 +531,80 @@ def comparisons(outdir, layout, modified, ids, layouts, small):
             raster = Raster(WATERFALL_BASE + bank * WATERFALL_COLORS * 2, WATERFALL_COLORS, 1)
             strip.paste(image(component, raster).resize((256, 22), Image.Resampling.NEAREST), (x, y + 15))
     strip.save(outdir / "waterfall-palettes.png")
+    write_state_gallery(outdir, layout, modified, ids, layouts, small)
+
+
+def write_state_gallery(outdir, layout, modified, ids, layouts, small):
+    """Build 1× native-resolution 8-state galleries for both banks and both display branches."""
+    margin, gap, header_h, cap_h = 12, 12, 30, 22
+    cols, rows = 4, 2
+    width = margin * 2 + cols * FRAME[0] + (cols - 1) * gap
+    height = header_h + rows * (cap_h + FRAME[1]) + (rows - 1) * 16 + margin
+
+    for bank, theme in enumerate(THEMES):
+        bg = "#edf1f0" if bank == 0 else "#15171b"
+        ink = "#142024" if bank == 0 else "#d8cfc0"
+        accent = "#0d7a7a" if bank == 0 else "#f5a623"
+        frame_border = "#c5d2d1" if bank == 0 else "#2a2e33"
+        for language in LANGUAGES:
+            branch = "English" if language == "english" else "Russian (JP branch)"
+            board = Image.new("RGB", (width, height), bg)
+            draw = ImageDraw.Draw(board)
+            draw.text(
+                (margin, 8),
+                f"{theme} · {branch} · 1× Native State Gallery (320×280 per state · RGB565)",
+                font=small,
+                fill=accent,
+            )
+            for idx, state in enumerate(OPERATING_STATES):
+                col = idx % cols
+                row = idx // cols
+                x = margin + col * (FRAME[0] + gap)
+                y = header_h + row * (cap_h + FRAME[1] + 16)
+                draw.text((x + 2, y + 4), STATE_TITLES[state], font=small, fill=ink)
+                screen = native_state_screen(layout, modified, bank, ids[bank], layouts, small, state, language)
+                board.paste(screen, (x, y + cap_h))
+                draw.rectangle((x - 1, y + cap_h - 1, x + FRAME[0], y + cap_h + FRAME[1]), outline=frame_border)
+            board.save(outdir / f"state-gallery-bank-{bank}-{language}.png")
+
+    sections = []
+    for bank, theme in enumerate(THEMES):
+        for language in LANGUAGES:
+            branch = "English" if language == "english" else "Russian (JP branch)"
+            fname = f"state-gallery-bank-{bank}-{language}.png"
+            sections.append(
+                f"<section><h2>{theme} — {branch}</h2>"
+                f"<img src='{fname}' alt='{theme} {branch} 1x native state gallery'></section>"
+            )
+    extras = [
+        ("status-strip-bank-0.png", "Status strip — Daylight / Teal (Bank 0)"),
+        ("status-strip-bank-1.png", "Status strip — Night / Amber (Bank 1)"),
+        ("ui03-settings-chrome-bank-0.png", "Settings & Chrome — Daylight / Teal (Bank 0)"),
+        ("ui03-settings-chrome-bank-1.png", "Settings & Chrome — Night / Amber (Bank 1)"),
+        ("ui05-scope-scan-bank-0.png", "Band Scope & Scan — Daylight / Teal (Bank 0)"),
+        ("ui05-scope-scan-bank-1.png", "Band Scope & Scan — Night / Amber (Bank 1)"),
+        ("waterfall-palettes.png", "Waterfall 256-entry RGB565 palettes"),
+    ]
+    extra_html = "".join(
+        f"<figure><figcaption>{title}</figcaption><img src='{fname}' alt='{title}'></figure>"
+        for fname, title in extras
+    )
+    html = (
+        "<!doctype html><html lang='en'><meta charset='utf-8'>"
+        "<title>ID52Mod UI-06 Native State Gallery</title>"
+        "<style>body{background:#121417;color:#e6dfd5;font:14px system-ui,sans-serif;margin:24px}"
+        "h1{color:#f5a623;margin-bottom:4px}h2{color:#d8cfc0;margin:28px 0 10px}"
+        "img{max-width:100%;height:auto;image-rendering:pixelated;border:1px solid #2e333a}"
+        ".grid{display:flex;flex-wrap:wrap;gap:18px}figure{margin:0}"
+        "figcaption{margin:0 0 6px;color:#b4aaa0}</style>"
+        "<h1>ID52Mod UI-06 · 1× Native-Resolution State Gallery</h1>"
+        "<p>OFFLINE ONLY — NOT FLASHABLE. All operating states rendered at exact 1× (320×280) RGB565.</p>"
+        + "".join(sections)
+        + "<h2>Component &amp; Subsystem Review Sheets</h2><div class='grid'>"
+        + extra_html
+        + "</div></html>\n"
+    )
+    (outdir / "state-gallery.html").write_text(html, encoding="utf-8")
 
 
 def reference_board(outdir, font_path):

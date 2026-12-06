@@ -15,6 +15,7 @@ from id52mod.ui_artwork import compile_artwork
 from id52mod.ui_inventory import export_inventory, inventory
 from id52mod.ui_labels import LabelTarget, label_text
 from id52mod.ui_patch import COMPONENTS, Layout, checked_patch, create_patch
+from id52mod.ui_regression import audit_patch
 
 
 def read_json(path):
@@ -107,6 +108,15 @@ def resource_inventory(args, components):
             "by_screen": report["by_screen"], "report": str(args.outdir / "inventory.json")}
 
 
+def regression_audit(args, components):
+    patch = read_json(args.patch)
+    report = audit_patch(components, patch, strict=not args.allow_failures)
+    if args.out:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        write_json(args.out, report)
+    return report
+
+
 def transfer(args, components):
     reverse = args.command == "reverse"
     patch = read_json(args.patch)
@@ -137,6 +147,15 @@ def main():
     command.add_argument("outdir", type=Path)
     command.add_argument("--recipe", type=Path, help="validate a recipe and report its image coverage")
     command.set_defaults(run=resource_inventory)
+
+    command = commands.add_parser("audit", help="run UI-06 regression, contrast, clipping and reverse checks")
+    for component in COMPONENTS:
+        command.add_argument(component, type=Path)
+    command.add_argument("patch", type=Path)
+    command.add_argument("--out", type=Path, help="optional JSON report output path")
+    command.add_argument("--allow-failures", action="store_true",
+                         help="return the JSON audit report even when checks fail")
+    command.set_defaults(run=regression_audit)
 
     args = parser.parse_args()
     try:

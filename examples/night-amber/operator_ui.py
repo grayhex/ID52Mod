@@ -30,13 +30,15 @@ STYLES = (
      "active": "#0d7a7a", "active_edge": "#0a6565", "active_ink": "#ffffff",
      "idle": "#76898c", "idle_edge": "#65787b", "idle_ink": "#f4f6f5",
      "mode": "#6e8185", "mode_edge": "#5d7074", "mode_ink": "#f4f6f5",
-     "accent": "#0d7a7a", "ink": "#142024", "muted": "#5c6f73",
+     "accent": "#0d7a7a", "status_accent": "#085757", "ink": "#142024",
+     "muted": "#5c6f73", "status_muted": "#36464a",
      "bars": "#0d7a7a", "low": "#c93b32", "blue": "#2468b2"},
     {"matte": "#000000", "rim": "#6d5b44", "well": "#181b1f",
      "active": "#f5a623", "active_edge": "#f5a623", "active_ink": "#0e1012",
      "idle": "#211d18", "idle_edge": "#4c3f30", "idle_ink": "#9e886e",
      "mode": "#1c1915", "mode_edge": "#453b2e", "mode_ink": "#a89378",
-     "accent": "#f5a623", "ink": "#d8cfc0", "muted": "#7a6f62",
+     "accent": "#f5a623", "status_accent": "#f5a623", "ink": "#d8cfc0",
+     "muted": "#7a6f62", "status_muted": "#9b8e7e",
      "bars": "#f5a623", "low": "#e85444", "blue": "#5bb4e8"},
 )
 
@@ -98,6 +100,7 @@ def operating_layouts(component):
         "tone": rect(component, 0x1A0),
         "top_extra": rect(component, 0x1A8),
         "att": rect(component, 0x1B0),
+        "rec_slot": rect(component, 0x1B8),
         "dual_shift": shift,
         "dual_divider_a": rect_slot(component, 0x40E9C),
         "dual_divider_b": rect_slot(component, 0x40EA0),
@@ -274,12 +277,14 @@ def battery(state, style, size):
 def status_icon(label, style, size):
     image = Image.new("RGB", size, style["status_matte"])
     draw = ImageDraw.Draw(image)
-    ink, accent = style["ink"], style["accent"]
+    ink = style["ink"]
+    accent = style.get("status_accent", style["accent"])
+    muted = style.get("status_muted", style["muted"])
     if label == "bt":
         draw.line(((8, 3), (8, 18), (13, 14), (4, 7)), fill=accent, width=2)
         draw.line(((8, 3), (13, 7), (4, 14)), fill=accent, width=2)
     elif label.startswith("gps"):
-        body = style["muted"] if label == "gps-search" else ink
+        body = muted if label == "gps-search" else ink
         draw.line(((4, 4), (15, 15)), fill=body, width=2)
         draw.polygon(((7, 3), (10, 6), (7, 9), (4, 6)), outline=body)
         draw.polygon(((13, 9), (16, 12), (13, 15), (10, 12)), outline=body)
@@ -302,7 +307,7 @@ def status_icon(label, style, size):
                 (9, 13), (12, 13), (9, 14), (10, 14), (11, 14),
             ), fill=cut)
         else:
-            stroke = style["muted"]
+            stroke = muted
             draw.polygon(shape, outline=stroke)
             for x in (5, 7, 9):
                 draw.line((x, 5, x, 7), fill=stroke)
@@ -498,10 +503,10 @@ def write_comparisons(outdir, font_path, layout, modified):
     c1 = layout.originals["component1"]
     layouts = operating_layouts(c1)
     ids = [{name: image_id(c1, bank, role) for name, role in (
-        ("battery", 124), ("main_active", 247), ("active", 248), ("idle", 254),
+        ("battery", 124), ("battery_low", 125), ("main_active", 247), ("active", 248), ("idle", 254),
         ("vfo", 424), ("compact_vfo", 425), ("mr", 388), ("dr", 177),
         ("dr_to", 181), ("dr_from", 179),
-        ("bt", 128), ("gps", 238), ("sd", 419),
+        ("bt", 128), ("gps", 238), ("gps_search", 236), ("sd", 419), ("rec_small", 406),
         ("scope_up", 412), ("scope_left", 413), ("scope_right", 414),
         ("scope_f", 415), ("scope_s", 416), ("meter_mute", 390), ("auto_reply", 231),
     )} for bank in range(2)]

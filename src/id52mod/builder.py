@@ -13,6 +13,7 @@ import threading
 from .container import digest, read_source, unpack
 from .ui_artwork import compile_artwork
 from .ui_patch import Layout, checked_patch, create_patch
+from .ui_regression import audit_patch
 
 ROOT = Path(__file__).resolve().parents[2]
 STATUS = "OFFLINE ONLY — NOT FLASHABLE"
@@ -186,6 +187,9 @@ def build(source, font, output, *, profile="current", cancel=None, progress=None
         restored, _, _ = checked_patch(modified, patch, reverse=True)
         if restored != originals:
             raise ValueError("Reverse did not restore the original components byte for byte")
+        stage("Running UI regression audit")
+        regression = audit_patch(layout.originals, patch, strict=True)
+        write_json(output / "regression-report.json", regression)
         edited = output / "edited"
         edited.mkdir()
         for number in range(1, 5):
@@ -207,7 +211,8 @@ def build(source, font, output, *, profile="current", cancel=None, progress=None
                                      for edit in patch["edits"]],
                   "verification": {"reference_manifest": True, "reproducible_patch": True,
                                    "byte_exact_reverse": True, "outside_ui_spans_unchanged": True,
-                                   "components_2_3_unchanged": True},
+                                   "components_2_3_unchanged": True, "ui_regression_audit": True},
+                  "regression_summary": regression["summary"],
                   "output_sha256": output_hashes}
         write_json(output / "build-report.json", report)
         stage("Complete", release=release)
