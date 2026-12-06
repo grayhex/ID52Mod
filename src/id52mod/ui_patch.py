@@ -16,6 +16,7 @@ from .ui_labels import resolve_label
 
 
 FORMAT = "id52mod-offline-ui-v1"
+MAX_EDITS = 4096
 COMPONENTS = ("component1", "component4")
 THEME_BASE, THEME_STRIDE = 0x41790, 0xBBC
 RAMP_START, RAMP_LENGTH, RAMP_COUNT = 0x6A, 32, 35
@@ -197,8 +198,8 @@ def create_patch(layout, replacements):
 
 
 def parse_edits(edits, components):
-    if not isinstance(edits, list) or not 1 <= len(edits) <= 1024:
-        raise ValueError("Patch requires 1–1024 edits")
+    if not isinstance(edits, list) or not 1 <= len(edits) <= MAX_EDITS:
+        raise ValueError(f"Patch requires 1–{MAX_EDITS} edits")
     parsed = []
     for edit in edits:
         fields = {"selector", "component", "offset", "size", "before", "after"}

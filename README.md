@@ -1,44 +1,77 @@
 # ID52Mod
 
-Offline UI modernization and reverse-engineering toolkit for the **original Icom ID-52A and ID-52E** (not PLUS), verified on official firmware **1.26** and **1.27**. It unpacks official archives, builds deterministic, byte-exact reversible patches for verified decoded UI resources, and renders 1× (`320 × 280`) before/after proofs — strictly **OFFLINE ONLY — NOT FLASHABLE**.
+> **Offline UI modernization & reverse-engineering toolkit for the original Icom ID-52A / ID-52E (not PLUS)** — verified on official firmware **1.26** and **1.27**, strictly **OFFLINE ONLY — NOT FLASHABLE**.
+
+![Firmware 1.26 & 1.27](https://img.shields.io/badge/firmware-ID--52A%2FE%201.26%20%26%201.27-0d7a7a?style=flat-square)
+![Coverage 472/842](https://img.shields.io/badge/UI%20rasters-472%20%2F%20842%20(56.1%25)-f5a623?style=flat-square)
+![Typography Inter 4.1](https://img.shields.io/badge/typography-Inter%204.1%20SemiBold%20(414%20glyphs)-1c1f24?style=flat-square)
+![Russian 95 titles](https://img.shields.io/badge/Russian%20labels-95%20verified%20titles-2468b2?style=flat-square)
+![Status Offline Only](https://img.shields.io/badge/status-OFFLINE%20ONLY%20%E2%80%94%20NOT%20FLASHABLE-c93b32?style=flat-square)
+
+ID52Mod unpacks official firmware archives, builds deterministic, byte-exact reversible patches for verified decoded UI resources, and renders 1× (`320 × 280`) before/after proofs across both native themes (**Daylight / Teal** and **Night / Amber**) and both display branches (**English** and **Russian**).
+
+---
+
+## Visual showcase
+
+### Dual Watch & 3×3 Main Menu (Daylight / Teal & Night / Amber)
 
 ![Daylight / Teal and Night / Amber operator display and main menu](docs/media/current-ui.svg)
 
-The illustration above shows the two native theme directions and compiled main-menu tiles. The [artwork workflow](docs/night-amber.md) and [local Builder](docs/builder.md) generate side-by-side 1× (`320 × 280`) native-coordinate before/after proofs for **Single VFO**, **Dual Watch**, **Memory**, **D-STAR / DR**, **Band Scope**, **Main Menu**, **Status Strip**, and Russian display labels across both themes and both display branches.
+### Native `320 × 280` Operating Screens & Russian Settings (`SET`)
 
-## Current UI coverage
+![ID52Mod native 320x280 Band Scope, D-STAR DR, Memory, and Russian Settings menu](docs/media/screens-showcase.svg)
 
-| Area | Verified offline patch coverage (997 reversible edits) |
+> *The vector illustrations above reflect the exact compiled Daylight / Teal and Night / Amber palettes, icons, and layout geometry without distributing proprietary firmware pixels. Running the local Builder on your own verified 1.26 or 1.27 archive exports 1× pixel-exact RGB565 before/after PNG proofs for all five operating screens, the main menu, status strip, settings icons, and all 95 Russian titles.*
+
+---
+
+## Current UI coverage (`1,075` reversible edits)
+
+| Surface | Verified offline patch coverage |
 |---|---|
-| Themes | **Daylight / Teal** (via native **White** background) and **Night / Amber** (via native **Black** background) with five harmonized RGB565 text ramps (primary, secondary and accent). |
-| Typography | Unified **Inter 4.1 SemiBold** across the entire interface: **414** baseline-locked glyphs across native 4-bpp UI Fonts 2 (`18 px` ASCII), 3 (`21 px` ASCII + Russian) and 4 (`27 px` ASCII + Russian), plus **77** Inter frequency masks across all seven native readout sizes. |
-| Main menu & Settings | All **120** main-menu tiles (Phosphor Duotone + English/Russian Inter labels) and all **106** Settings (`SET`) list icons, checkboxes and header folder (normal & selected with seamless stock row-gradient matching). |
-| Operating, DR & Media | All **38** status-strip states, **46** band/mode/`144`/`430` badges, **64** D-STAR / DR `TO` & `FROM` widgets, **12** voice recording/playback icons, **8** speaker `ON`/`MUTE` icons, **8** channel-detail compact badges, **6** shared list right-indicators, **6** softkey caps (`QUICK`/`PTT`/`ENT`), **4** FM Radio headers (`FM RADIO` / `FM РАДИО`), and S-meter colors. |
-| Band Scope | Subdued grid, center marker, signal bars, dark/light 256-entry waterfall palettes and 11 Russian Quick/scope settings. |
-| Inventory & integrity | **472 of 842** native rasters (56.1%, **418** caller-qualified), **17** fixed-width Russian titles, **0** partially patched identical-pixel duplicates (`partially_patched_duplicates == []`), zero bytes modified outside approved UI spans, and byte-exact reverse verified on both 1.26 and 1.27. |
+| **Dual Native Themes** | **Daylight / Teal** (via native **White** background) and **Night / Amber** (via native **Black** background) with **5** harmonized RGB565 text ramps (primary, secondary, and accent). |
+| **Unified Typography** | **Inter 4.1 SemiBold** across the entire UI: **414** baseline-locked 4-bpp glyphs in Fonts 2 (`18 px` ASCII), 3 (`21 px` ASCII + Russian), and 4 (`27 px` ASCII + Russian), plus **77** Inter frequency masks across all 7 native readout sizes. |
+| **Main Menu & Settings** | All **120** main-menu tiles (Phosphor Duotone icons, 1 px normal / 2 px selected borders, English & Russian Inter labels) and all **106** Settings (`SET`) list icons, checkboxes, and header folder with seamless stock row-gradient matching. |
+| **Operating, DR & Media** | All **38** status-strip states, **46** band/mode/`144`/`430` badges, **64** D-STAR / DR `TO` & `FROM` widgets, **12** voice recording/playback icons, **8** speaker `ON`/`MUTE` icons, **8** channel-detail compact badges, **6** list right-indicators, **6** softkey caps (`QUICK`/`PTT`/`ENT`), **4** FM Radio headers (`FM RADIO` / `FM РАДИО`), and S-meter colors. |
+| **Band Scope & Waterfall** | Subdued grid, crisp center marker, themed signal columns, and separate dark/light 256-entry RGB565 waterfall palettes. |
+| **Russian Localization** | **95** verified fixed-size Russian titles across Settings (`SET`), Quick Menu, Scan, D-STAR / DR, Display, Sounds, Time, SD Card, Bluetooth, Voice Recording, and Band Scope — reusing the stock **Japanese** display branch while keeping English strings and speech/system-language options untouched. |
+| **Inventory & Integrity** | **472 / 842** native rasters (**56.1%**, **418** caller-qualified), **0** partially patched identical-pixel duplicates (`partially_patched_duplicates == []`), zero bytes modified outside approved UI spans, and byte-exact reversal verified on both **1.26** and **1.27**. |
 
-Russian labels reuse the stock **Japanese** display branch (selected via **Japanese** under both **System Language** and **Display Language**); English strings and stock speech/language options remain untouched. See the [operating-layouts trace](docs/reverse-engineering/operating-layouts.md), [status-strip study](docs/reverse-engineering/status-strip.md), and [resource inventory](docs/reverse-engineering/ui-inventory.md) for exact 1.26/1.27 coordinates and coverage details.
+---
 
-## Local Builder (CLI & browser UI)
+## Quick start — Local Builder (CLI & Browser UI)
 
-The [Builder quick start](docs/builder.md) provides Windows 11 setup (`builder.cmd`), a loopback browser UI, and a portable Python CLI. It accepts your own official ID-52A/E 1.26 or 1.27 ZIP/DAT, checks the full reference manifest and pinned assets, verifies patch reproducibility and byte-exact reversal, and keeps all vendor-derived outputs strictly local.
+The [Builder guide](docs/builder.md) includes one-step Windows 11 setup (`builder.cmd`), a loopback web UI (`127.0.0.1`), and a portable Python CLI for Windows, macOS, and Linux. Supply your own official original ID-52A/E 1.26 or 1.27 ZIP/DAT and the pinned Inter 4.1 `Inter-SemiBold.otf`:
 
 ```sh
+# 1. Verify Python dependencies, native Cairo, and pinned Inter / SVG assets
 python3 tools/id52_builder.py doctor --font /path/to/Inter-SemiBold.otf
+
+# 2. Build, verify reproducibility + byte-exact reverse, and render 1× before/after proofs
 python3 tools/id52_builder.py build /path/to/52E127.zip \
   --font /path/to/Inter-SemiBold.otf --out work/build-127
+
+# 3. Or launch the local loopback browser UI (Windows users can double-click builder.cmd)
 python3 tools/id52_builder.py serve --output-root work/builder
 ```
 
-## Reverse-engineering documentation
+Every build checks the complete release manifest, repeats artwork generation to prove determinism, applies and reverses the patch byte-for-byte, confirms components 2/3 and all non-UI bytes are untouched, and keeps all vendor-derived outputs strictly local.
 
-- [Operating-screen layouts & duplicate resolution](docs/reverse-engineering/operating-layouts.md) — Single/Dual VFO, Memory, D-STAR/DR, Band Scope draw order and exact coordinates.
-- [Firmware update & boot recovery audit](docs/reverse-engineering/firmware-update.md) — DAT validation, `38 67` trailer, external NOR flash bank map, and resident boot-block analysis across 1.25–1.27.
-- [Container & startup study](docs/reverse-engineering/container-and-startup.md) and [vendor recovery guidance](docs/reverse-engineering/update-recovery.md) — read-only research across 1.23–1.27.
-- [UI-03 chrome, settings & media trace](docs/reverse-engineering/ui03-chrome.md) — 150 settings-list, checkbox, recording, speaker, FM Radio, `144`/`430`, and softkey-cap rasters.
-- [Themes & typography](docs/reverse-engineering/themes-and-typography.md), [main menu](docs/reverse-engineering/main-menu.md), [operator & Band Scope](docs/reverse-engineering/operator.md), [status strip](docs/reverse-engineering/status-strip.md), [language selector](docs/reverse-engineering/language-selector.md), and [UI inventory](docs/reverse-engineering/ui-inventory.md).
-- [Roadmap](ROADMAP.md), [research log](docs/RESEARCH_LOG.md), and [third-party notices](THIRD_PARTY_NOTICES.md).
+---
+
+## Reverse-engineering & project docs
+
+| Topic | Documentation |
+|---|---|
+| **Operating & UI layouts** | [Operating-screen layouts & duplicates](docs/reverse-engineering/operating-layouts.md) · [UI-03 settings, list & media chrome](docs/reverse-engineering/ui03-chrome.md) · [Status strip](docs/reverse-engineering/status-strip.md) · [Main menu](docs/reverse-engineering/main-menu.md) · [Operator & Band Scope](docs/reverse-engineering/operator.md) |
+| **Typography & Localization** | [Themes & typography](docs/reverse-engineering/themes-and-typography.md) · [Native fonts & localization](docs/reverse-engineering/localization.md) · [Language selector](docs/reverse-engineering/language-selector.md) · [UI-04 menu labels](docs/reverse-engineering/ui04-localization.md) |
+| **Firmware & Container RE** | [Firmware update & boot recovery audit](docs/reverse-engineering/firmware-update.md) · [Container & startup study (1.23–1.27)](docs/reverse-engineering/container-and-startup.md) · [Vendor recovery guidance](docs/reverse-engineering/update-recovery.md) · [Pinned Ghidra setup](docs/reverse-engineering/ghidra.md) |
+| **Workflows & Roadmap** | [Builder guide](docs/builder.md) · [Night Amber artwork workflow](docs/night-amber.md) · [UI resource inventory](docs/reverse-engineering/ui-inventory.md) · [Roadmap](ROADMAP.md) · [Research log](docs/RESEARCH_LOG.md) · [Third-party notices](THIRD_PARTY_NOTICES.md) |
+
+---
 
 ## Safety & offline boundary
 
-This project modifies **only** verified decoded UI resource spans offline. It does **not** distribute proprietary firmware, does **not** generate flashable DAT files, and leaves RF behavior, transmit limits, calibration, authenticity checks, bootloader code, and components 2/3 untouched.
+- **Offline only:** All outputs are decoded resource previews and reversible offline patches. ID52Mod does **not** distribute proprietary firmware and does **not** produce flashable DAT updates.
+- **Strictly UI spans:** RF behavior, transmit limits, calibration, update authenticity checks, bootloader code, and components 2/3 are never modified.

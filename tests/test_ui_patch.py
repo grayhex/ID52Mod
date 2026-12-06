@@ -92,6 +92,23 @@ class PatchTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Unknown Japanese"):
                 layout.resolve({"kind": "label", "id": "speech.language"})
 
+    def test_label_preserves_leading_set_icon_prefix_byte(self):
+        before = bytearray(self.base["component1"])
+        struct.pack_into(">I", before, 0, 0xFFE00010)
+        raw = b"\x0b" + "ディスプレイ設定".encode("shift_jis") + b"\0"
+        before[16:16 + len(raw)] = raw
+        self.base["component1"] = bytes(before)
+        selector = {"kind": "label", "id": "set.display.item"}
+        with patch("id52mod.ui_labels.LABEL_POINTERS", {"set.display.item": 0}):
+            layout = Layout(self.base)
+            target = layout.resolve(selector)
+            self.assertEqual(target.offset, 17)
+            self.assertEqual(target.size, len(raw) - 1)
+            patch_data = create_patch(layout, [(selector, target.encode("Дисплей"))])
+            _, modified, _ = checked_patch(self.base, patch_data)
+            self.assertEqual(modified["component1"][16], 0x0B)
+            self.assertEqual(checked_patch(modified, patch_data, reverse=True)[0], self.base)
+
     def test_ramp_range_excludes_data_after_color_ramps(self):
         layout = Layout(self.base)
         self.assertEqual(layout.resolve({"kind": "ramp", "theme": 1, "ramp": 34}).offset, 0x427F6)

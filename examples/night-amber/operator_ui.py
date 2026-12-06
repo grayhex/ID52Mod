@@ -437,9 +437,11 @@ def generate(outdir, font_path, component1, component4, *, compare=True):
         edits.append({"selector": {"kind": "waterfall", "bank": bank}, "stops": stops})
     for key, russian in config["labels"].items():
         for font_id in (3, 4):
-            glyphs, _ = measure(layout.fonts[font_id], c4, russian)
+            glyphs, metrics = measure(layout.fonts[font_id], c4, russian)
             if None in glyphs:
                 raise ValueError(f"Font {font_id} has missing glyphs for {key}")
+            if font_id == 3 and metrics["advance_px"] > 240:
+                raise ValueError(f"Label {key} exceeds 240 px icon-row budget: {metrics['advance_px']} px")
         edits.append({"selector": {"kind": "label", "id": key}, "text": russian})
     edits.extend(frequency_edits(outdir, layout, font_path))
     edits.extend(ui03_edits(outdir, layout, font_path, STYLES))
