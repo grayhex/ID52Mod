@@ -82,6 +82,18 @@ class InstantReplayTests(unittest.TestCase):
         ctrl.paused = False
         self.assertEqual(ctrl.advance(20000, live_rx_active=False), "completed-returned")
         self.assertEqual(ctrl.active_screen, "scope")
+        # Subsequent advance calls after completion must stay idle and not replay/repeat completion.
+        self.assertEqual(ctrl.advance(1000, live_rx_active=False), "idle")
+        self.assertEqual(ctrl.active_screen, "scope")
+
+        # Explicit early close_and_return() also prevents subsequent advance() ticks from resuming.
+        ctrl2 = InstantReplayController(sd, RadioAudioState(previous_screen="dual-watch"))
+        self.assertEqual(ctrl2.open_replay().status, "playing")
+        self.assertEqual(ctrl2.advance(2000), "playing")
+        self.assertEqual(ctrl2.close_and_return(), "dual-watch")
+        self.assertEqual(ctrl2.advance(5000), "idle")
+        self.assertEqual(ctrl2.position_ms, 2000)
+        self.assertEqual(ctrl2.active_screen, "dual-watch")
 
     @unittest.skipUnless(find_spec("PIL"), "requires Pillow")
     def test_preview_renders_playing_and_empty_states_in_both_themes(self):

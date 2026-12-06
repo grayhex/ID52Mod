@@ -165,17 +165,19 @@ class InstantReplayController:
         self.result: ReplayResult | None = None
         self.position_ms = 0
         self.paused = False
+        self._active = False
 
     def open_replay(self) -> ReplayResult:
         self.result = trigger_instant_replay(self._sd, self._audio, yield_on_live_rx=self.yield_on_live_rx)
         self.position_ms = 0
+        self._active = self.result.status in ("playing", "paused-for-rx")
         if self.result.status in ("playing", "paused-for-rx", "empty", "no-sd"):
             self.active_screen = "instant-replay"
             self.paused = self.result.status == "paused-for-rx"
         return self.result
 
     def advance(self, delta_ms: int, *, live_rx_active: bool = False) -> str:
-        if self.result is None or self.result.selected is None:
+        if not self._active or self.result is None or self.result.selected is None:
             return "idle"
         if self.yield_on_live_rx and live_rx_active:
             self.paused = True
@@ -192,6 +194,7 @@ class InstantReplayController:
         target = self.result.return_screen if self.result else self._audio.previous_screen
         self.active_screen = target
         self.paused = False
+        self._active = False
         return self.active_screen
 
 

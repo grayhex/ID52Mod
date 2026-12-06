@@ -80,10 +80,12 @@ def find_reg_imm(call_va, reg_name):
         if cur is None:
             break
         s = str(cur)
-        m = re.match(r"MOV(?:\.[BWL])?\s+#(-?(?:0x[0-9a-fA-F]+|\d+)),\s*" + reg_name + r"$", s)
+        s_norm = re.sub(r"\s*,\s*", ",", s)
+        m = re.match(r"MOV(?:\.[BWL])?\s+#(-?(?:0x[0-9a-fA-F]+|\d+))," + reg_name + r"$", s_norm)
         if m:
             return int(m.group(1), 0)
-        if s.endswith(", " + reg_name) or s.startswith("BSR") or s.startswith("RTS") or s.startswith("BRA"):
+        res_objs = [str(obj) for obj in cur.getResultObjects()]
+        if reg_name in res_objs or s_norm.endswith("," + reg_name) or s.startswith(("BSR", "RTS", "BRA", "JSR")):
             return None
         cur = cur.getPrevious()
     return None
@@ -182,19 +184,28 @@ def main():
         "0x%08x" % (0xFFF11EE0 + shift): disasm_from(0xFFF11EE0 + shift, 30),
     }
 
-    # Check if any 32-bit literal in logical code points into 0xfff8fdcc..0xffffd800
-    slack_code_hits = 0
-    pos = 0
-    while True:
-        # High byte of 0xfff8..0xffff in little-endian is 0xff at +3
-        idx = logical.find("\xff", pos)
-        if idx < 0:
-            break
-        if idx >= 3:
-            v = struct.unpack_from("<I", logical, idx - 3)[0]
-            if 0xFFF8FDCC <= v < 0xFFFFD800:
-                slack_code_hits += 1
-        pos = idx + 1
+    # Check if any 32-bit literal in logical code across startup, main app, and resident boot
+    # points into candidate erased flash slack 0xfff8fdcc..0xffffd800.
+    slack_scan_regions = [
+        ("startup_data_code", 0xFFE00430, 0xFFE80000),
+        ("main_code", 0xFFE80000, 0xFFF90000),
+        ("resident_boot", 0xFFFFE000, 0x100000000),
+    ]
+    slack_literal_hits = {}
+    for region_name, r_start, r_end in slack_scan_regions:
+        buf = logical if (r_start == 0xFFE80000 and r_end == 0xFFF90000) else read_logical_code(r_start, r_end)
+        hits = []
+        pos = 0
+        while True:
+            idx = buf.find("\xff", pos)
+            if idx < 0:
+                break
+            if idx >= 3:
+                v = struct.unpack_from("<I", buf, idx - 3)[0]
+                if 0xFFF8FDCC <= v < 0xFFFFD800:
+                    hits.append({"at": "0x%08x" % (r_start + idx - 3), "value": "0x%08x" % v})
+            pos = idx + 1
+        slack_literal_hits[region_name] = hits
 
     report = {
         "release": rel_str,
@@ -209,6 +220,8 @@ def main():
         "text_core_fn_callers": len(text_core_callers),
         "text_fonts_r3": fonts_used,
         "code_literals": code_literals,
+        "slack_range": "0xfff8fdcc..0xffffd800",
+        "slack_literal_hits": slack_literal_hits,
         "other_theme_helpers": other_theme_helpers,
         "theme_word_disasm": theme_word_disasm,
         "text_core_disasm": text_core_disasm,

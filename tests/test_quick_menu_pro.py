@@ -112,6 +112,16 @@ class QuickMenuProTests(unittest.TestCase):
                 self.assertEqual(img.size, FRAME_SIZE)
                 self.assertEqual(img.getpixel((0, 0)), (164, 165, 164) if bank == 0 else (57, 60, 57))
 
+        # Selecting items beyond the 7-row viewport (e.g. indices 7 and 8 of 9) must scroll
+        # the preview window rather than clamping the highlight to row 6.
+        resolved = resolve_quick_menu(DEFAULT_PRO_ORDER, RadioContext(mode="memory", language="en"))
+        self.assertGreater(len(resolved.visible), 7)
+        img6 = render_quick_menu_preview(resolved, bank=1, selected_index=6)
+        img7 = render_quick_menu_preview(resolved, bank=1, selected_index=7)
+        img8 = render_quick_menu_preview(resolved, bank=1, selected_index=8)
+        self.assertNotEqual(img6.tobytes(), img7.tobytes())
+        self.assertNotEqual(img7.tobytes(), img8.tobytes())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -426,12 +426,15 @@ def render_quick_menu_preview(
     row_y = 58
     row_h = 28
     max_rows = 7
-    visible = resolved.visible[:max_rows]
-    sel = max(0, min(selected_index, len(visible) - 1)) if visible else -1
+    total = len(resolved.visible)
+    sel = max(0, min(selected_index, total - 1)) if total else -1
+    start = max(0, min(sel - max_rows + 1, total - max_rows)) if total > max_rows else 0
+    visible = resolved.visible[start:start + max_rows]
+    local_sel = sel - start
     for idx, item in enumerate(visible):
         top = row_y + idx * row_h
         bottom = top + row_h - 3
-        is_sel = idx == sel
+        is_sel = idx == local_sel
         if is_sel:
             draw.rounded_rectangle((70, top, 309, bottom), radius=3, fill=palette["row_sel"])
         else:
@@ -442,8 +445,9 @@ def render_quick_menu_preview(
         draw.text((303, top + 7), item.category.upper(), font=font_small,
                   fill=palette["row_sel_ink"] if is_sel else palette["muted"], anchor="ra")
 
-    footer = (f"{len(resolved.visible)} active · {len(resolved.skipped)} hidden"
+    scroll_suffix = f" · {start + 1}-{start + len(visible)}/{total}" if total > max_rows else ""
+    footer = (f"{total} active · {len(resolved.skipped)} hidden{scroll_suffix}"
               if resolved.context.language == "en"
-              else f"Доступно: {len(resolved.visible)} · Скрыто: {len(resolved.skipped)}")
+              else f"Доступно: {total} · Скрыто: {len(resolved.skipped)}{scroll_suffix}")
     draw.text((74, 258), footer, font=font_small, fill=palette["muted"])
     return canvas
