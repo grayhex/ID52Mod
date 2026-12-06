@@ -13,7 +13,7 @@ python3 tools/id52_ui.py build "$c1" "$c4" "$lab/current-ui/recipe.json" "$lab/c
 python3 tools/id52_ui.py preview "$c1" "$c4" "$lab/current-patch/patch.json" "$lab/current-review"
 ```
 
-The combined recipe contains 415 edits. `current-ui/coverage.json` lists the geometry and coverage of all 842 stock raster IDs. It records 241 patched and 601 stock rasters. The menu and operator comparison directories contain local 1× fixtures from the compiled image, color and font data. The generic review shows the edited extents and all Russian titles. The apply and reverse commands below work with the combined patch as well.
+The combined recipe contains 416 edits. `current-ui/coverage.json` lists the geometry and coverage of all 842 stock raster IDs. It records 241 patched and 601 stock rasters. The menu and operator comparison directories contain local 1× fixtures from the compiled image, color and font data. Open `reference-english.png` or `reference-japanese-to-russian.png` for the two themes side by side. These boards pair the compact operating study with the compiled menu tiles at native size. Use `operator/comparison/dual-watch-bank-*.png` to review the traced frequency and meter placement in the 320 × 280 frame. The generic review shows the edited extents and all Russian titles. The apply and reverse commands below work with the combined patch as well.
 
 ## Chrome and Cyrillic subset
 
@@ -23,7 +23,7 @@ The combined recipe contains 415 edits. `current-ui/coverage.json` lists the geo
 | Images 38–56 | Nineteen original line-art motifs, including clock, satellite, sun, radio and warning symbols |
 | Japanese display labels | Six fixed-size Russian substitutions in the existing Japanese branch |
 | Font 3 | Inter SemiBold masks for all 66 Russian letters in the 21-pixel font |
-| Theme 1 ramps 0 and 4 | RGB565 Night Amber text gradients from cream or amber to dark backgrounds |
+| Ramp 0 in both themes and Night Amber ramp 4 | Blue-black and cream ink with stock white or black paper in ramp 0, plus an amber-on-brown accent ramp in Night Amber |
 
 The 57 authored image replacements use native sizes in both releases. The two masked indicator IDs 10 and 29 retain their declared white or black matte pixels. Coverage is 57 of the 842 catalogued images. The 320 × 280 Russian menu proof uses the patched font masks and the concept colors. The resource gallery shows the before and after pixels, glyphs and ramps at their original sizes. The gallery previews resource bytes. The separately composed menu proof demonstrates the style and translated text placement. Rendering on the radio also depends on the screen caller's positions, color key, palette choices and text mode.
 
@@ -80,7 +80,7 @@ Use the verified official inputs from the previous section. Use the same apply, 
 
 Open the four `comparison/bank-*.png` sheets that omit `-layout-` in their names at 100% zoom. Each sheet shows Original and Modern normal/selected pairs for every concept, with the SVG name and mapping status. Modern tiles are decoded from the quantized RGB565 bytes. The `-layout-1` and `-layout-2` images use the reported native 3 × 3 coordinates with explicit fixture role IDs and an illustrative selection. They cover all ten concepts across the two fixture orders. `comparison/coverage.json` records the source manifest, all slot rectangles and fixture inputs. Coverage is ten reused Phosphor icons, zero custom icons and zero unresolved concepts. The existing Resource Explorer under `main-menu-review/resources` also exports all 120 image pairs.
 
-The design uses the two upstream Duotone shapes for each pictogram. GPS uses a navigation crosshair, DV GW uses a cloud upload, and Scope uses an ascending bar display. The renderer fits the shared alpha masks proportionally in a 42 × 42 box and tints the layers independently. Each icon and label pair forms one card with a two-pixel stock matte margin. Selection uses a stronger fill and a wider teal or amber border. Both banks and states were inspected at 1×. Device rendering and selector interaction still require hardware validation.
+The design uses the two upstream Duotone shapes for each pictogram. GPS uses a navigation crosshair, DV GW uses a cloud upload, and Scope uses an ascending bar display. The renderer fits the shared alpha masks proportionally in a 36 × 36 box and tints the layers independently. It centers the 14 px Inter labels under the icons and carries the same card gradient across the raster split. Each card has a two-pixel stock matte margin. Normal cards use unframed surfaces. Selected cards add a soft inset highlight and a one-pixel teal or amber edge. Both banks and states were inspected at 1×. Device rendering and selector interaction still require hardware validation.
 
 ## Operator and Band Scope
 
@@ -97,7 +97,7 @@ python3 tools/id52_ui.py preview "$c1" "$c4" \
   "$lab/operator-patch/patch.json" "$lab/operator-review"
 ```
 
-The private comparison directory contains both banks of the 320 × 280 Dual Watch and Band Scope fixtures and a full-resolution comparison of the two waterfall palettes. The widgets, numeral masks and plot colors are decoded from the stock and modified bytes. The card containers, sample frequencies and signal levels are illustrative. The Resource Explorer shows the edited rasters and color tables individually. The review writes `labels.json` and numbered PNG pages for the Russian titles.
+The private comparison directory contains both banks of the 320 × 280 Dual Watch and Band Scope fixtures and a full-resolution comparison of the two waterfall palettes. The widgets, numeral masks and plot colors are decoded from the stock and modified bytes. The Dual Watch fixture uses a traced pair of frequency rows and meter origins. The clock, frequency values, icon states and levels are sample inputs. The scope plot also uses synthetic samples. Its upper area remains a fixture. The separate `reference-bank-*.png` files compose rounded cards, dividers and compact badge placement from the supplied visual reference. Those layout changes remain a study. The Resource Explorer shows the edited rasters and color tables individually. The review writes `labels.json` and numbered PNG pages for the Russian titles.
 
 The Japanese display branch supplies the Russian scope titles. In the stock flow select **Japanese** under **System Language** and **Display Language**. Scope mode controls, the complete operating-screen layout and on-device rendering remain validation targets.
 

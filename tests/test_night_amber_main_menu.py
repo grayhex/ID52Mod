@@ -51,10 +51,10 @@ class RenderTests(unittest.TestCase):
         masks = fit_icon(svg, settings)
         self.assertEqual(masks[0].size, masks[1].size)
         self.assertLess(masks[0].width, masks[0].height)
-        self.assertEqual(masks[0].height, 42 * 4)
+        self.assertEqual(masks[0].height, 36 * 4)
         with tempfile.TemporaryDirectory() as temp:
             output = Path(temp) / "icon.png"
-            variants = ((0xFFFF, 0x02AC, 0x5D15, 0x0370), (0, 0xFEF4, 0xC407, 0xFDCA))
+            variants = ((0xFFFF, 0x11E8, 0x8638, 0x4D56), (0, 0xFEF4, 0x82E5, 0xFDCA))
             for bank, (matte_word, ink, fill, edge) in zip(manifest["banks"], variants):
                 matte = struct.pack(">H", matte_word)
                 normal = render(masks, "icon_normal", bank, geometry, settings)
@@ -75,8 +75,11 @@ class RenderTests(unittest.TestCase):
                 self.assertEqual(import_png(output, target, original), native)
                 label = render((masks[1].resize((40, 42)),), "japanese_selected", bank, geometry, settings)
                 self.assertEqual(label.size, (106, 24))
-                self.assertEqual(selected.crop((0, 54, 4, 55)).tobytes(),
-                                 label.crop((0, 0, 4, 1)).tobytes())
+                self.assertEqual(selected.crop((0, 54, 3, 55)).tobytes(),
+                                 label.crop((0, 0, 3, 1)).tobytes())
+                for x in (3, 4, 25, 53, 80, 101):
+                    above, below = selected.getpixel((x, 54)), label.getpixel((x, 0))
+                    self.assertLessEqual(max(abs(a - b) for a, b in zip(above, below)), 2)
 
     def test_png_import_preserves_only_declared_key_words(self):
         from PIL import Image

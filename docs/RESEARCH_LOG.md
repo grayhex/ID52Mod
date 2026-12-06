@@ -157,3 +157,11 @@ The [selector and typography trace](reverse-engineering/themes-and-typography.md
 The combined artwork recipe recorded 241 patched and 601 stock raster IDs. It produced 415 edits, including 77 frequency masks and the 66 existing Cyrillic masks. A byte comparison against independently decoded descriptors and palette and label addresses found 1,324 changed bytes in the 31 component 1 ranges and 1,041,644 changed bytes in the 384 component 4 ranges. Reversal restored both components for each release. Repeated generation and generation across releases matched for all 401 PNGs.
 
 The 1× comparisons validate the two color directions, the appearance of the packed numerals, and the geometry of the patched elements. Full panel layout and runtime behavior remain separate validation targets.
+
+## 2026-12-06 · Dual Watch and reference menu polish
+
+The official 1.26 and 1.27 DAT inputs match the [release SHA-256 manifests](../manifests). The expanded [typography probe](reverse-engineering/themes-and-typography.md#reproduce) confirmed the same Dual Watch sample rectangles, text ramp, meter origins and big-endian segment dimensions in both decoded component 1 files. It also found the menu's two shared-color divider rules. Those calls reach solid fills and opaque tiles. The compact cards with gradients and the caption above the menu remain composition choices in the reference proof.
+
+The updated [combined workflow](night-amber.md#current-combined-recipe) exports reference boards in English and the Russian display branch. The native-coordinate Dual Watch comparison renders the patched frequency masks through the compiled RGB565 text ramps. Ramp 0 reuses the factory paper endpoints in both themes. The menu's original 120 raster extents hold the redesigned normal and highlighted tiles.
+
+Verification covered 416 edits in each release. The independent diff found 1,341 changed bytes in 32 decoded component 1 spans and 1,039,698 changed bytes in 384 decoded component 4 spans. The apply/reverse cycle restored every input byte in both components. The 405 artwork and proof PNGs matched across releases and across repeated builds. The verification used the offline command sequence in the [artwork workflow](night-amber.md).

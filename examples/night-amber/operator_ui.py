@@ -30,17 +30,37 @@ STATUS = (
     (0x3DA1C, 420, "sd-idle", (18, 22)),
 )
 STYLES = (
-    {"matte": "#ffffff", "rim": "#547175", "case": "#edf2ef", "well": "#d1dfdc",
-     "active": "#c5e1e3", "active_edge": "#006e80", "idle": "#e3e9e7", "ink": "#112a35",
-     "bars": "#16753d", "low": "#a52525", "blue": "#006e80"},
-    {"matte": "#000000", "rim": "#947752", "case": "#2b2017", "well": "#0b0907",
-     "active": "#533319", "active_edge": "#ffba55", "idle": "#281f17", "ink": "#ffebc5",
-     "bars": "#ffba55", "low": "#ff6959", "blue": "#63bfeb"},
+    {"matte": "#ffffff", "rim": "#547175", "well": "#d7e5e5",
+     "active": "#007982", "active_edge": "#006e80", "active_ink": "#ffffff",
+     "idle": "#d6e2e3", "ink": "#112a35", "bars": "#006e80", "low": "#a52525", "blue": "#265ca5"},
+    {"matte": "#000000", "rim": "#947752", "well": "#2b2117",
+     "active": "#72491f", "active_edge": "#ffba55", "active_ink": "#fff0ce",
+     "idle": "#42362a", "ink": "#ffebc5", "bars": "#ffba55", "low": "#ff6959", "blue": "#63bfeb"},
 )
 
 
 def rect(component, offset):
     return struct.unpack_from(">4H", component, GEOMETRY_TABLE + offset)
+
+
+def proof_geometry(component):
+    """Resolve the normal-size Dual Watch sample and the 14-segment meter."""
+    shift, = struct.unpack_from(">H", component, GEOMETRY_TABLE + 0x1E2)
+    frequencies = []
+    for row, y_shift in ((0, 0), (3, shift)):
+        record = 0x3DE20 + row * 28
+        slot, = struct.unpack_from(">I", component, record + 4)
+        size, = struct.unpack_from(">I", component, record + 0x10)
+        ramp, = struct.unpack_from(">I", component, record + 0x14)
+        frequencies.append((rect(component, slot * 8), size, y_shift, ramp))
+    x, y = rect(component, 0x248)[:2]
+    widths_and_heights = component[0x73E4:0x73EA]
+    meters = []
+    for index in (0, 5):
+        slot, = struct.unpack_from(">I", component, 0x5A960 + index * 4)
+        _, y_shift, _, _ = rect(component, slot * 8)
+        meters.append((x, y + y_shift))
+    return frequencies, meters, widths_and_heights, shift
 
 
 def image_id(component, bank, role):
@@ -81,21 +101,21 @@ def native_widgets(component):
 def battery(state, style, size):
     image = Image.new("RGB", size, style["status_matte"])
     draw = ImageDraw.Draw(image)
-    draw.rounded_rectangle((1, 4, 29, 17), radius=3, fill=style["case"], outline=style["rim"])
-    draw.rounded_rectangle((30, 8, 32, 13), radius=1, fill=style["rim"])
-    draw.rounded_rectangle((3, 6, 27, 15), radius=2, fill=style["well"])
+    outline = style["low"] if state == "low" else style["active_edge"]
+    draw.rounded_rectangle((1, 5, 28, 16), radius=4, fill=style["well"], outline=outline)
+    draw.rounded_rectangle((28, 8, 31, 13), radius=1, fill=outline)
     if state == "blue":
-        draw.rounded_rectangle((5, 7, 25, 14), radius=1, fill=style["blue"])
+        draw.rounded_rectangle((5, 8, 24, 13), radius=1, fill=style["blue"])
     elif state == "bolt":
-        draw.polygon(((17, 5), (12, 11), (16, 11), (14, 17), (21, 9), (17, 9)),
+        draw.polygon(((17, 6), (12, 11), (16, 11), (14, 15), (21, 9), (17, 9)),
                      fill=style["bars"])
     elif state == "low":
-        draw.rounded_rectangle((20, 7, 25, 14), radius=1, fill=style["low"])
+        draw.rounded_rectangle((19, 8, 24, 13), radius=1, fill=style["low"])
     else:
         count = {"empty": 0, "one": 1, "two": 2, "three": 3}[state]
         for segment in range(count):
-            right = 25 - segment * 7
-            draw.rounded_rectangle((right - 5, 7, right, 14), radius=1, fill=style["bars"])
+            right = 24 - segment * 7
+            draw.rounded_rectangle((right - 5, 8, right, 13), radius=1, fill=style["bars"])
     return image
 
 
@@ -129,16 +149,17 @@ def chip(label, state, style, size, font):
     image = Image.new("RGB", size, style["matte"])
     draw = ImageDraw.Draw(image)
     active = state == "active"
-    bounds = (1, 1, width - 2, height - 2)
-    draw.rounded_rectangle(bounds, radius=4, fill=style["active" if active else "idle"],
-                           outline=style["active_edge" if active else "rim"])
-    if active:
-        draw.line((5, 5, 5, height - 6), fill=style["active_edge"], width=2)
-    draw.text((width // 2, height // 2), label, font=font, anchor="mm", fill=style["ink"])
+    bounds = (3, 1, width - 4, height - 2)
+    draw.rounded_rectangle(
+        bounds, radius=(height - 2) // 2, fill=style["active"] if active else style["idle"],
+        outline=style["active_edge"] if active else None,
+    )
+    draw.text((width // 2, height // 2), label, font=font, anchor="mm",
+              fill=style["active_ink"] if active else style["ink"])
     return image
 
 
-def generate(outdir, font_path, component1, component4):
+def generate(outdir, font_path, component1, component4, *, compare=True):
     config = json.loads(Path(__file__).with_name("operator.json").read_text(encoding="utf-8"))
     originals = {"component1": component1.read_bytes(), "component4": component4.read_bytes()}
     layout = Layout(originals)
@@ -180,14 +201,20 @@ def generate(outdir, font_path, component1, component4):
     edits.extend(frequency_edits(outdir, layout, font_path))
 
     recipe = {"edits": edits}
-    patch = create_patch(layout, compile_artwork(layout, recipe, outdir))
-    _, modified, _ = checked_patch(originals, patch)
     (outdir / "recipe.json").write_text(json.dumps(recipe, ensure_ascii=False, indent=2) + "\n",
                                        encoding="utf-8")
+    if compare:
+        patch = create_patch(layout, compile_artwork(layout, recipe, outdir))
+        _, modified, _ = checked_patch(originals, patch)
+        write_comparisons(outdir, font_path, layout, modified)
+
+
+def write_comparisons(outdir, font_path, layout, modified):
+    c1 = layout.originals["component1"]
     cells = [rect(c1, offset) for offset in (0x120, 0x178, 0x370, 0x978, 0x138, 0x150, 0x160)]
     ids = [{name: image_id(c1, bank, role) for name, role in (
         ("battery", 124), ("active", 248), ("idle", 254), ("vfo", 424),
         ("bt", 128), ("gps", 238), ("sd", 419),
     )} for bank in range(2)]
-    frequencies = [(rect(c1, 0x570), 6, 0), (rect(c1, 0x540), 3, 162)]
-    comparisons(outdir / "comparison", layout, modified, ids, cells, frequencies, small)
+    small = ImageFont.truetype(str(font_path), 11)
+    comparisons(outdir / "comparison", layout, modified, ids, cells, proof_geometry(c1), small)

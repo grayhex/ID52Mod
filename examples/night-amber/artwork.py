@@ -1,6 +1,7 @@
 """Generate original Night Amber artwork at the confirmed ID-52 asset sizes."""
 
 import argparse
+from functools import partial
 import json
 from pathlib import Path
 import sys
@@ -12,7 +13,8 @@ from icons import chrome, FIRST_MOTIF, IMAGE_END, motif, MOTIFS
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
 from id52mod.localization import RUSSIAN
-from id52mod.ui_patch import Layout
+from id52mod.ui_artwork import compile_artwork
+from id52mod.ui_patch import Layout, checked_patch, create_patch
 
 
 def generate(outdir, font_path, component1, component4):
@@ -55,12 +57,15 @@ def generate(outdir, font_path, component1, component4):
 
 def generate_current(outdir, font_path, component1, component4):
     from main_menu import generate as main_menu
-    from operator_ui import generate as operator
+    from operator_preview import reference_board
+    from operator_ui import generate as operator, write_comparisons
 
-    layout = Layout({"component1": component1.read_bytes(), "component4": component4.read_bytes()})
+    originals = {"component1": component1.read_bytes(), "component4": component4.read_bytes()}
+    layout = Layout(originals)
     outdir.mkdir(parents=True)
     edits = []
-    for section, render in (("chrome", generate), ("menu", main_menu), ("operator", operator)):
+    for section, render in (("chrome", generate), ("menu", main_menu),
+                            ("operator", partial(operator, compare=False))):
         directory = outdir / section
         render(directory, font_path, component1, component4)
         recipe = json.loads((directory / "recipe.json").read_text(encoding="utf-8"))
@@ -80,8 +85,13 @@ def generate_current(outdir, font_path, component1, component4):
             for image_id, raster in enumerate(layout.images)
         ],
     }
-    for name, payload in (("recipe.json", {"edits": edits}), ("coverage.json", coverage)):
+    recipe = {"edits": edits}
+    for name, payload in (("recipe.json", recipe), ("coverage.json", coverage)):
         (outdir / name).write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    patch = create_patch(layout, compile_artwork(layout, recipe, outdir))
+    _, modified, _ = checked_patch(originals, patch)
+    write_comparisons(outdir / "operator", font_path, layout, modified)
+    reference_board(outdir, font_path)
 
 
 if __name__ == "__main__":

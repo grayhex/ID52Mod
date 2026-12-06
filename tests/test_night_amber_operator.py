@@ -1,0 +1,61 @@
+from importlib.util import find_spec
+import json
+from pathlib import Path
+import struct
+import sys
+from types import SimpleNamespace
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+EXAMPLE = ROOT / "examples/night-amber"
+sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(EXAMPLE))
+
+from id52mod.resources import Raster, rgb_row
+from id52mod.ui_artwork import color, rgb565_ramp
+from id52mod.ui_patch import RAMP_START, THEME_BASE, THEME_STRIDE
+
+
+@unittest.skipUnless(find_spec("PIL"), "requires Pillow")
+class OperatorProofTests(unittest.TestCase):
+    def test_native_ramp_preserves_the_field_matte_and_maps_each_nibble(self):
+        from PIL import Image
+        from operator_preview import draw_frequency, native_ramp
+
+        recipe = json.loads((EXAMPLE / "recipe.json").read_text(encoding="utf-8"))
+        ramps = {edit["selector"]["theme"]: edit for edit in recipe["edits"]
+                 if edit["selector"]["kind"] == "ramp" and edit["selector"]["ramp"] == 0}
+        component = bytearray(THEME_BASE + 2 * THEME_STRIDE)
+        for bank, paper in enumerate((0xFFFF, 0)):
+            edit = ramps[bank]
+            packed = rgb565_ramp(color(edit["ink"]), color(edit["paper"]))
+            self.assertEqual(packed[-2:], struct.pack(">H", paper))
+            offset = THEME_BASE + bank * THEME_STRIDE + RAMP_START
+            component[offset:offset + len(packed)] = packed
+            ramp = native_ramp(component, bank, 0)
+            self.assertEqual(ramp, rgb_row(packed, "rgb565be"))
+            canvas = Image.new("RGB", (20, 6), "#777777")
+            glyph = SimpleNamespace(advance=16, top=1, raster=Raster(0, 16, 1, "gray4"))
+            pixels = bytes.fromhex("0123456789abcdef")
+            draw_frequency(canvas, pixels, {"0": glyph}, "0", ((1, 1, 17, 3), 1), ramp=ramp)
+            self.assertEqual(canvas.crop((1, 3, 17, 4)).tobytes(), ramp)
+            self.assertEqual(canvas.getpixel((17, 4)), tuple(ramp[-3:]))
+            self.assertEqual(canvas.getpixel((0, 3)), (119, 119, 119))
+
+    def test_native_meter_has_two_pixel_gaps_and_common_baseline(self):
+        from PIL import Image
+        from operator_preview import meter
+
+        component = bytearray(THEME_BASE + THEME_STRIDE)
+        struct.pack_into(">2H", component, THEME_BASE + 12, 0x001F, 0xF800)
+        canvas = Image.new("RGB", (320, 280))
+        meter(canvas, component, 0, (58, 167), bytes((8, 6, 8, 9, 8, 12)), 8)
+        active, idle, blank = (255, 0, 0), (0, 0, 255), (0, 0, 0)
+        for segment in range(14):
+            x = 58 + 10 * segment
+            top = (173, 170, 167)[segment // 5]
+            ink = active if segment < 8 else idle
+            self.assertEqual(canvas.getpixel((x, top)), ink)
+            self.assertEqual(canvas.getpixel((x + 7, 178)), ink)
+            for point in ((x, top - 1), (x + 8, 178), (x + 9, 178), (x, 179)):
+                self.assertEqual(canvas.getpixel(point), blank)
