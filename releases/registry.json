@@ -5,7 +5,7 @@
     "ID-52A",
     "ID-52E"
   ],
-  "current_release": "beta-6",
+  "current_release": "beta-6.5",
   "official_sources": {
     "1.26": {
       "dat_name": "52E126.dat",
@@ -25,6 +25,27 @@
     }
   },
   "releases": [
+    {
+      "id": "beta-6.5",
+      "label": "beta 6.5",
+      "base_release": "1.27",
+      "profile": "current",
+      "native_beta4": true,
+      "bank0_version": "1.91",
+      "bank1_version": "3.42",
+      "dat_filename": "52E12765.dat",
+      "patch_filename": "id52mod-beta6.5-1.27.id52patch",
+      "safe_mode_key": "SQL",
+      "hardware_status": "pending_hardware_test",
+      "modifications": [
+        "P0 Scanner Pro real scanning: direct Start/Stop Scan (0xFFE71C5E / 0xFFE6FA68), VFO ALL/BAND, Program Scan P00..P24 (0xFFE6EEA7) & MR ALL/GROUP range switching (0xFFEB1A35 / 0xFFE9B0EF / 0xFFE9B109), big live 24x31 frequency digits via VA_DRAW_FREQ_DIGITS (fixing raw 0..9 VA_FMT_FREQ_HZ bug) + exact 0xFFE98693 opmode enum (0=DR,1=VFO,2=MR,3=CALL,4=WX), zero-mutation virtual Hold hooks (0xFFE9BA3E / 0xFFE9BA4B; never writes 0x3D669/0x3D66B) + instant Resume (0xFFE6FDE6), real Temp Skip Set (0xFFE722A1 / 0xFFE722FE), live hardware S-meter (0x0004BD81+band) & anti-false-hit RX Discovery inside Scanner Pro, and seamless Save Ch (0xD3) -> Return -> Resume flow",
+        "Issue #61 (PLUS 1.12/1.13 fix): Sub Band Mute hook at 0xFFEFAC60 evaluates MAIN (not SUB) on 0xFFE70D7B and preserves mute state on 0x3D[MAIN]&0x04 hold/TX transitions (Safe Mode gated)",
+        "Issue #63 (PLUS 1.10 quick wins): Digital Repeater Set ON (GW) auto-'G' on RPT2[7] (0xFFEDD621) and Faster Share Picture RX Display with 8 KiB FATFS zero-fill chunks (0xFFF36E7B/0xFFF36F9F/0xFFF37084, 16x fewer writes), configurable in ID52Mod -> D-STAR & SD",
+        "13-item Main Menu promoting Scanner (11) and RF Log (12) to top-level items with dedicated vector icons (List & 16-color Nibble-RLE4 Grid tiles) while keeping ID52Mod (13, always last) as an 8-item settings-only menu",
+        "Unified crisp 17pt proportional Font 0 + Font 4 across all stock submenus matching Main Menu List Font 3, plus real stock Write-to-New-CH (0xD3) Quick Save and elimination of all 6 residual Japanese editor mode strings",
+        "All 3 Codex PR #59 fixes (RF Discovery [ENT] saves selected record freq_hz & mod_mode via 0xD3, RF Log ring eviction invalidates active VFO slot + SC-02 MOD_OFF_SWEEP_LOCK guard, bit-packed Scan Screen redraw signature)"
+      ]
+    },
     {
       "id": "beta-6",
       "label": "beta 6",
