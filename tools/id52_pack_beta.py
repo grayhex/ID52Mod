@@ -64,8 +64,9 @@ def _parse_args(argv=None):
         "--native-beta4",
         action="store_true",
         help=(
-            "Include verified 1.27 native RXv2 overlay (Boot [BACK] Safe Mode kill-switch, "
-            "Daylight light Band Scope backdrop, 11th Main Menu 'ID52Mod'/'Мод' tile & stub screen)"
+            "Include verified 1.27 native RXv2 overlay (Boot [SQL] Safe Mode kill-switch, "
+            "Daylight light Band Scope backdrop + opaque edge frequencies, redesigned FM Radio "
+            "screen, and 11th Main Menu 'ID52Mod'/'Мод' tile & Native Apps Hub stub)"
         ),
     )
     parser.add_argument(

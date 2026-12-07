@@ -1,7 +1,8 @@
-# Beta 4 Native RX Foundation — Memory Map, Safe Mode Kill-Switch, Daylight Scope & 11th Main Menu Item
+# Beta 4 / 4.5 Native RX Foundation — Safe Mode `[SQL]`, Band Scope Fix, FM Radio UI & Menu-11
 
 **Target:** Original **Icom ID-52A / ID-52E** (not PLUS), official release **`1.27`** ONLY (`52E127.dat`, SHA-256 `e89a917dc934fcb975f1021babf449006901f464fd0816d8a2c564403b67c9ce`).  
 **Scope:** Strictly non-RF, non-TX, non-calibration, non-boot-block native Renesas RXv2 Big-Endian UI/system hooks (`src/id52mod/native_rx.py`). Official `1.26` remains supported for UI-only builds (`tools/id52_pack_beta.py` without `--native-beta4`).
+**Hardware milestone (2026-12-07):** Beta 4 (`52E127B4.dat`) booted cleanly on physical original ID-52A/E hardware and executed native RXv2 code (`ID52Mod` / `Мод` 11th Main Menu tile & Native Apps Hub stub screen). Beta 4.5 (`52E12745.dat`) incorporates all owner hardware feedback from Beta 4.
 
 ---
 
@@ -30,65 +31,74 @@ Full `_INITSCT` (`0xffe51f00..0xffe51f4c`) and BSS/data descriptor table verific
 
 - `0x18FE00..0x18FE2F`: Existing isolated `English / Russian` Display & System Language option table.
 - `0x190000..0x19FFFF`: Existing relocated Russian UI string pool (`34.2 KiB`).
-- `0x1A0000..0x1A0FFF` (`0xFFFA0000..0xFFFA0FFF`): Beta 4 native RXv2 `.text` (`900 bytes` used, stored **32-bit word-swapped** to match RXv2 Big-Endian instruction fetch).
-- `0x1A1000..0x1DCC23` (`0xFFFA1000..0xFFFDCC23`): Beta 4 `.rodata` + 11-entry Main Menu child table + 44-byte `NAV_TABLE_11` + Tile 11 RGB565BE (`106×55` × 4 + `106×24` × 8) + 4 PackBits-16 RLE-RGB565 full-screen `320×280` Native Stub Screens (`244,772 bytes`, stored **raw big-endian** — data fetch is NOT word-swapped).
+- `0x1A0000..0x1A0FFF` (`0xFFFA0000..0xFFFA0FFF`): Beta 4.5 native RXv2 `.text` (`1,892 bytes` used, stored **32-bit word-swapped** to match RXv2 Big-Endian instruction fetch).
+- `0x1A1000..0x1E6777` (`0xFFFA1000..0xFFFE6777`, limit `0x1F0000`): Beta 4.5 `.rodata` + 11-entry Main Menu child table + 44-byte `NAV_TABLE_11` + Tile 11 RGB565BE (`106×55` × 4 + `106×24` × 8) + 4 PackBits-16 RLE-RGB565 `320×280` Native Stub Screens + 2 PackBits-16 RLE-RGB565 `216×116` Vintage FM Radio illustrations + 4 PackBits-16 RLE `104×22` `FM RADIO`/`FM РАДИО` pill badges (`284,536 bytes`, stored **raw big-endian** — data fetch is NOT word-swapped; `38 KiB` free below `0x1F0000`, `96 KiB` below boot block `0x1FE000`).
 - `0x1FE000..0x1FFFFF` (`0xFFFFE000..0xFFFFFFFF`): Resident 8 KiB boot block — **strictly untouched** (enforced by hard invariant in `native_rx.py` and `beta_firmware.py`).
 
 ---
 
-## 2. Boot Safe Mode Kill-Switch (`[BACK]` = `key_code 0x0E`)
+## 2. Boot Safe Mode Kill-Switch (`[SQL]` = `key_code 0x01`, `0x0004BE1E` bit 0)
 
-Why `[BACK]` instead of `[PWR]`:
-- Disassembly of `0xFFEB7BF5` shows normal boot already requires holding `[PWR]` (`0x0008C043` bit 1) for ~1 s, and holding it longer triggers power-off (`0xFFEAD53A`).
-- Disassembly of key dispatch table `0xFFE034F2 -> index 24 -> 0xFFE75732` proves `[BACK]` delivers key code `0x0E` into `0x0004BD69` (`VA_RAM_KEY_CODE`) and is completely inert on the operating screen.
-
-Mechanism:
-1. On cold boot (`0xFFE00457`), `fn_boot_init` initializes `0x0005F000` with `safe_mode = 0`, `boot_window = 1` and jumps to stock pre-RTOS init `0xFFEB73B0`.
-2. In the master key dispatcher (`0xFFEB0051`), `fn_key_safemode` observes the first non-zero key code written to `0x0004BD69`:
-   - If `key_code == 0x0E` (`[BACK]`): latches `safe_mode = 1`, `flags = 0`, closes `boot_window = 0`.
-   - If any other key is pressed first: keeps `safe_mode = 0`, closes `boot_window = 0` so normal `[BACK]` usage later never triggers Safe Mode.
-3. Every native hook checks `*(uint8_t*)0x0005F004` (`safe_mode`) before altering any stock behavior. In Safe Mode, the radio runs 100% pure stock logic (10-item Main Menu, stock Band Scope draw, stock key/navigation paths), ensuring `MENU -> SET -> SD Card -> Firmware Update` is always reachable.
+Why `[SQL]` (Beta 4.5 correction after hardware key-matrix audit):
+- Full 7×8 key-matrix trace (`0xFFE034BA` & `0xFFEAF95D`) proved `0x01..0x0D` (`0x0..0x4[0x0004BE1E]`) are the 13 physical on-radio keys, while `0x0E..0x11` (`0x5[0x0004BE1E]`) belong to the external HM-75LS speaker-microphone (`[A]`, `[B]`, `[△]`, `[▽]`). Beta 4 checked `0x0E` by mistake.
+- Owner selected the dedicated physical side **`[SQL]`** key (`0x0004BE1E` bit 0, `key_code = 0x01`) for Safe Mode, with dual trigger support:
+  1. **Held during power-on (`fn_key_boot_sql` at `0xFFEAFD96`):** once the key matrix finishes init (`*(uint8_t*)0x0004BE28 & 0x80`), if `*(uint8_t*)0x0004BE1E & 0x01` (`[SQL]` currently held), latches `safe_mode = 1`, `flags = 0`, `boot_window = 0` immediately.
+  2. **Pressed as first key after boot (`fn_key_safemode` at `0xFFEB0051`):** if `boot_window == 1` and first non-zero key in `0x0004BD69` is `0x01` (`[SQL]`), latches `safe_mode = 1`, `flags = 0`, `boot_window = 0`.
+  3. Any other first key closes `boot_window = 0` while leaving `safe_mode = 0`, so normal `[SQL]` usage afterward never triggers Safe Mode.
+- Every native hook checks `*(uint8_t*)0x0005F004` (`safe_mode`) first; in Safe Mode, the radio runs 100% pure stock logic (10-item Main Menu, stock Band Scope, stock FM Radio UI), ensuring `MENU -> SET -> SD Card -> Firmware Update` is always reachable.
 
 ---
 
-## 3. Daylight Light Band Scope Backdrop Fix (`0xFFF0B8CB`)
+## 3. Daylight Band Scope Backdrop, Edge-Freq Overlap Fix & Redesigned FM Radio UI
 
-Three independent root causes made the Beta 3 Daylight (`White`) Band Scope appear dark:
-1. **`draw_waterfall` (`0xFFF0B8D9`):** Stock code unconditionally loaded `MOV.L #0x30, R1` (palette word 48 = pure black `#000000`) to clear the waterfall background and bar gaps. `fn_waterfall_hook` replaces `#0x30` with `#0x02` (Theme Canvas: `#FFFFFF` Daylight / `#000000` Night) and synchronizes `wf_bank R8 = 1 - (*(uint8_t*)0x00FFA7C3 & 1)` (Daylight -> light Bank 1, Night -> dark Bank 0), restoring the exact `CMP #0, R15` Z-flag before `0xFFF0B8DC: BNE.B`.
-2. **Edge frequency labels (`0xFFF0C22E`):** The sole text caller of Theme 0 Ramp 33 (`0x21`) rendered `145.350` / `145.650` as white-on-black; updated in `examples/night-amber/recipe.json` to dark slate on light ivory (`#142024` on `#f4f7f5`).
-3. **Daylight signal contrast (`examples/night-amber/operator.json`):** Deepened Daylight `scope.signal` (`#0a3e46`) and Daylight waterfall signal stops (light `#f4f7f5` noise floor -> dark teal/navy/crimson peaks `#18565d` / `#0c353d` / `#0d1f29` / `#b8281c`).
+1. **Daylight light waterfall backdrop (`0xFFF0B8CB`):** `fn_waterfall_hook` replaces stock hardcoded black `#0x30` with Theme Canvas word `2` (`#FFFFFF` Daylight / `#000000` Night) and syncs `wf_bank R8 = 1 - (*(uint8_t*)0x00FFA7C3 & 1)` while preserving the `CMP #0, R15` Z-flag.
+2. **Band Scope edge-frequency overlap fix (`0xFFF0B718` & `0xFFF0B770`):** On real Beta 4 hardware in Dual Watch + No-Waterfall Scope, spectrum bars bled through `434.093` and `434.281` because stock `0xFFF0B6B8` passed `0x4[SP] = R10 = 1` (`transparent_bg = 1`) to `0xFFF121D7`. `fn_scope_edge_bg` sets `0x4[SP] = 0` (opaque paper pill matching Ramp 0 / Ramp 33) in Normal Mode and restores `R10 = 1` in Safe Mode.
+3. **Redesigned full-canvas FM Radio UI (`0xFFF14B34`, `fn_draw_fm_radio`):**
+   - Preserves the stock top status bar (`Y = 0..23`) untouched and clears `(0, 24, 319, 279)` with Theme Canvas word `2` (`#FFFFFF` Day / `#000000` Night), removing bottom date/clock clutter.
+   - Blits a rounded `104×22` `FM РАДИО` / `FM RADIO` pill at `(14, 27)`, draws top-right `ATT` (`Font 3`, Ramp 0) when `0x95A & 0x10`, and blits the centered `216×116` vintage tabletop radio illustration at `(52, 52)` via `fn_rle_blit_rect`.
+   - Renders compact centered frequency (`size=3` `24×31` Inter numerals via `0xFFF2DB76` + `0xFFF127B8`, trimming trailing `.X0` zero & leading space, plus `Font 4` `"MHz"`).
+   - Renders a live 12-bar ascending stepped signal-level meter (`Y = 224..249`, heights `4..26 px`, Daylight `#0c4a52`/`#d6e6e4`, Night `#f5a623`/`#2e2517`) driven from `*(uint8_t*)(0x00FF8000 + 0x95C)`.
+   - Automatically yields `(14, 202, 305, 255)` to stock `0xFFF14A2F` volume overlay whenever `0x95D & 0x80 != 0` and repaints the stepped meter when volume closes; self-heals if the underlying operating screen overwrites canvas sentinel pixels `(160, 270)` or `(160, 26)`.
+4. **Font 0 (`34 px` gray2) Inter Cyrillic & 145 `{ptr, u8_len}` Russian Descriptor Length Fix:**
+   - Added 160 baseline-locked Inter-SemiBold ASCII + Russian glyphs to Font 0 (`34 px` gray2) in `examples/night-amber/typography.py`, eliminating the jagged stock Cyrillic `ч` in Power OFF, Charging, and large dialog headings.
+   - Extended `StringPointerTarget` (`src/id52mod/ui_labels.py`) and `examples/night-amber/ru_localization.py` to update the adjacent `u8` byte-length field on all 145 verified `{ptr, jp_len, 0, 0, 0}` descriptors (`0x3a2f8` `'Выключение...'` `13->23`, `0x3a598` `'Зарядка'` `6->14`, `0x3d158` `'FM радио'` `8->13`, etc.), eliminating silent mid-word truncation across Power OFF, Charging, FM Radio, GPS, Lock, Clone, Bluetooth, and Voice screens.
 
 ---
 
-## 4. All 15 Verified 1.27 Hook Sites
+## 4. All 19 Verified 1.27 Hook Sites
 
 | # | Hook Name | Virtual Address | Stock Logical Bytes | Mode | Target Handler (`0xFFFA0000+`) | Purpose |
 |---|---|---|---|---|---|---|
-| 1 | `boot_init` | `0xFFE00457` | `05 59 6f 0b` | `BSR.A` | `fn_boot_init` (`0xFFFA0000`) | Initialize `0x0005F000` RAM control block before RTOS start |
-| 2 | `key_safemode` | `0xFFEB0051` | `fb 62 69 bd 04 00` | `BSR.A` | `fn_key_safemode` (`0xFFFA0028`) | Latch `safe_mode = 1` if first boot key is `[BACK]` (`0x0E`) |
-| 3 | `waterfall_daylight` | `0xFFF0B8CB` | `61 01 ef 46 ... 75 41 30` (17 B) | `BSR.A` | `fn_waterfall_hook` (`0xFFFA005C`) | Use Theme Canvas word `2` + theme-synced waterfall bank (`Z` preserved) |
-| 4 | `mm_list_count` | `0xFFE767B6` | `fb 22 38 fd e1 ff fe c2 1c` | `BSR.A` | `fn_mm_count` (`0xFFFA0090`) | Return `11` Main Menu entries when `menu_idx == 0` |
-| 5 | `mm_list_ptr` | `0xFFE76A46` | `63 c1 4b 21 a8 19` | `BSR.A` | `fn_mm_ptr` (`0xFFFA00B0`) | Return 11-entry Main Menu child array (`0x03 0x01 0xFF` at index 10) |
-| 6 | `mm_save_ptr` | `0xFFE766A7` | `4b 12 a8 29` | `BSR.A` | `fn_mm_save_ptr` (`0xFFFA00D8`) | Mirror 11-entry child array in selection-save helper (`R15` preserved) |
-| 7 | `mm_slot_count` | `0xFFE7898F` | `66 af 60 11` | `BSR.A` | `fn_mm_slot_count` (`0xFFFA00F8`) | Set slot cap `R15 = 11` in `populate_main_menu_slots` |
-| 8 | `mm_leaf_icon` | `0xFFE789F4` | `75 17 14 4b 37 62 c7` | `BSR.A` | `fn_mm_leaf_icon` (`0xFFFA010C`) | Map leaf `0x01FF` -> icon ID `11` (`0x0B`) |
-| 9 | `mm_dir_nav` | `0xFFE9F713` | `7e a6 ef 16` | `BRA.A` | `fn_mm_nav` (`0xFFFA0130`) | 4×11 table-driven Main Menu navigation + freeze arrows while stub open |
-| 10 | `mm_chk_enabled` | `0xFFE778A5` | `5b 1e 61 0e` | `BRA.A` | `fn_mm_chk` (`0xFFFA018C`) | Mark leaf `0x01FF` always enabled (`0xFFE778E4`) |
-| 11 | `mm_ent_dispatch` | `0xFFE77992` | `fb f2 30 09 e2 ff` | `BRA.A` | `fn_mm_ent` (`0xFFFA01B0`) | `[ENT]` on leaf `0x01FF` toggles `stub_open` (`0 <-> 2`) + redraw |
-| 12 | `screen_pop_back` | `0xFFEC6A87` | `fb 62 d4 bb 03 00` | `BRA.A` | `fn_mm_back` (`0xFFEC6A87 -> 0xFFFA01FC`) | `[BACK]` closes stub & forces Main Menu redraw without popping menu |
-| 13 | `close_menus_clear` | `0xFFEC6C30` | `fb 62 d4 bb 03 00` | `BSR.A` | `fn_mm_close_clear` (`0xFFFA0230`) | Clear `stub_open` & `need_mm_redraw` on `[MENU]` close-all |
-| 14 | `draw_mm_stub` | `0xFFF2E0A0` | `fb d2 a8 59 e1 ff` | `BRA.A` | `fn_draw_stub_check` (`0xFFFA0248`) | Decode PackBits-16 RLE-RGB565 stub screen to `0x0000B8DC` + force repaint on exit |
-| 15 | `draw_mm_tile11` | `0xFFF2E162` | `ec 6f cf e7 ec 02` | `BRA.A` | `fn_draw_tile11` (`0xFFFA02F4`) | Blit glossy 3D Tile 11 (`106×55` icon + `106×24` EN/RU label) via `0xFFF1023D` |
+| 1 | `boot_init` | `0xFFE00457` | `05 59 6f 0b` | `BSR.A` | `fn_boot_init` | Initialize `0x0005F000` RAM control block before RTOS start |
+| 2 | `key_boot_sql` | `0xFFEAFD96` | `fb e2 28 be 04 00` | `BSR.A` | `fn_key_boot_sql` | Latch `safe_mode = 1` if physical `[SQL]` (`0x0004BE1E` bit 0) is held at boot |
+| 3 | `key_safemode` | `0xFFEB0051` | `fb 62 69 bd 04 00` | `BSR.A` | `fn_key_safemode` | Latch `safe_mode = 1` if first boot key is `[SQL]` (`key_code 0x01`) |
+| 4 | `scope_edge_left` | `0xFFF0B718` | `c7 0a 04 3d 06 00` | `BSR.A` | `fn_scope_edge_bg` | Draw Band Scope left edge freq with opaque paper pill (`0x4[SP]=0`) |
+| 5 | `scope_edge_right` | `0xFFF0B770` | `c7 0a 04 3d 06 00` | `BSR.A` | `fn_scope_edge_bg` | Draw Band Scope right edge freq with opaque paper pill (`0x4[SP]=0`) |
+| 6 | `draw_fm_radio` | `0xFFF14B34` | `6e 6c 71 16 00` | `BRA.A` | `fn_draw_fm_radio` | Redesigned full-canvas vintage FM Radio UI (Safe Mode jumps to stock `0xFFF14B39`) |
+| 7 | `waterfall_daylight` | `0xFFF0B8CB` | `61 01 ef 46 ... 75 41 30` (17 B) | `BSR.A` | `fn_waterfall_hook` | Use Theme Canvas word `2` + theme-synced waterfall bank (`Z` preserved) |
+| 8 | `mm_list_count` | `0xFFE767B6` | `fb 22 38 fd e1 ff fe c2 1c` | `BSR.A` | `fn_mm_count` | Return `11` Main Menu entries when `menu_idx == 0` |
+| 9 | `mm_list_ptr` | `0xFFE76A46` | `63 c1 4b 21 a8 19` | `BSR.A` | `fn_mm_ptr` | Return 11-entry Main Menu child array (`0x03 0x01 0xFF` at index 10) |
+| 10 | `mm_save_ptr` | `0xFFE766A7` | `4b 12 a8 29` | `BSR.A` | `fn_mm_save_ptr` | Mirror 11-entry child array in selection-save helper (`R15` preserved) |
+| 11 | `mm_slot_count` | `0xFFE7898F` | `66 af 60 11` | `BSR.A` | `fn_mm_slot_count` | Set slot cap `R15 = 11` in `populate_main_menu_slots` |
+| 12 | `mm_leaf_icon` | `0xFFE789F4` | `75 17 14 4b 37 62 c7` | `BSR.A` | `fn_mm_leaf_icon` | Map leaf `0x01FF` -> icon ID `11` (`0x0B`) |
+| 13 | `mm_dir_nav` | `0xFFE9F713` | `7e a6 ef 16` | `BRA.A` | `fn_mm_nav` | 4×11 table-driven Main Menu navigation + freeze arrows while stub open |
+| 14 | `mm_chk_enabled` | `0xFFE778A5` | `5b 1e 61 0e` | `BRA.A` | `fn_mm_chk` | Mark leaf `0x01FF` always enabled (`0xFFE778E4`) |
+| 15 | `mm_ent_dispatch` | `0xFFE77992` | `fb f2 30 09 e2 ff` | `BRA.A` | `fn_mm_ent` | `[ENT]` on leaf `0x01FF` toggles `stub_open` (`0 <-> 2`) + redraw |
+| 16 | `screen_pop_back` | `0xFFEC6A87` | `fb 62 d4 bb 03 00` | `BRA.A` | `fn_mm_back` | `[CLR]` closes stub & forces Main Menu redraw without popping menu |
+| 17 | `close_menus_clear` | `0xFFEC6C30` | `fb 62 d4 bb 03 00` | `BSR.A` | `fn_mm_close_clear` | Clear `stub_open` & `need_mm_redraw` on `[MENU]` close-all |
+| 18 | `draw_mm_stub` | `0xFFF2E0A0` | `fb d2 a8 59 e1 ff` | `BRA.A` | `fn_draw_stub_check` | Decode PackBits-16 RLE-RGB565 stub screen to `0x0000B8DC` + force repaint on exit |
+| 19 | `draw_mm_tile11` | `0xFFF2E162` | `ec 6f cf e7 ec 02` | `BRA.A` | `fn_draw_tile11` | Blit glossy 3D Tile 11 (`106×55` icon + `106×24` EN/RU label) via `0xFFF1023D` |
 
 ---
 
-## 5. Offline Verification Evidence
+## 5. Verification Evidence (Beta 4.5)
 
-1. **Isolated RXv2 Instruction Execution (`tests/test_native_beta4.py`):**
-   - Executes every assembled handler in `RxCpu`: `fn_boot_init`, `fn_key_safemode` (`[BACK]` latch vs normal key), `fn_waterfall_hook` (Day/Night/Safe Mode + Z-flag), `fn_mm_count`/`fn_mm_ptr`/`fn_mm_save_ptr` (`R15` preserved)/`fn_mm_slot_count`/`fn_mm_leaf_icon`, `fn_mm_nav` across all 44 `(dir, cur)` pairs + stub freeze + Safe Mode bypass, `fn_mm_chk`/`fn_mm_ent`/`fn_mm_back`/`fn_mm_close_clear`, `fn_draw_stub_check` + `fn_rle_blit_fb` (pixel-for-pixel exact 179,200-byte match at `0x0000B8DC`), and `fn_draw_tile11` (`R6, R10, R11, R12, R13, SP` preservation).
+1. **Isolated RXv2 Instruction Execution (`tests/test_native_beta4.py` — 10/10 PASS):**
+   - Executes every assembled handler in `RxCpu`: `fn_boot_init`, `fn_key_boot_sql` (`0x0004BE1E` bit 0) & `fn_key_safemode` (`KEY_CODE_SQL = 0x01`), `fn_scope_edge_bg` (both hook VAs, Normal opaque vs Safe Mode transparent), `fn_waterfall_hook`, `fn_mm_*`, `fn_draw_stub_check`, `fn_draw_tile11`, and `fn_draw_fm_radio` (full Daylight/Night draw, trimmed `101.2 MHz`, `ATT`, 12-bar stepped meter pixel values, zero-draw idle tick, volume overlay yield, and Safe Mode stock jump).
 2. **Independent Headless Ghidra 11.3.2 Disassembly (`RX:BE:32:RXv2`):**
-   - Imported unpacked `work/beta/unpacked_b4/component1.bin` into Ghidra 11.3.2 + `rx-proc-ghidra` and disassembled all 15 hook sites and all 16 handlers (`0xFFFA0000..0xFFFA0382`): **0 invalid opcodes, 0 misaligned branches, 0 wrong targets**.
+   - Imported unpacked `work/beta/unpacked_b45/component1.bin` into Ghidra 11.3.2 + `rx-proc-ghidra` and disassembled all 19 hook sites and all 664 instructions in `0xFFFA0000..0xFFFA0764`: **0 invalid opcodes, 0 misaligned branches, 0 wrong targets** (only unreachable post-`BRA.A` / inter-function `align(4)` `0x03` NOP padding).
 3. **Radio-Exact Firmware Update & Rollback Simulation (`tools/id52_pack_beta.py` + `tools/id52_unpack.py`):**
-   - Built `work/beta/52E127B4.dat` (Bank 0 `1.84` / Bank 1 `3.35`, SHA-256 `6b071d260f8c93399cac43b7fd1ab1997704d2110ded41bb8ebd12d7fbd6f4bf`).
-   - Verified `Stock 1.27 -> Beta 4`, `Beta 3 -> Beta 4`, and `Beta 4 -> Stock 1.27` bit-for-bit rollback with `boot_block_untouched: true`, `components_2_3_stored_blocks_verbatim: true`, and `post_boot_version_audit.passed: true`.
-4. **Hardware status:** Offline/emulator/Ghidra verified; **physical hardware acceptance on real ID-52A/E is pending owner test**.
+   - Built `work/beta/52E12745.dat` (Bank 0 `1.85` / Bank 1 `3.36`, SHA-256 `3c7935258432536c879062b6e8eac12dd51c134cf84812c29dbeb9897662d078`, 3,838 UI edits + 19 native hooks).
+   - Verified `Stock 1.27 -> Beta 4.5`, direct `Beta 4 -> Beta 4.5` (identical resulting flash bit-for-bit; only 6 ExtROM sectors delta-programmed), and `Beta 4.5 -> Stock 1.27` bit-for-bit rollback with `boot_block_untouched: true`, `components_2_3_stored_blocks_verbatim: true`, and `post_boot_version_audit.passed: true`.
+   - Verified official `1.26` UI-only build (`52E12645_uionly.dat`) still passes 100% with all 3,838 UI edits.
+4. **Hardware status:** Beta 4 native RX execution & Menu-11 stub **confirmed on physical ID-52A/E hardware (2026-12-07)**; **Beta 4.5 physical hardware test is pending owner flash**.

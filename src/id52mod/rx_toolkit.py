@@ -423,6 +423,17 @@ class RxCpu:
             self.pc += 2
             return
 
+        # ADD #simm8, Rs, Rd (71 sd imm8)
+        if b0 == 0x71:
+            b1 = self.mem.fetch_byte(self.pc + 1)
+            simm8 = struct.unpack("b", bytes([self.mem.fetch_byte(self.pc + 2)]))[0]
+            rs, rd = (b1 >> 4) & 0xF, b1 & 0xF
+            res = (self.regs[rs] + simm8) & 0xFFFFFFFF
+            self.regs[rd] = res
+            self._update_zs(res)
+            self.pc += 3
+            return
+
         # 75 1d simm8 (MUL), 2d (AND), 3d (TST), 4d (MOV.L #simm8), 5d (CMP #uimm8)
         if b0 == 0x75:
             b1 = self.mem.fetch_byte(self.pc + 1)
@@ -447,15 +458,21 @@ class RxCpu:
             self.pc += 3
             return
 
-        # CMP #simm16, Rd (76 0d imm16_le)
+        # CMP #simm16, Rd (76 0d imm16_le) / AND #imm16, Rd (76 2d imm16_le)
         if b0 == 0x76:
             b1 = self.mem.fetch_byte(self.pc + 1)
-            if (b1 >> 4) == 0x0:
-                rd = b1 & 0xF
+            sub, rd = (b1 >> 4) & 0xF, b1 & 0xF
+            if sub == 0x0:
                 simm16 = struct.unpack("<h", self.mem.fetch_bytes(self.pc + 2, 2))[0]
                 uimm = simm16 & 0xFFFFFFFF
                 self.flag_c = self.regs[rd] >= uimm
                 self._update_zs((self.regs[rd] - uimm) & 0xFFFFFFFF)
+                self.pc += 4
+                return
+            if sub == 0x2:
+                imm16 = struct.unpack("<H", self.mem.fetch_bytes(self.pc + 2, 2))[0]
+                self.regs[rd] &= imm16
+                self._update_zs(self.regs[rd])
                 self.pc += 4
                 return
             raise NotImplementedError(f"Unsupported 0x76 subop 0x{b1:02x} at 0x{self.pc:08x}")
@@ -485,19 +502,21 @@ class RxCpu:
                 self.pc += 2 if b0 == 0xC3 else 3
             return
 
-        # MOV.W Rs, [Rd] (d3 ds) / MOV.W [Rs], Rd (dc sd)
-        if b0 in (0xD3, 0xDC):
+        # MOV.W Rs, [Rd] (d3 ds) / MOV.W Rs, disp8*2[Rd] (d7 ds d8) / MOV.W [Rs], Rd (dc sd)
+        if b0 in (0xD3, 0xD7, 0xDC):
             b1 = self.mem.fetch_byte(self.pc + 1)
-            if b0 == 0xD3:
+            if b0 in (0xD3, 0xD7):
                 rd, rs = (b1 >> 4) & 0xF, b1 & 0xF
-                self.mem.write_u16_be(self.regs[rd], self.regs[rs] & 0xFFFF)
+                disp = 0 if b0 == 0xD3 else self.mem.fetch_byte(self.pc + 2) * 2
+                self.mem.write_u16_be((self.regs[rd] + disp) & 0xFFFFFFFF, self.regs[rs] & 0xFFFF)
+                self.pc += 2 if b0 == 0xD3 else 3
             else:
                 rs, rd = (b1 >> 4) & 0xF, b1 & 0xF
                 u16 = self.mem.read_u16_be(self.regs[rs])
                 sval = u16 - 0x10000 if (u16 & 0x8000) else u16
                 self.regs[rd] = sval & 0xFFFFFFFF
                 self._update_zs(self.regs[rd])
-            self.pc += 2
+                self.pc += 2
             return
 
         # MOV.L Rs, [Rd] (e3 ds) / MOV.L Rs, disp8*4[Rd] (e7 ds d8)
@@ -509,15 +528,21 @@ class RxCpu:
             self.pc += 2 if b0 == 0xE3 else 3
             return
 
-        # MOV.L [Rs], Rd (ec sd) / MOV.L disp8*4[Rs], Rd (ed sd d8)
-        if b0 in (0xEC, 0xED):
+        # MOV.L [Rs], Rd (ec sd) / disp8*4[Rs], Rd (ed sd d8) / disp16*4[Rs], Rd (ee sd d16_le)
+        if b0 in (0xEC, 0xED, 0xEE):
             b1 = self.mem.fetch_byte(self.pc + 1)
             rs, rd = (b1 >> 4) & 0xF, b1 & 0xF
-            disp = 0 if b0 == 0xEC else self.mem.fetch_byte(self.pc + 2) * 4
+            if b0 == 0xEC:
+                disp, size = 0, 2
+            elif b0 == 0xED:
+                disp, size = self.mem.fetch_byte(self.pc + 2) * 4, 3
+            else:
+                disp = struct.unpack("<H", self.mem.fetch_bytes(self.pc + 2, 2))[0] * 4
+                size = 4
             val = self.mem.read_u32_be((self.regs[rs] + disp) & 0xFFFFFFFF)
             self.regs[rd] = val
             self._update_zs(val)
-            self.pc += 2 if b0 == 0xEC else 3
+            self.pc += size
             return
 
         # MOV.L Rs, Rd (ef sd)

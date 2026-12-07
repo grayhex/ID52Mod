@@ -133,21 +133,26 @@ Confirm zero regression on untouched subsystems (components 2 & 3 and all RF/DSP
 2. **Transmit (into 50 Ω dummy load):** FM & DV PTT key-up, power levels (`SLO`/`LOW1`/`LOW2`/`MID`/`HIGH`), audio modulation, and TX timer/safety behavior.
 3. **Peripherals:** GPS cold/warm fix and logging, microSD read/write, Bluetooth audio/data, and USB serial/CI-V communication.
 
-### Phase F — Beta 4 Native RX Foundation, Safe Mode & Visual Polish Checks (1.27 only)
-1. **Normal boot & splash:** Power on normally (do NOT press `[BACK]` as your first key); confirm splash reads `1.27 mod by grayhex beta 4`.
-2. **Sleeker Russian Settings typography:** Switch to Russian (`SET -> Display -> System Language -> Russian`, `Display Language -> Russian`) and inspect `SET` menus — confirm Cyrillic Font 3 (`15 pt`) is sleeker, cleaner, and has zero right-edge clipping.
-3. **Daylight light Band Scope backdrop:** Switch to **White** (`Daylight / Teal`) theme and open Band Scope (31-bin & 41-bin + Waterfall). Confirm the waterfall background and bar gaps are **light** (`#FFFFFF` / `#F4F7F5`), edge frequency labels (`145.350`/`145.650`) are **dark on light**, and signal bars/waterfall traces stay **dark teal/navy/crimson**. Switch to **Black** (`Night / Amber`) and confirm the dark obsidian/amber waterfall remains crisp.
-4. **11th Main Menu tile (`ID52Mod` / `Мод`) & Native Stub Screen:**
-   - Press `MENU` -> navigate to Page 2 (down from row 3 or left/right wrap) and confirm the 11th glossy 3D microchip tile **`ID52Mod`** (English) / **`Мод`** (Russian) appears next to `SET` (`Настройки`) in both Daylight and Night themes.
-   - Verify all 4 directions (`UP`, `DOWN`, `LEFT`, `RIGHT`) move cleanly across all 11 tiles without glitches.
-   - Press **`ENT`** on `ID52Mod` / `Мод`: confirm the full-screen 320×280 **Native Apps Hub** stub screen opens cleanly in the active theme & language (`NATIVE RX CODE: ACTIVE` / `НАТИВНЫЙ КОД RX: АКТИВЕН`).
-   - Verify arrow keys do not corrupt the stub screen while open; press **`BACK`** (or **`ENT`**) and confirm clean full repaint back to the 3×3 Main Menu; press **`MENU`** to close menus cleanly.
-5. **Boot `[BACK]` Safe Mode kill-switch:**
-   - Power off the radio completely.
-   - Power on normally, and as the **very first key press after boot** (once the operating screen appears, or held briefly as boot completes), press **`[BACK]`** (`key_code 0x0E`).
-   - Press `MENU` and confirm the Main Menu shows **only the 10 stock items** (no 11th `ID52Mod` / `Мод` tile — proving all native RX hooks bypassed cleanly to stock!).
-   - Confirm `MENU -> SET -> SD Card -> Firmware Update` opens normally in Safe Mode.
-   - Power cycle normally (press any key other than `[BACK]` first, e.g. `MENU`) and confirm Normal Mode (`ID52Mod` / `Мод` tile + Daylight light Band Scope) returns immediately.
+### Phase F — Beta 4 / 4.5 Native RX Foundation, `[SQL]` Safe Mode, Scope Fix, FM Radio UI & Russian Fonts (1.27 only)
+*Note: Beta 4 (`52E127B4.dat`) cold boot and native `ID52Mod` / `Мод` RX execution were confirmed working on physical ID-52A/E hardware on 2026-12-07. Beta 4.5 (`52E12745.dat`, Bank `1.85`/`3.36`) addresses all Beta 4 hardware findings:*
+
+1. **Normal boot & splash:** Power on normally (do NOT hold `[SQL]`); confirm splash reads `1.27 mod by grayhex beta 4.5`.
+2. **Band Scope overlap fix & Daylight backdrop:** Switch to **White** (`Daylight / Teal`), enable **Dual Watch + No-Waterfall Band Scope** (and also test 31-bin/41-bin + Waterfall). Confirm the spectrum bars **no longer bleed through** edge frequencies (`434.093` / `434.281`), the waterfall background is light, and **Black** (`Night / Amber`) remains crisp.
+3. **Redesigned FM Radio UI (both Daylight & Night, RU & EN):**
+   - Open FM Radio (`MENU -> FM-радио` or `QUICK -> <<FM радио Вкл>>`).
+   - Confirm top status strip (`Y = 0..23`) stays intact, bottom date/clock clutter is gone, top-left pill shows `FM РАДИО` / `FM RADIO`, top-right `ATT` toggles cleanly, the vintage tabletop radio illustration renders centered, `101.2 MHz` is compact & centered, and the 12-bar ascending stepped signal meter animates smoothly with signal strength.
+   - Turn the **VOL** knob and verify the volume bar appears cleanly without corrupting the frequency and restores the 12-bar signal meter when dismissed.
+4. **Font 0 Inter Cyrillic & unclipped Russian status strings:**
+   - Power off briefly and confirm **`Выключение...`** renders cleanly (no truncation to `Выключ`, clean Inter `ч`).
+   - Plug in external DC/USB charger and confirm **`Зарядка`** renders unclipped (no `Зар...`).
+   - Inspect `SET` menus (`14.5 pt` Font 3 Russian, baked into firmware font tables) and confirm clean phrasing with zero awkward abbreviations.
+5. **11th Main Menu tile (`ID52Mod` / `Мод`) & Native Apps Hub stub:**
+   - Confirm `ID52Mod` / `Мод` opens `ID52Mod 1.27 beta 4.5`, arrow keys are frozen while open, `[CLR]` (`VFO/MHz CLR CALL`) or `[ENT]` returns cleanly to Main Menu, and `[MENU]` closes cleanly.
+6. **Boot `[SQL]` Safe Mode kill-switch (side squelch button under PTT):**
+   - Power off completely.
+   - Hold side **`[SQL]`** while powering on (or press `[SQL]` as the very first button after boot).
+   - Press `MENU` and confirm **only the 10 stock items** appear (no 11th `ID52Mod` tile) AND FM Radio shows the **stock** FM Radio UI — proving 100% bypass to stock code and guaranteed access to `SET -> SD Card -> Firmware Update`.
+   - Power cycle normally (without `[SQL]`) and confirm Normal Mode returns immediately.
 
 ---
 
@@ -156,7 +161,7 @@ Confirm zero regression on untouched subsystems (components 2 & 3 and all RF/DSP
 If **any** check in Phases A–F shows visual corruption, clipped critical status, unexpected reboot, or erratic behavior:
 
 1. **Do not** attempt repeated power cycles during an update or write operations.
-2. **If a native Beta 4 hook behaves unexpectedly:** power cycle and press **`[BACK]`** as the first key after boot to engage **Safe Mode** (100% pure stock code execution), then proceed directly to `MENU -> SET -> SD Card -> Firmware Update`.
+2. **If a native Beta 4.5 hook behaves unexpectedly:** power cycle while holding side **`[SQL]`** (under PTT) to engage **Safe Mode** (100% pure stock code execution), then proceed directly to `MENU -> SET -> SD Card -> Firmware Update`.
 3. Insert the prepared microSD card containing the unmodified official Icom `52E127.dat` (or `52E126.dat`).
 3. **Note on rolling back Bank 1 (`component4.bin`):** If a beta build bumped header Field 5 above `"3.31    "` (e.g., to `"3.32    "` to force Bank 1 flashing), verify that official `52E127.dat` (`Field 5 = "3.31    "`) is **not** rejected by `check_min_version` (`0xffeacbd3`, which requires `incoming[0x24..0x2b] >= installed[0x09..0x10]` — keep `comp1[0x09..0x10]` at `"3.31    "` or verify downgrade eligibility offline before ever testing a bumped Field 5!).
 4. Run the standard `MENU -> SET -> SD Card -> Firmware Update` procedure on full battery + external DC power to restore 100% factory firmware.

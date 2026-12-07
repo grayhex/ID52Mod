@@ -127,7 +127,13 @@ class Layout:
         if not isinstance(selector, dict):
             raise ValueError("A UI selector must be an object")
         kind = selector.get("kind")
-        if not isinstance(kind, str) or kind not in FIELDS or set(selector) != FIELDS[kind]:
+        if not isinstance(kind, str) or kind not in FIELDS:
+            raise ValueError("Selector must identify a verified UI resource")
+        keys = set(selector)
+        if kind == "string-pointer":
+            if not (FIELDS[kind] <= keys <= (FIELDS[kind] | {"expected_length"})):
+                raise ValueError("Selector must identify a verified UI resource")
+        elif keys != FIELDS[kind]:
             raise ValueError("Selector must identify a verified UI resource")
 
         if kind == "image":
@@ -169,7 +175,10 @@ class Layout:
             return resolve_string_pool(self.originals["component1"], selector["id"], selector["size"])
         if kind == "string-pointer":
             return resolve_string_pointer(
-                self.originals["component1"], selector["offset"], selector["expected_target"],
+                self.originals["component1"],
+                selector["offset"],
+                selector["expected_target"],
+                selector.get("expected_length"),
             )
 
         if kind == "waterfall":

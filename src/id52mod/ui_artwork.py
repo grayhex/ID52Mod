@@ -117,9 +117,9 @@ def compile_artwork(layout, recipe, directory):
                 raise ValueError("A string pool edit requires a binary file path")
             yield selector, target.encode((Path(directory) / edit["bin"]).read_bytes())
         elif selector["kind"] == "string-pointer":
-            if set(edit) != {"selector", "va"}:
+            if set(edit) not in ({"selector", "va"}, {"selector", "va", "length"}):
                 raise ValueError("A string pointer edit requires a target VA")
-            yield selector, target.encode(edit["va"])
+            yield selector, target.encode(edit["va"], edit.get("length"))
         elif selector["kind"] == "ramp":
             if set(edit) != {"selector", "ink", "paper"}:
                 raise ValueError("A text ramp requires ink and paper colors")

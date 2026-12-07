@@ -1,9 +1,9 @@
-"""Beta 4 Native Renesas RXv2 Big-Endian Assembler, Safe Mode Kill-Switch, and Menu-11 Builder.
+"""Beta 4 / 4.5 Native Renesas RXv2 Big-Endian Assembler, Safe Mode Kill-Switch, Menu-11 & FM Radio UI.
 
 Strictly targets official original Icom ID-52A/E release 1.27 (non-RF, non-TX, non-calibration,
 non-boot-block UI/system hooks only). Every hook site's exact stock bytes are verified before
 patching; every assembled routine checks the Safe Mode flag at 0x0005F004 first so holding/pressing
-[BACK] (key 0x0E) at power-on bypasses all custom native code and runs 100% pure stock logic.
+[SQL] (key 0x01) at power-on bypasses all custom native code and runs 100% pure stock logic.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from .ui_artwork import rgb565
 # Verified official 1.27 memory map (Ghidra 11.3.2 + _INITSCT proof)
 # ---------------------------------------------------------------------------
 NATIVE_FLASH_OFFSET = 0x1A0000
-NATIVE_FLASH_LIMIT = 0x1E0000  # 256 KiB pure 0xFF window, well below boot block 0x1FE000
+NATIVE_FLASH_LIMIT = 0x1F0000  # 320 KiB pure 0xFF window (32 KiB blocks), 56 KiB below boot block 0x1FE000
 NATIVE_FLASH_VA = RX_FLASH_BASE + NATIVE_FLASH_OFFSET
 
 # Static RAM control block in provably unreferenced internal SRAM (0x0005E800..0x0006FFFF):
@@ -45,9 +45,26 @@ MOD_OFF_REDRAW_MM = 0x09    # u8: 1=force full Main Menu redraw on return from s
 VA_BOOT_INIT_CALL = 0xFFE00457      # stock: BSR.A 0xFFEB73B0 (4 B)
 VA_STOCK_PRE_RTOS_INIT = 0xFFEB73B0
 
-VA_KEY_DISPATCH_HOOK = 0xFFEB0051   # stock: MOV.L #0x4BD69, R6 (6 B)
+VA_KEY_BOOT_MATRIX_HOOK = 0xFFEAFD96  # stock: MOV.L #0x4BE28, R14 (6 B)
+VA_RAM_KEY_MATRIX_VALID = 0x0004BE28  # bit 7 == 1 once key matrix initialized
+VA_RAM_KEY_MATRIX_ROW0 = 0x0004BE1E   # bit 0 == 1 while physical [SQL] key is held
+VA_KEY_DISPATCH_HOOK = 0xFFEB0051     # stock: MOV.L #0x4BD69, R6 (6 B)
 VA_RAM_KEY_CODE = 0x0004BD69
-KEY_CODE_BACK = 0x0E                # verified in 0xFFE034F2 -> idx 24 -> 0xFFE75732 (BACK)
+KEY_CODE_SQL = 0x01                   # verified in 0xFFE034BA row0 bit0: physical side [SQL] button
+
+VA_SCOPE_EDGE_LEFT_HOOK = 0xFFF0B718  # stock: MOV.B R10,0x4[SP]; MOV.W #0,0xc[SP] (6 B)
+VA_SCOPE_EDGE_RIGHT_HOOK = 0xFFF0B770 # stock: MOV.B R10,0x4[SP]; MOV.W #0,0xc[SP] (6 B)
+
+VA_FM_DRAW_HOOK = 0xFFF14B34          # stock: PUSHM R6-R12; ADD #0,R1,R6 (5 B)
+VA_FM_DRAW_STOCK_CONT = 0xFFF14B39    # stock: MOV.L #0x00FF8000, R7
+VA_FM_VOL_BAR = 0xFFF14A2F            # stock FM volume bar overlay
+VA_FM_ALT_BAR = 0xFFF14AC0            # stock FM secondary overlay
+VA_FMT_FREQ_HZ = 0xFFF2DB76           # format_freq_hz(freq_hz=R1, out_buf=R2)
+VA_DRAW_FREQ_DIGITS = 0xFFF127B8      # draw_freq_digits(...)
+VA_DRAW_TEXT = 0xFFF121D7             # draw_text(...)
+VA_STR_MHZ = 0xFFE5A2C8               # stock "MHz" ASCII string
+VA_RAM_SNAP_CURR = 0x00FF8000         # live display snapshot base
+VA_RAM_SNAP_PREV = 0x00FF8A38         # previous display snapshot base
 
 VA_WF_HOOK = 0xFFF0B8CB             # stock: CMP #0,R1 .. MOV.L #0x30,R1 (17 B)
 VA_WF_RESUME = 0xFFF0B8DC           # stock: BNE.B 0xFFF0B8EB
@@ -152,6 +169,12 @@ class RxAsm:
     def push_l(self, rd: int) -> None:
         self.emit(0x7E, 0xA0 | (rd & 0xF))
 
+    def pushm(self, reg_lo: int, reg_hi: int) -> None:
+        self.emit(0x6E, ((reg_lo & 0xF) << 4) | (reg_hi & 0xF))
+
+    def popm(self, reg_lo: int, reg_hi: int) -> None:
+        self.emit(0x6F, ((reg_lo & 0xF) << 4) | (reg_hi & 0xF))
+
     def mov_l_imm(self, imm: int, rd: int) -> None:
         rd &= 0xF
         if 0 <= imm <= 15:
@@ -186,6 +209,8 @@ class RxAsm:
             self.emit(0x58, ((rs & 0xF) << 4) | (rd & 0xF))
         elif 0 < disp <= 255:
             self.emit(0x59, ((rs & 0xF) << 4) | (rd & 0xF), disp)
+        elif 256 <= disp <= 65535:
+            self.emit(0x5A, ((rs & 0xF) << 4) | (rd & 0xF), disp & 0xFF, (disp >> 8) & 0xFF)
         else:
             raise ValueError(f"Unsupported MOVU.B disp: {disp}")
 
@@ -205,6 +230,9 @@ class RxAsm:
             self.emit(0xEC, ((rs & 0xF) << 4) | (rd & 0xF))
         elif 0 < disp <= 1020 and disp % 4 == 0:
             self.emit(0xED, ((rs & 0xF) << 4) | (rd & 0xF), disp >> 2)
+        elif 1024 <= disp <= 262140 and disp % 4 == 0:
+            sc = disp >> 2
+            self.emit(0xEE, ((rs & 0xF) << 4) | (rd & 0xF), sc & 0xFF, (sc >> 8) & 0xFF)
         else:
             raise ValueError(f"Unsupported MOV.L load disp: {disp}")
 
@@ -219,8 +247,13 @@ class RxAsm:
     def mov_b_store_imm(self, imm8: int, rd: int) -> None:
         self.emit(0xF8, ((rd & 0xF) << 4) | 0x4, imm8 & 0xFF)
 
-    def mov_w_store(self, rs: int, rd: int) -> None:
-        self.emit(0xD3, ((rd & 0xF) << 4) | (rs & 0xF))
+    def mov_w_store(self, rs: int, rd: int, disp: int = 0) -> None:
+        if disp == 0:
+            self.emit(0xD3, ((rd & 0xF) << 4) | (rs & 0xF))
+        elif 0 < disp <= 510 and disp % 2 == 0:
+            self.emit(0xD7, ((rd & 0xF) << 4) | (rs & 0xF), disp >> 1)
+        else:
+            raise ValueError(f"Unsupported MOV.W store disp: {disp}")
 
     def mov_w_store_imm(self, imm8: int, rd: int) -> None:
         self.emit(0xF8, ((rd & 0xF) << 4) | 0x5, imm8 & 0xFF)
@@ -249,6 +282,11 @@ class RxAsm:
             raise ValueError(f"ADD #imm4 out of range: {imm4}")
         self.emit(0x62, (imm4 << 4) | (rd & 0xF))
 
+    def add_simm8(self, simm8: int, rs: int, rd: int) -> None:
+        if not -128 <= simm8 <= 127:
+            raise ValueError(f"ADD #simm8 out of range: {simm8}")
+        self.emit(0x71, ((rs & 0xF) << 4) | (rd & 0xF), simm8 & 0xFF)
+
     def sub_reg(self, rs: int, rd: int) -> None:
         self.emit(0x43, ((rs & 0xF) << 4) | (rd & 0xF))
 
@@ -257,10 +295,14 @@ class RxAsm:
             raise ValueError(f"SUB #imm4 out of range: {imm4}")
         self.emit(0x60, (imm4 << 4) | (rd & 0xF))
 
-    def and_imm(self, imm4: int, rd: int) -> None:
-        if not 0 <= imm4 <= 15:
-            raise ValueError(f"AND #imm4 out of range: {imm4}")
-        self.emit(0x64, (imm4 << 4) | (rd & 0xF))
+    def and_imm(self, imm: int, rd: int) -> None:
+        rd &= 0xF
+        if 0 <= imm <= 15:
+            self.emit(0x64, (imm << 4) | rd)
+        elif 0 <= imm <= 65535:
+            self.emit(0x76, 0x20 | rd, imm & 0xFF, (imm >> 8) & 0xFF)
+        else:
+            raise ValueError(f"AND #imm out of range: {imm}")
 
     def mul_imm(self, imm: int, rd: int) -> None:
         rd &= 0xF
@@ -275,6 +317,11 @@ class RxAsm:
         if not 0 <= count <= 15:
             raise ValueError(f"SHLL #imm out of range: {count}")
         self.emit(0x6C, (count << 4) | (rd & 0xF))
+
+    def shlr_imm(self, count: int, rd: int) -> None:
+        if not 0 <= count <= 15:
+            raise ValueError(f"SHLR #imm out of range: {count}")
+        self.emit(0x68, (count << 4) | (rd & 0xF))
 
     def cmp_reg(self, rs: int, rd: int) -> None:
         self.emit(0x47, ((rs & 0xF) << 4) | (rd & 0xF))
@@ -561,24 +608,24 @@ def render_stub_screens(font_path: Path, beta_label: str = "beta 4") -> tuple[li
             "badge": "NATIVE RX CODE: ACTIVE",
             "rows": [
                 ("Runtime", "Renesas RXv2 BE  ·  1.27"),
-                ("Flash .text", "0xFFFA0000  (256 KiB)"),
+                ("Flash .text", "0xFFFA0000  (320 KiB)"),
                 ("RAM state", "0x0005F000  (Safe)"),
-                ("Safe Mode", "Press [BACK] at boot"),
-                ("Next step", "Battery Pro & Essentials"),
+                ("Safe Mode", "Hold [SQL] at boot"),
+                ("Next step", "FM UI & Battery Pro"),
             ],
-            "footer": "[BACK] or [ENT]  —  Return to Menu",
+            "footer": "[CLR] or [ENT]  —  Return to Menu",
         },
         "russian": {
             "hdr": "ID52Mod  ·  Центр приложений",
             "badge": "НАТИВНЫЙ КОД RX: АКТИВЕН",
             "rows": [
                 ("Среда", "Renesas RXv2 BE  ·  1.27"),
-                ("Флеш .text", "0xFFFA0000  (256 КБ)"),
+                ("Флеш .text", "0xFFFA0000  (320 КБ)"),
                 ("ОЗУ статус", "0x0005F000  (Своб.)"),
-                ("Сейф-режим", "[BACK] при включении"),
-                ("Далее", "Battery Pro и Essentials"),
+                ("Сейф-режим", "[SQL] при включении"),
+                ("Далее", "FM-радио и Battery Pro"),
             ],
-            "footer": "[BACK] или [ENT]  —  Назад в меню",
+            "footer": "[CLR] или [ENT]  —  Назад в меню",
         },
     }
 
@@ -621,6 +668,96 @@ def render_stub_screens(font_path: Path, beta_label: str = "beta 4") -> tuple[li
     return rles, images
 
 
+def render_fm_radio_assets(
+    font_path: Path,
+) -> tuple[list[bytes], list[bytes], list[Image.Image]]:
+    """Render redesigned FM Radio vintage illustration + pill badges + 1x 320x280 previews.
+
+    Returns:
+      - radio_rles: 2 PackBits-16 RLE RGB565BE blobs (216x116) [day, night]
+      - pill_rles:  4 PackBits-16 RLE RGB565BE blobs (104x22)  [day_en, day_ru, night_en, night_ru]
+      - previews:   4 full 320x280 1x RGB proof images [day_en, day_ru, night_en, night_ru]
+    """
+    from cairosvg import svg2png
+
+    fm_dir = _examples_root() / "fm-radio"
+    radio_imgs: list[Image.Image] = []
+    radio_rles: list[bytes] = []
+    for name in ("vintage-radio-day.svg", "vintage-radio-night.svg"):
+        png_bytes = svg2png(bytestring=(fm_dir / name).read_bytes(), output_width=216, output_height=116)
+        with Image.open(BytesIO(png_bytes)) as im:
+            rgb = im.convert("RGB")
+        radio_imgs.append(rgb)
+        radio_rles.append(rle_encode_rgb565(rgb))
+
+    # Render 104x22 rounded FM RADIO / FM РАДИО pill badges at 4x supersample
+    scale = 4
+    pill_w, pill_h = 104, 22
+    f_pill_4x = ImageFont.truetype(str(font_path), 13 * scale)
+    themes = (
+        {
+            "bg": "#ffffff", "pill_fill": "#0c4a52", "pill_ink": "#ffffff",
+            "ink": "#1d2930", "bar_on": "#0c4a52", "bar_off": "#d6e6e4",
+            "status_bg": "#eef5f4", "status_line": "#0c4a52",
+        },
+        {
+            "bg": "#000000", "pill_fill": "#f5a623", "pill_ink": "#0e1012",
+            "ink": "#f0e6d2", "bar_on": "#f5a623", "bar_off": "#2e2517",
+            "status_bg": "#15120d", "status_line": "#f5a623",
+        },
+    )
+    pill_imgs: list[Image.Image] = []
+    pill_rles: list[bytes] = []
+    for pal in themes:
+        for label in ("FM RADIO", "FM РАДИО"):
+            hi = Image.new("RGB", (pill_w * scale, pill_h * scale), pal["bg"])
+            d = ImageDraw.Draw(hi)
+            d.rounded_rectangle(
+                (0, 0, pill_w * scale - 1, pill_h * scale - 1),
+                radius=6 * scale,
+                fill=pal["pill_fill"],
+            )
+            d.text((pill_w * scale // 2, pill_h * scale // 2), label, font=f_pill_4x, fill=pal["pill_ink"], anchor="mm")
+            pill = hi.resize((pill_w, pill_h), Image.Resampling.LANCZOS)
+            pill_imgs.append(pill)
+            pill_rles.append(rle_encode_rgb565(pill))
+
+    # Build 4 accurate 1x 320x280 visual proofs (with simulated stock status bar Y=0..23)
+    f_status = ImageFont.truetype(str(font_path), 14)
+    f_att = ImageFont.truetype(str(font_path), 17)
+    f_freq = ImageFont.truetype(str(font_path), 30)
+    f_mhz = ImageFont.truetype(str(font_path), 21)
+    previews: list[Image.Image] = []
+    for bank_idx, pal in enumerate(themes):
+        for lang_idx in (0, 1):
+            im = Image.new("RGB", (320, 280), pal["bg"])
+            d = ImageDraw.Draw(im)
+            # Simulated stock top status strip Y=0..23
+            d.rectangle((0, 0, 319, 22), fill=pal["status_bg"])
+            d.line((0, 23, 319, 23), fill=pal["status_line"], width=1)
+            d.rectangle((8, 6, 30, 16), outline=pal["ink"], width=1)
+            d.rectangle((10, 8, 26, 14), fill=pal["ink"])
+            d.rectangle((31, 9, 33, 13), fill=pal["ink"])
+            d.text((310, 11), "SD  12:39", font=f_status, fill=pal["ink"], anchor="rm")
+            # Pill badge (14, 27) & ATT (top-right)
+            im.paste(pill_imgs[bank_idx * 2 + lang_idx], (14, 27))
+            d.text((304, 38), "ATT", font=f_att, fill=pal["ink"], anchor="rm")
+            # Centered vintage radio (52, 52)
+            im.paste(radio_imgs[bank_idx], (52, 52))
+            # Centered compact frequency 101.2 MHz (Y=170..200)
+            d.text((184, 186), "101.2", font=f_freq, fill=pal["ink"], anchor="rm")
+            d.text((190, 189), "MHz", font=f_mhz, fill=pal["ink"], anchor="lm")
+            # 12-bar stepped ascending signal-level meter (showing 9/12 active bars)
+            for i in range(12):
+                x0 = 78 + i * 14
+                bh = 4 + i * 2
+                y0 = 250 - bh
+                fill = pal["bar_on"] if i < 9 else pal["bar_off"]
+                d.rectangle((x0, y0, x0 + 9, 249), fill=fill)
+            previews.append(im)
+    return radio_rles, pill_rles, previews
+
+
 # ---------------------------------------------------------------------------
 # Hook Patch Definitions & Beta 4 Native Overlay Builder (1.27 only)
 # ---------------------------------------------------------------------------
@@ -644,11 +781,39 @@ BETA4_HOOK_SITES: tuple[HookSite, ...] = (
         "bsr",
     ),
     HookSite(
+        "key_boot_sql",
+        VA_KEY_BOOT_MATRIX_HOOK,
+        bytes.fromhex("fb e2 28 be 04 00"),  # MOV.L #0x4BE28, R14
+        "fn_key_boot_sql",
+        "bsr",
+    ),
+    HookSite(
         "key_safemode",
         VA_KEY_DISPATCH_HOOK,
         bytes.fromhex("fb 62 69 bd 04 00"),  # MOV.L #0x4BD69, R6
         "fn_key_safemode",
         "bsr",
+    ),
+    HookSite(
+        "scope_edge_left",
+        VA_SCOPE_EDGE_LEFT_HOOK,
+        bytes.fromhex("c7 0a 04 3d 06 00"),  # MOV.B R10,0x4[SP]; MOV.W #0,0xc[SP]
+        "fn_scope_edge_bg",
+        "bsr",
+    ),
+    HookSite(
+        "scope_edge_right",
+        VA_SCOPE_EDGE_RIGHT_HOOK,
+        bytes.fromhex("c7 0a 04 3d 06 00"),  # MOV.B R10,0x4[SP]; MOV.W #0,0xc[SP]
+        "fn_scope_edge_bg",
+        "bsr",
+    ),
+    HookSite(
+        "draw_fm_radio",
+        VA_FM_DRAW_HOOK,
+        bytes.fromhex("6e 6c 71 16 00"),  # PUSHM R6-R12; ADD #0,R1,R6
+        "fn_draw_fm_radio",
+        "bra",
     ),
     HookSite(
         "waterfall_daylight",
@@ -766,8 +931,9 @@ def _assemble_beta4_code(
     tile11_icons_va: int,
     tile11_labels_va: int,
     stub_rles_va: int,
+    fm_meta_va: int,
 ) -> tuple[bytes, dict[str, int]]:
-    """Assemble all Beta 4 RXv2 handlers at NATIVE_FLASH_VA (0xFFFA0000)."""
+    """Assemble all Beta 4.5 RXv2 handlers at NATIVE_FLASH_VA (0xFFFA0000)."""
     a = RxAsm(NATIVE_FLASH_VA)
 
     # 1. fn_boot_init: initialize 0x0005F000 control block & jump to stock 0xFFEB73B0
@@ -785,7 +951,35 @@ def _assemble_beta4_code(
     a.mov_b_store(15, 14, MOD_OFF_FLAGS)      # flags = 1
     a.bra_a(VA_STOCK_PRE_RTOS_INIT)
 
-    # 2. fn_key_safemode: latch safe_mode=1 if first key at boot is [BACK] (0x0E)
+    # 2a. fn_key_boot_sql: latch safe_mode=1 if physical [SQL] (0x0004BE1E bit 0) is held at power-on.
+    # Uses only caller-saved R14/R15; returns R14 = 0x0004BE28 (exact stock at 0xFFEAFD96).
+    a.align(4)
+    a.label("fn_key_boot_sql")
+    a.mov_l_imm(MOD_RAM_BASE, 15)
+    a.movu_b_ind(15, 14, MOD_OFF_BOOT_WIN)
+    a.cmp_imm(0, 14)
+    a.beq_b("boot_sql_done")
+    a.mov_l_imm(VA_RAM_KEY_MATRIX_VALID, 14)
+    a.movu_b_ind(14, 14)
+    a.shlr_imm(7, 14)                     # bit 7 == 1 once key matrix initialized
+    a.cmp_imm(0, 14)
+    a.beq_b("boot_sql_done")
+    a.mov_l_imm(VA_RAM_KEY_MATRIX_ROW0, 14)
+    a.movu_b_ind(14, 14)
+    a.and_imm(1, 14)                      # bit 0 == 1 while side [SQL] key is held
+    a.cmp_imm(0, 14)
+    a.beq_b("boot_sql_done")
+    a.mov_l_imm(1, 14)
+    a.mov_b_store(14, 15, MOD_OFF_SAFE_MODE)
+    a.mov_b_store(14, 15, MOD_OFF_BOOT_KEY)
+    a.mov_l_imm(0, 14)
+    a.mov_b_store(14, 15, MOD_OFF_BOOT_WIN)
+    a.mov_b_store(14, 15, MOD_OFF_FLAGS)
+    a.label("boot_sql_done")
+    a.mov_l_imm(VA_RAM_KEY_MATRIX_VALID, 14)
+    a.rts()
+
+    # 2b. fn_key_safemode: latch safe_mode=1 if first key pressed after boot is [SQL] (0x01)
     # Preserves R1 (live from 0xFFEAF503); sets R6 = 0x0004BD69 (exact stock).
     a.align(4)
     a.label("fn_key_safemode")
@@ -801,13 +995,30 @@ def _assemble_beta4_code(
     a.mov_l_imm(0, 14)
     a.mov_b_store(14, 15, MOD_OFF_BOOT_WIN)
     a.movu_b_ind(6, 14)
-    a.cmp_imm(KEY_CODE_BACK, 14)
+    a.cmp_imm(KEY_CODE_SQL, 14)
     a.bne_b("key_sm_done")
     a.mov_l_imm(1, 14)
     a.mov_b_store(14, 15, MOD_OFF_SAFE_MODE)
     a.mov_l_imm(0, 14)
     a.mov_b_store(14, 15, MOD_OFF_FLAGS)
     a.label("key_sm_done")
+    a.rts()
+
+    # 2c. fn_scope_edge_bg: make Band Scope edge frequency labels opaque (0x4[SP]=0) in Normal Mode
+    # so spectrum bars never bleed through edge frequencies (434.093 / 434.281).
+    # Called via BSR.A from 0xFFF0B718 and 0xFFF0B770 (return PC at [SP], so caller 0x4[SP] is 0x8[SP]
+    # and caller 0xc[SP] is 0x10[SP]). Uses only dead scratch R14/R15.
+    a.align(4)
+    a.label("fn_scope_edge_bg")
+    a.mov_l_imm(0, 14)
+    a.mov_w_store(14, 0, 0x10)            # stock: MOV.W #0, caller_0xc[SP]
+    a.mov_l_imm(MOD_RAM_BASE, 15)
+    a.movu_b_ind(15, 15, MOD_OFF_SAFE_MODE)
+    a.cmp_imm(0, 15)
+    a.beq_b("scope_edge_opaque")
+    a.mov_l_reg(10, 14)                   # Safe Mode: stock transparent (R10 == 1)
+    a.label("scope_edge_opaque")
+    a.mov_b_store(14, 0, 0x08)            # caller_0x4[SP] = 0 (opaque) or R10 (Safe Mode)
     a.rts()
 
     # 3. fn_waterfall_hook: Daylight light waterfall backdrop + theme-synced waterfall bank
@@ -1183,6 +1394,414 @@ def _assemble_beta4_code(
     a.bsr_a(VA_BLIT_RGB565)
     a.bra_a(VA_DRAW_MM_TILE_NEXT)
 
+    # 9a. Helper: fn_rle_blit_rect(R1=rle_src, R2=x0, R3=y0, R4=w)
+    # Decodes PackBits-16 RGB565 sub-rectangle row-by-row directly into 0x0000B8DC (stride 640 B).
+    a.align(4)
+    a.label("fn_rle_blit_rect")
+    a.pushm(6, 9)
+    a.mov_l_reg(3, 6)
+    a.mul_imm(10, 6)
+    a.shll_imm(6, 6)                      # R6 = y0 * 640
+    a.shll_imm(1, 2)
+    a.add_reg(2, 6)                       # + x0 * 2
+    a.mov_l_imm(VA_FRAMEBUFFER, 14)
+    a.add_reg(14, 6)                      # R6 = dst ptr
+    a.mov_l_reg(4, 8)                     # R8 = w
+    a.mov_l_reg(4, 7)                     # R7 = col countdown
+    a.mov_l_imm(640, 9)
+    a.mov_l_reg(4, 14)
+    a.shll_imm(1, 14)
+    a.sub_reg(14, 9)                      # R9 = dst_step = 640 - w * 2
+    a.mov_l_imm(0x8000, 5)
+    a.label("rler_next")
+    a.movu_w_ind(1, 2)                    # R2 = hdr
+    a.add_imm(2, 1)
+    a.cmp_imm(0, 2)
+    a.beq_b("rler_done")
+    a.cmp_reg(5, 2)
+    a.bgeu_b("rler_lit")
+    a.movu_w_ind(1, 3)                    # R3 = rgb565 pixel
+    a.add_imm(2, 1)
+    a.label("rler_fill")
+    a.mov_w_store(3, 6)
+    a.add_imm(2, 6)
+    a.sub_imm(1, 7)
+    a.bne_b("rler_fill_ok")
+    a.add_reg(9, 6)
+    a.mov_l_reg(8, 7)
+    a.label("rler_fill_ok")
+    a.sub_imm(1, 2)
+    a.bne_b("rler_fill")
+    a.bra_b("rler_next")
+    a.label("rler_lit")
+    a.sub_reg(5, 2)                       # R2 = hdr & 0x7FFF
+    a.label("rler_copy")
+    a.movu_w_ind(1, 3)
+    a.add_imm(2, 1)
+    a.mov_w_store(3, 6)
+    a.add_imm(2, 6)
+    a.sub_imm(1, 7)
+    a.bne_b("rler_copy_ok")
+    a.add_reg(9, 6)
+    a.mov_l_reg(8, 7)
+    a.label("rler_copy_ok")
+    a.sub_imm(1, 2)
+    a.bne_b("rler_copy")
+    a.bra_b("rler_next")
+    a.label("rler_done")
+    a.rtsd(0x10, 6, 9)
+
+    # 9b. Helper: fn_fill_fb_rect(R1=x0, R2=y0, R3=w, R4=h, R5=rgb565)
+    # Fast solid RGB565 rectangle fill directly into 0x0000B8DC.
+    a.align(4)
+    a.label("fn_fill_fb_rect")
+    a.pushm(6, 8)
+    a.mov_l_reg(2, 6)
+    a.mul_imm(10, 6)
+    a.shll_imm(6, 6)                      # y0 * 640
+    a.shll_imm(1, 1)
+    a.add_reg(1, 6)                       # + x0 * 2
+    a.mov_l_imm(VA_FRAMEBUFFER, 14)
+    a.add_reg(14, 6)                      # R6 = dst
+    a.mov_l_imm(640, 8)
+    a.mov_l_reg(3, 14)
+    a.shll_imm(1, 14)
+    a.sub_reg(14, 8)                      # R8 = dst_step = 640 - w * 2
+    a.label("frect_row")
+    a.mov_l_reg(3, 7)                     # R7 = col countdown
+    a.label("frect_col")
+    a.mov_w_store(5, 6)
+    a.add_imm(2, 6)
+    a.sub_imm(1, 7)
+    a.bne_b("frect_col")
+    a.add_reg(8, 6)
+    a.sub_imm(1, 4)
+    a.bne_b("frect_row")
+    a.rtsd(0x0C, 6, 8)
+
+    # 9c. fn_draw_fm_radio: Redesigned clean full-canvas FM Radio UI (hooks 0xFFF14B34).
+    # Safe Mode jumps straight back to stock 0xFFF14B39 with exact prologue state.
+    a.align(4)
+    a.label("fn_draw_fm_radio")
+    a.pushm(6, 12)                        # stock: PUSHM R6-R12
+    a.add_simm8(0, 1, 6)                  # stock: ADD #0, R1, R6
+    a.mov_l_imm(MOD_RAM_BASE, 14)
+    a.movu_b_ind(14, 14, MOD_OFF_SAFE_MODE)
+    a.cmp_imm(0, 14)
+    a.beq_b("fm_custom")
+    a.add_simm8(0, 6, 6)                  # restore exact Z flag for stock 0xFFF14B51
+    a.bra_a(VA_FM_DRAW_STOCK_CONT)
+
+    a.label("fm_custom")
+    a.mov_l_imm(VA_RAM_SNAP_CURR, 7)      # R7 = current display snapshot
+    a.mov_l_imm(VA_RAM_SNAP_PREV, 8)      # R8 = previous display snapshot
+    a.mov_l_imm(VA_RAM_THEME_BANK, 14)
+    a.movu_b_ind(14, 9)
+    a.and_imm(1, 9)                       # R9 = theme_bank (0=Day, 1=Night)
+    a.mov_l_imm(VA_RAM_LANG, 14)
+    a.movu_b_ind(14, 10)
+    a.and_imm(1, 10)                      # R10 = lang (0=EN, 1=RU)
+    a.mov_l_imm(fm_meta_va, 11)           # R11 = FM metadata table
+    a.mov_l_imm(0, 12)                    # R12 = full_redraw flag (0 or 1)
+
+    # Full-canvas trigger: force_full!=0 OR overlay/lang changed OR canvas sentinel overwritten
+    a.movu_w_reg(6, 14)
+    a.cmp_imm(0, 14)
+    a.bne_b("fm_set_full")
+    a.movu_b_ind(7, 14, 0x938)
+    a.movu_b_ind(8, 15, 0x938)
+    a.cmp_reg(15, 14)
+    a.bne_b("fm_set_full")
+    a.movu_b_ind(7, 14, 0x939)
+    a.movu_b_ind(8, 15, 0x939)
+    a.cmp_reg(15, 14)
+    a.bne_b("fm_set_full")
+    a.movu_b_ind(7, 14, 0x03)
+    a.movu_b_ind(8, 15, 0x03)
+    a.cmp_reg(15, 14)
+    a.bne_b("fm_set_full")
+    # Self-healing sentinel check at (160, 270) and (160, 26) against canvas RGB565
+    a.mov_l_imm(0xFFFF, 15)
+    a.cmp_imm(0, 9)
+    a.beq_b("fm_sent_day")
+    a.mov_l_imm(0x0000, 15)
+    a.label("fm_sent_day")
+    a.mov_l_imm(VA_FRAMEBUFFER + (270 * 320 + 160) * 2, 14)
+    a.movu_w_ind(14, 14)
+    a.cmp_reg(15, 14)
+    a.bne_b("fm_set_full")
+    a.mov_l_imm(VA_FRAMEBUFFER + (26 * 320 + 160) * 2, 14)
+    a.movu_w_ind(14, 14)
+    a.cmp_reg(15, 14)
+    a.beq_b("fm_chk_full_done")
+    a.label("fm_set_full")
+    a.mov_l_imm(1, 12)
+    a.label("fm_chk_full_done")
+
+    # 1) Full canvas clear + FM RADIO/РАДИО pill + vintage radio illustration
+    a.cmp_imm(0, 12)
+    a.beq_b("fm_skip_bg")
+    a.mov_l_imm(2, 1)                     # Theme Word 2 = Canvas (#FFFFFF Day / #000000 Night)
+    a.mov_l_ind(11, 2, 0x08)              # rect_fm_canvas = (0, 24, 319, 279)
+    a.bsr_a(VA_FILL_RECT_THEME)
+    # Blit top-left pill (104x22 at X=14, Y=27)
+    a.mov_l_reg(9, 14)
+    a.shll_imm(1, 14)
+    a.add_reg(10, 14)                     # bank*2 + lang
+    a.mov_l_ind(11, 15, 0x04)             # fm_pills_va
+    a.mov_l_indexed(14, 15, 1)            # R1 = pill_rle_ptr
+    a.mov_l_imm(14, 2)                    # x0 = 14
+    a.mov_l_imm(27, 3)                    # y0 = 27
+    a.mov_l_imm(104, 4)                   # w = 104
+    a.bsr_a("fn_rle_blit_rect")
+    # Blit centered vintage radio (216x116 at X=52, Y=52)
+    a.mov_l_ind(11, 15, 0x00)             # fm_radios_va
+    a.mov_l_indexed(9, 15, 1)             # R1 = radio_rle_ptr
+    a.mov_l_imm(52, 2)                    # x0 = 52
+    a.mov_l_imm(52, 3)                    # y0 = 52
+    a.mov_l_imm(216, 4)                   # w = 216
+    a.bsr_a("fn_rle_blit_rect")
+    a.label("fm_skip_bg")
+
+    # 2) Top-right ATT indicator (0x95A bit 4)
+    a.cmp_imm(0, 12)
+    a.bne_b("fm_draw_att")
+    a.movu_b_ind(7, 14, 0x95A)
+    a.movu_b_ind(8, 15, 0x95A)
+    a.and_imm(0x10, 14)
+    a.and_imm(0x10, 15)
+    a.cmp_reg(15, 14)
+    a.beq_b("fm_skip_att")
+    a.label("fm_draw_att")
+    a.mov_l_imm(2, 1)
+    a.mov_l_ind(11, 2, 0x0C)              # rect_fm_att = (262, 29, 307, 50)
+    a.bsr_a(VA_FILL_RECT_THEME)
+    a.movu_b_ind(7, 14, 0x95A)
+    a.and_imm(0x10, 14)
+    a.cmp_imm(0, 14)
+    a.beq_b("fm_skip_att")
+    a.add_simm8(-0x10, 0, 0)
+    a.mov_l_ind(11, 1, 0x1C)              # R1 = "ATT"
+    a.mov_l_imm(3, 2)                     # R2 = len 3
+    a.mov_l_imm(3, 3)                     # R3 = Font 3 (21 px)
+    a.mov_l_imm(0, 4)                     # R4 = 0
+    a.mov_l_store(4, 0, 0x00)             # [SP] = Ramp 0
+    a.mov_b_store(4, 0, 0x04)             # 0x4[SP] = 0 (opaque)
+    a.mov_l_imm(1, 14)
+    a.mov_b_store(14, 0, 0x05)            # 0x5[SP] = 1 (ASCII)
+    a.mov_b_store(4, 0, 0x06)             # 0x6[SP] = 0
+    a.mov_l_ind(11, 14, 0x0C)             # rect_fm_att
+    a.mov_l_store(14, 0, 0x08)
+    a.mov_w_store(4, 0, 0x0C)
+    a.bsr_a(VA_DRAW_TEXT)
+    a.add_simm8(0x10, 0, 0)
+    a.label("fm_skip_att")
+
+    # 3) Centered compact frequency (101.2 MHz, size=3 digits + Font 4 "MHz")
+    a.cmp_imm(0, 12)
+    a.bne_b("fm_draw_freq")
+    a.mov_l_ind(7, 14, 0x940)
+    a.mov_l_ind(8, 15, 0x940)
+    a.cmp_reg(15, 14)
+    a.bne_b("fm_draw_freq")
+    a.movu_b_ind(7, 14, 0x95A)
+    a.movu_b_ind(8, 15, 0x95A)
+    a.and_imm(0xC0, 14)
+    a.and_imm(0xC0, 15)
+    a.cmp_reg(15, 14)
+    a.bne_b("fm_draw_freq")
+    a.bra_a("fm_skip_freq")
+
+    a.label("fm_draw_freq")
+    a.mov_l_imm(2, 1)
+    a.mov_l_ind(11, 2, 0x10)              # rect_fm_freq_band = (32, 168, 287, 201)
+    a.bsr_a(VA_FILL_RECT_THEME)
+    a.add_simm8(-0x10, 0, 0)              # [SP]=idx, 0x4..0xC[SP]=9B freq buf
+    a.mov_l_imm(0x20202020, 14)
+    a.mov_l_store(14, 0, 0x04)
+    a.mov_l_store(14, 0, 0x08)
+    a.mov_l_imm(0x20, 14)
+    a.mov_b_store(14, 0, 0x0C)
+    a.mov_l_ind(7, 1, 0x940)              # R1 = freq_hz
+    a.add_simm8(0x04, 0, 2)               # R2 = buf
+    a.bsr_a(VA_FMT_FREQ_HZ)
+    # Trim trailing zero (buf[5] == 0) and leading space (buf[0] == 0x20)
+    a.add_simm8(0x04, 0, 1)               # R1 = ptr
+    a.mov_l_imm(6, 4)                     # R4 = cnt (4..6)
+    a.movu_b_ind(0, 14, 0x09)             # buf[5]
+    a.cmp_imm(0, 14)
+    a.bne_b("fm_keep_tr0")
+    a.sub_imm(1, 4)
+    a.label("fm_keep_tr0")
+    a.movu_b_ind(0, 14, 0x04)             # buf[0]
+    a.cmp_imm(0x20, 14)
+    a.bne_b("fm_keep_sp0")
+    a.add_imm(1, 1)
+    a.sub_imm(1, 4)
+    a.label("fm_keep_sp0")
+    # idx = clamp(cnt - 4, 0, 2) stored at [SP]
+    a.mov_l_reg(4, 14)
+    a.sub_imm(4, 14)
+    a.cmp_imm(3, 14)
+    a.bltu_b("fm_idx_ok")
+    a.mov_l_imm(1, 14)
+    a.label("fm_idx_ok")
+    a.mov_l_store(14, 0, 0x00)            # save idx at [SP]
+    a.shll_imm(3, 14)
+    a.mov_l_ind(11, 15, 0x20)             # fm_freq_rects_va
+    a.add_reg(14, 15)                     # R15 = &fm_freq_rects[idx]
+    # Call VA_DRAW_FREQ_DIGITS(ptr=R1, size=3, blink_dot=R3, cnt=R4)
+    a.movu_b_ind(7, 3, 0x95A)
+    a.shlr_imm(6, 3)
+    a.and_imm(1, 3)
+    a.mov_l_imm(3, 2)                     # size = 3 (24x31 crisp Inter numerals)
+    a.add_simm8(-0x14, 0, 0)
+    a.mov_l_imm(0, 14)
+    a.mov_b_store(14, 0, 0x00)            # [SP] = 0
+    a.mov_l_store(14, 0, 0x04)            # 0x4[SP] = Ramp 0
+    a.mov_b_store(14, 0, 0x08)            # 0x8[SP] = 0 (opaque)
+    a.mov_l_store(15, 0, 0x0C)            # 0xC[SP] = freq_rect_ptr
+    a.mov_w_store(14, 0, 0x10)            # 0x10[SP] = 0
+    a.bsr_a(VA_DRAW_FREQ_DIGITS)
+    a.add_simm8(0x14, 0, 0)
+    # Draw "MHz" in Font 4 if freq != 0
+    a.mov_l_ind(7, 14, 0x940)
+    a.cmp_imm(0, 14)
+    a.beq_b("fm_skip_mhz")
+    a.mov_l_ind(0, 14, 0x00)              # idx
+    a.shll_imm(3, 14)
+    a.mov_l_ind(11, 15, 0x24)             # fm_mhz_rects_va
+    a.add_reg(14, 15)                     # R15 = &fm_mhz_rects[idx]
+    a.add_simm8(-0x10, 0, 0)
+    a.mov_l_imm(VA_STR_MHZ, 1)
+    a.mov_l_imm(3, 2)
+    a.mov_l_imm(4, 3)                     # Font 4 (27 px)
+    a.mov_l_imm(0, 4)
+    a.mov_l_store(4, 0, 0x00)             # Ramp 0
+    a.mov_b_store(4, 0, 0x04)             # opaque
+    a.mov_l_imm(1, 14)
+    a.mov_b_store(14, 0, 0x05)            # ASCII
+    a.mov_b_store(4, 0, 0x06)
+    a.mov_l_store(15, 0, 0x08)            # mhz_rect_ptr
+    a.mov_w_store(4, 0, 0x0C)
+    a.bsr_a(VA_DRAW_TEXT)
+    a.add_simm8(0x10, 0, 0)
+    a.label("fm_skip_mhz")
+    a.add_simm8(0x10, 0, 0)
+    a.label("fm_skip_freq")
+
+    # 4) Bottom region: Volume overlay (0x95D bit 7 == 1) OR 12-bar stepped signal meter
+    a.movu_b_ind(7, 14, 0x95D)
+    a.movu_b_ind(8, 15, 0x95D)
+    a.and_imm(0x80, 14)
+    a.and_imm(0x80, 15)
+    a.cmp_imm(0, 14)
+    a.beq_b("fm_mode_meter")
+
+    # Volume / bottom overlay active
+    a.cmp_imm(0, 12)
+    a.bne_b("fm_draw_vol")
+    a.cmp_reg(15, 14)
+    a.bne_b("fm_draw_vol")
+    a.movu_b_ind(7, 14, 0x95E)
+    a.movu_b_ind(8, 15, 0x95E)
+    a.cmp_reg(15, 14)
+    a.bne_b("fm_draw_vol")
+    a.movu_b_ind(7, 14, 0x95F)
+    a.movu_b_ind(8, 15, 0x95F)
+    a.cmp_reg(15, 14)
+    a.bne_b("fm_draw_vol")
+    a.bra_a("fm_exit")
+    a.label("fm_draw_vol")
+    a.mov_l_imm(2, 1)
+    a.mov_l_ind(11, 2, 0x14)              # rect_fm_bottom = (14, 202, 305, 255)
+    a.bsr_a(VA_FILL_RECT_THEME)
+    a.movu_b_ind(7, 14, 0x95E)
+    a.cmp_imm(0, 14)
+    a.bne_b("fm_chk_alt")
+    a.bsr_a(VA_FM_VOL_BAR)
+    a.bra_a("fm_exit")
+    a.label("fm_chk_alt")
+    a.cmp_imm(2, 14)
+    a.bne_b("fm_chk_alt_done")
+    a.bsr_a(VA_FM_ALT_BAR)
+    a.label("fm_chk_alt_done")
+    a.bra_a("fm_exit")
+
+    # Normal FM listening: 12-bar ascending stepped signal-level meter
+    a.label("fm_mode_meter")
+    a.cmp_reg(15, 14)                     # did volume overlay just close?
+    a.beq_b("fm_meter_no_vol_clr")
+    a.mov_l_imm(2, 1)
+    a.mov_l_ind(11, 2, 0x14)              # erase volume overlay area
+    a.bsr_a(VA_FILL_RECT_THEME)
+    a.mov_l_imm(1, 12)                    # force meter repaint
+    a.label("fm_meter_no_vol_clr")
+    a.cmp_imm(0, 12)
+    a.bne_b("fm_draw_meter")
+    a.movu_b_ind(7, 14, 0x95C)
+    a.movu_b_ind(8, 15, 0x95C)
+    a.cmp_reg(15, 14)
+    a.bne_b("fm_draw_meter")
+    a.bra_a("fm_exit")
+
+    a.label("fm_draw_meter")
+    # Compute active_bars (0..12) in R6 from 0x95C[R7]
+    a.mov_l_imm(0, 6)
+    a.movu_b_ind(7, 14, 0x95C)
+    a.mov_l_reg(14, 15)
+    a.and_imm(0x06, 15)
+    a.cmp_imm(0, 15)
+    a.beq_b("fm_bars_ready")
+    a.mov_l_reg(14, 15)
+    a.and_imm(0x08, 15)
+    a.cmp_imm(0, 15)
+    a.bne_b("fm_bars_ready")
+    a.shlr_imm(4, 14)
+    a.and_imm(0x0F, 14)
+    a.cmp_imm(12, 14)
+    a.bltu_b("fm_bars_clamp")
+    a.mov_l_imm(12, 14)
+    a.label("fm_bars_clamp")
+    a.mov_l_reg(14, 6)
+    a.label("fm_bars_ready")
+    # Pick theme bar colors: R8=active, R10=inactive
+    a.cmp_imm(0, 9)
+    a.bne_b("fm_cols_night")
+    a.mov_l_imm(0x0A4A, 8)                # Daylight active: deep teal #0c4a52
+    a.mov_l_imm(0xD73C, 10)               # Daylight inactive: pale mint #d6e6e4
+    a.bra_b("fm_cols_done")
+    a.label("fm_cols_night")
+    a.mov_l_imm(0xF524, 8)                # Night active: warm amber #f5a623
+    a.mov_l_imm(0x2922, 10)               # Night inactive: dim amber #2e2517
+    a.label("fm_cols_done")
+    # Loop R7 = bar index 0..11
+    a.mov_l_imm(0, 7)
+    a.label("fm_bar_loop")
+    a.mov_l_reg(7, 1)
+    a.mul_imm(14, 1)
+    a.add_simm8(78, 1, 1)                 # x0 = 78 + i * 14
+    a.mov_l_reg(7, 4)
+    a.shll_imm(1, 4)
+    a.add_imm(4, 4)                       # h = 4 + i * 2 (4..26)
+    a.mov_l_imm(250, 2)
+    a.sub_reg(4, 2)                       # y0 = 250 - h (bottom aligned at Y=249)
+    a.mov_l_imm(10, 3)                    # w = 10
+    a.mov_l_reg(8, 5)                     # assume active
+    a.cmp_reg(6, 7)                       # i < active_bars?
+    a.bltu_b("fm_bar_on")
+    a.mov_l_reg(10, 5)                    # inactive color
+    a.label("fm_bar_on")
+    a.bsr_a("fn_fill_fb_rect")
+    a.add_imm(1, 7)
+    a.cmp_imm(12, 7)
+    a.bltu_b("fm_bar_loop")
+    a.mov_l_ind(11, 1, 0x18)              # rect_fm_meter = (74, 218, 245, 251)
+    a.bsr_a(VA_DIRTY_RECT_MARK)
+
+    a.label("fm_exit")
+    a.rtsd(0x1C, 6, 12)
+
     return a.finish()
 
 
@@ -1219,11 +1838,12 @@ def build_beta4_native_overlay(
                 f"expected {site.expected_logical.hex()}, got {actual.hex()}"
             )
 
-    # 2. Render 11th Main Menu Tile + 4 full-screen 320x280 Native Stub Screens
+    # 2. Render 11th Main Menu Tile + 4 Native Stub Screens + Redesigned FM Radio Assets
     icon_rgb565, label_rgb565, tile_previews = render_tile11_assets(font_path)
     stub_rles, stub_previews = render_stub_screens(font_path, beta_label=beta_label)
+    fm_radio_rles, fm_pill_rles, fm_previews = render_fm_radio_assets(font_path)
 
-    # 3. Lay out .rodata + RGB565 assets at fixed offsets inside 0x1A1000..0x1DFFFF
+    # 3. Lay out .rodata + RGB565 assets at fixed offsets inside 0x1A1000..0x1EFFFF
     # (.text occupies 0x1A0000..0x1A0FFF, max 4 KiB)
     ro_offset = 0x1A1000
     ro_base_va = RX_FLASH_BASE + ro_offset
@@ -1249,10 +1869,47 @@ def build_beta4_native_overlay(
     icon_vas = [_alloc(buf, align=4) for buf in icon_rgb565]
     label_vas = [_alloc(buf, align=4) for buf in label_rgb565]
     stub_rle_vas = [_alloc(buf, align=4) for buf in stub_rles]
+    fm_radio_vas = [_alloc(buf, align=4) for buf in fm_radio_rles]
+    fm_pill_vas = [_alloc(buf, align=4) for buf in fm_pill_rles]
 
     tile11_icons_va = _alloc(b"".join(struct.pack(">I", va) for va in icon_vas))
     tile11_labels_va = _alloc(b"".join(struct.pack(">I", va) for va in label_vas))
     stub_rles_va = _alloc(b"".join(struct.pack(">I", va) for va in stub_rle_vas))
+    fm_radios_va = _alloc(b"".join(struct.pack(">I", va) for va in fm_radio_vas))
+    fm_pills_va = _alloc(b"".join(struct.pack(">I", va) for va in fm_pill_vas))
+
+    # FM Radio layout rects, "ATT" string & metadata pointer table
+    rect_fm_canvas_va = _alloc(struct.pack(">4H", 0, 24, 319, 279))
+    rect_fm_att_va = _alloc(struct.pack(">4H", 262, 27, 307, 48))
+    rect_fm_freq_band_va = _alloc(struct.pack(">4H", 32, 169, 287, 201))
+    rect_fm_bottom_va = _alloc(struct.pack(">4H", 14, 202, 305, 255))
+    rect_fm_meter_va = _alloc(struct.pack(">4H", 74, 220, 245, 253))
+    str_att_va = _alloc(b"ATT\x00")
+    fm_freq_rects_va = _alloc(
+        struct.pack(">4H", 91, 170, 178, 200)
+        + struct.pack(">4H", 79, 170, 190, 200)
+        + struct.pack(">4H", 67, 170, 202, 200)
+    )
+    fm_mhz_rects_va = _alloc(
+        struct.pack(">4H", 180, 176, 232, 201)
+        + struct.pack(">4H", 192, 176, 244, 201)
+        + struct.pack(">4H", 204, 176, 256, 201)
+    )
+    fm_meta_va = _alloc(
+        struct.pack(
+            ">10I",
+            fm_radios_va,
+            fm_pills_va,
+            rect_fm_canvas_va,
+            rect_fm_att_va,
+            rect_fm_freq_band_va,
+            rect_fm_bottom_va,
+            rect_fm_meter_va,
+            str_att_va,
+            fm_freq_rects_va,
+            fm_mhz_rects_va,
+        )
+    )
 
     while len(ro) % 4:
         ro.append(0xFF)
@@ -1266,6 +1923,7 @@ def build_beta4_native_overlay(
         tile11_icons_va=tile11_icons_va,
         tile11_labels_va=tile11_labels_va,
         stub_rles_va=stub_rles_va,
+        fm_meta_va=fm_meta_va,
     )
     if len(text_logical) > (ro_offset - NATIVE_FLASH_OFFSET):
         raise ValueError(f"Native .text ({len(text_logical)} B) overflowed 4 KiB code slot")
@@ -1316,7 +1974,7 @@ def build_beta4_native_overlay(
     audit = {
         "schema": 1,
         "release": release,
-        "safe_mode_key": "BACK (key_code 0x0E at boot)",
+        "safe_mode_key": "SQL (key_code 0x01 / 0x0004BE1E bit 0 at boot)",
         "ram_control_block": f"0x{MOD_RAM_BASE:08x}..0x{MOD_RAM_BASE + 0x1f:08x}",
         "flash_text_va": f"0x{NATIVE_FLASH_VA:08x}",
         "flash_text_size": len(text_logical),
@@ -1324,9 +1982,11 @@ def build_beta4_native_overlay(
         "flash_rodata_size": len(ro),
         "flash_total_end": f"0x{total_end:06x}",
         "stub_rle_sizes": [len(r) for r in stub_rles],
+        "fm_radio_rle_sizes": [len(r) for r in fm_radio_rles],
+        "fm_pill_rle_sizes": [len(r) for r in fm_pill_rles],
         "symbols": {k: f"0x{v:08x}" for k, v in sorted(symbols.items())},
         "hooks": hook_records,
         "component1_sha256": digest(bytes(raw_out)),
     }
-    previews = {"tile11": tile_previews, "stub_screens": stub_previews}
+    previews = {"tile11": tile_previews, "stub_screens": stub_previews, "fm_radio_screens": fm_previews}
     return bytes(raw_out), audit, previews
