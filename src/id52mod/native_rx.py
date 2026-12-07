@@ -17,6 +17,8 @@ import struct
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 from .beta5_assets import (
+    ESSENTIALS_LIST_ITEMS,
+    MAIN_MENU_LIST_ITEMS,
     RGB565_FM_DAY_BAR_OFF,
     RGB565_FM_DAY_BAR_ON,
     RGB565_FM_DAY_CONSOLE,
@@ -27,14 +29,28 @@ from .beta5_assets import (
     RGB565_FM_NIGHT_CONSOLE,
     RGB565_HUB_SEL_DAY,
     RGB565_HUB_SEL_NIGHT,
+    RGB565_LIST_BG_DAY,
+    RGB565_LIST_BG_NIGHT,
+    RGB565_LIST_DIV_DAY,
+    RGB565_LIST_DIV_NIGHT,
+    RGB565_LIST_FTR_DAY,
+    RGB565_LIST_FTR_NIGHT,
+    RGB565_LIST_HDR_DAY,
+    RGB565_LIST_HDR_NIGHT,
+    RGB565_LIST_SEL_DAY,
+    RGB565_LIST_SEL_NIGHT,
+    RGB565_LIST_TRK_DAY,
+    RGB565_LIST_TRK_NIGHT,
     RGB565_SM_PEAK_DAY,
     RGB565_SM_PEAK_NIGHT,
     render_essentials_hub_and_pages,
     render_fm_radio_beta5_assets,
+    render_list_icons_beta5,
 )
 from .container import digest
 from .rx_toolkit import RX_FLASH_BASE, word_swap_rx_be, word_unswap_rx_be
 from .ui_artwork import rgb565
+from .ui_labels import encode_prefixed_ui_string
 
 
 # ---------------------------------------------------------------------------
@@ -56,9 +72,12 @@ MOD_OFF_BOOT_WIN = 0x06     # u8: 1=armed during boot until first key press
 MOD_OFF_BOOT_KEY = 0x07     # u8: diagnostic first key code observed at boot
 MOD_OFF_FLAGS = 0x08        # u8: bit0=native hooks active
 MOD_OFF_REDRAW_MM = 0x09    # u8: 1=force full Main Menu redraw on return from stub
-MOD_OFF_SUB_PAGE = 0x0A     # u8: 0=2x2 Essentials Hub, 1=Battery, 2=S-Meter, 3=FM Radio, 4=Scope
-MOD_OFF_HUB_SEL = 0x0B      # u8: 0..3 selected icon tile in 2x2 Essentials Hub
-MOD_OFF_OPT_SEL = 0x0C      # u8: 0..2 selected option row in active module page
+MOD_OFF_SUB_PAGE = 0x0A     # u8: 0=Essentials List, 1=Battery, 2=S-Meter, 3=FM Radio, 4=Scope, 5=Profiles, 6=About
+MOD_OFF_HUB_SEL = 0x0B      # u8: 0..8 selected item in 9-item Essentials List
+MOD_OFF_OPT_SEL = 0x0C      # u8: 0..3 selected option row in active module/profile page
+MOD_OFF_HUB_TOP = 0x0D      # u8: 0..3 scroll top of 9-item Essentials List (6 visible)
+MOD_OFF_MM_TOP = 0x0E       # u8: 0..5 scroll top of 11-item Main Menu List (6 visible)
+MOD_OFF_MM_DRAWN = 0x0F     # u8: last drawn Main Menu List signature (init 0xFF)
 MOD_OFF_BATT_DV = 0x10      # u8: live factory-calibrated battery decivolts (82 = 8.2V)
 MOD_OFF_BATT_MIN = 0x11     # u8: session minimum decivolts (init 0xFF)
 MOD_OFF_BATT_MAX = 0x12     # u8: session maximum decivolts (init 0x00)
@@ -73,6 +92,8 @@ MOD_OFF_CFG_FM_UI = 0x1A      # u8: FM Radio Mode custom retro UI (1=ON, 0=OFF)
 MOD_OFF_CFG_FM_BAND = 0x1B    # u8: FM Radio dial scale (0=88-108, 1=76-108)
 MOD_OFF_CFG_SCOPE_DAY = 0x1C  # u8: Daylight light waterfall backdrop (1=ON, 0=OFF)
 MOD_OFF_CFG_SCOPE_PILL = 0x1D # u8: Dual-Watch opaque edge-freq pills (1=ON, 0=OFF)
+MOD_OFF_CFG_MM_LIST = 0x1E    # u8: Main Menu style (1=Scrollable List, 0=3x3 Grid)
+MOD_OFF_CFG_QM_THEME = 0x1F   # u8: Show <<Theme: Day/Night>> in stock [QUICK] menu (1=ON, 0=OFF)
 MOD_OFF_SM_A_CURR = 0x20      # u8: VFO A live S-meter segments (0..14)
 MOD_OFF_SM_A_PEAK = 0x21      # u8: VFO A peak-hold segments (0..14)
 MOD_OFF_SM_A_TMR = 0x22       # u8: VFO A peak-hold decay timer
@@ -80,6 +101,9 @@ MOD_OFF_SM_B_CURR = 0x24      # u8: VFO B live S-meter segments (0..14)
 MOD_OFF_SM_B_PEAK = 0x25      # u8: VFO B peak-hold segments (0..14)
 MOD_OFF_SM_B_TMR = 0x26       # u8: VFO B peak-hold decay timer
 MOD_OFF_SM_LIVE_SIG = 0x28    # u16 BE: lossless 4x4-bit packed S-Meter live signature (init 0xFFFF)
+MOD_OFF_PROFILE_IDX = 0x2A    # u8: active Radio Profile preset index (0..3)
+MOD_OFF_SM_RX_PREV = 0x2B     # u8: previous RX carrier state for hit edge detection
+MOD_OFF_SM_RX_HITS = 0x2C     # u16 BE: session RX hit counter (0..999)
 
 # Verified 1.27 firmware addresses & constants
 VA_BOOT_INIT_CALL = 0xFFE00457      # stock: BSR.A 0xFFEB73B0 (4 B)
@@ -173,6 +197,57 @@ VA_BLIT_RGB565 = 0xFFF1023D         # blit_rgb565(h=R1, w=R2, xy_ptr=R3, rgb565_
 
 MOD_LEAF_ID = 0x01FF
 MOD_ICON_ID = 0x0B  # 11
+MOD_QM_THEME_ID = 0x01FE
+
+# Verified 1.27 Language, Channel-Name Editor & Quick Menu addresses
+VA_RAM_DISP_LANG = 0x0003D683       # Display Language (0=EN, 1=RU/JP slot)
+VA_RAM_SYS_LANG = 0x0003D684        # System Language (0=EN, 1=RU/JP slot)
+VA_RAM_BG_COLOR = 0x0003D686        # Background Color (0=Black/Night, 1=White/Daylight)
+
+VA_LANG_HIDE_HOOK = 0xFFE7606D      # stock: CMP #0xd1,R14; BNE.W 0xffe75fc2 (6 B)
+VA_LANG_HIDE_NOT_D1 = 0xFFE75FC2
+VA_LANG_HIDE_CONT = 0xFFE76073
+VA_LANG_HIDE_RET = 0xFFE760A1
+
+VA_LANG_EFF_HOOK = 0xFFE7738A       # stock: MOV.L #0x3BBD4,R14 (6 B)
+VA_LANG_EFF_CONT = 0xFFE77390
+
+VA_EDITOR_LANG_HOOK = 0xFFEA36CA    # stock: BSR.A 0xFFE77343 (4 B)
+VA_GET_SYS_LANG = 0xFFE77343
+
+VA_QM1_VIS_HOOK = 0xFFE945E5        # stock: PUSHM R6-R12; MOV.L R1,R6 (4 B)
+VA_QM1_VIS_CONT = 0xFFE945E9
+VA_QM2_VIS_HOOK = 0xFFE947A8        # stock: PUSHM R6-R7; MOV.L #0xFFE09572,R14 (8 B)
+VA_QM2_VIS_CONT = 0xFFE947B0
+VA_QM_EXEC_HOOK = 0xFFE92BD3        # stock: MOV.L R7,R1; MUL #0x3C,R1; ADD R6,R1 (7 B)
+VA_QM_EXEC_CONT = 0xFFE92BDA
+VA_QM_EXEC_DONE = 0xFFE92BFA
+VA_QM_CLOSE = 0xFFE92487
+VA_QM_DRAW_HOOK = 0xFFF2A0D3        # stock: MOVU.B 0x3[R8],R2; MUL #0x3C,R14; ADD R14,R1 (8 B)
+VA_QM_DRAW_CONT = 0xFFF2A0DB
+VA_QM_DRAW_DEREF = 0xFFF2A0E4
+
+# Verified 1.27 code-immediate Japanese strings in MR/MW Memory Write & Memory Group screens
+# Every entry is strictly inside the lang==1 (Japanese) branch: MOV.L #stock_va, R<reg> (FB <reg>2 <imm32>)
+MR_MW_CODE_JP_SITES: tuple[tuple[int, int, int, str], ...] = (
+    (0xFFE79760, 2, 0xFFE533D6, "(Без группы)"),
+    (0xFFE7AC59, 2, 0xFFE533D6, "(Без группы)"),
+    (0xFFE7ED75, 2, 0xFFE533D6, "(Без группы)"),
+    (0xFFE7AC2D, 2, 0xFFE533F0, "Память"),
+    (0xFFE7AC7E, 7, 0xFFE533FF, "Группа"),
+    (0xFFE7AD91, 14, 0xFFE53414, "Куда"),
+    (0xFFE7C928, 14, 0xFFE53414, "Куда"),
+    (0xFFE7B09C, 2, 0xFFE53427, "-- Без имени --"),
+    (0xFFE7BFEE, 2, 0xFFE53457, "Последн.(MAIN)"),
+    (0xFFE7BFCD, 2, 0xFFE53462, "Последний"),
+    (0xFFE7C825, 8, 0xFFE53499, "Радио-группа"),
+    (0xFFE7ED1A, 2, 0xFFE534B0, "Прием"),
+    (0xFFE7ED54, 2, 0xFFE534C2, "Вся память"),
+    (0xFFEA2818, 11, 0xFFE53EC5, "Все"),
+    (0xFFEA2937, 4, 0xFFE53ED7, "<<В конец>>"),
+    (0xFFEA2BEB, 11, 0xFFE53ED7, "<<В конец>>"),
+    (0xFFEA2E71, 1, 0xFFE53F36, "Список групп"),
+)
 
 
 # ---------------------------------------------------------------------------
@@ -1158,6 +1233,55 @@ BETA4_HOOK_SITES: tuple[HookSite, ...] = (
         "fn_draw_tile11",
         "bra",
     ),
+    HookSite(
+        "lang_hide_disp",
+        VA_LANG_HIDE_HOOK,
+        bytes.fromhex("75 5e d1 3b 52 ff"),  # CMP #0xd1,R14; BNE.W 0xffe75fc2
+        "fn_lang_hide_disp",
+        "bra",
+    ),
+    HookSite(
+        "lang_eff_sync",
+        VA_LANG_EFF_HOOK,
+        bytes.fromhex("fb e2 d4 bb 03 00"),  # MOV.L #0x3BBD4,R14
+        "fn_lang_eff_sync",
+        "bra",
+    ),
+    HookSite(
+        "editor_force_en",
+        VA_EDITOR_LANG_HOOK,
+        bytes.fromhex("05 79 3c fd"),  # BSR.A 0xFFE77343
+        "fn_editor_force_en",
+        "bsr",
+    ),
+    HookSite(
+        "qm1_vis_theme",
+        VA_QM1_VIS_HOOK,
+        bytes.fromhex("6e 6c ef 16"),  # PUSHM R6-R12; MOV.L R1,R6
+        "fn_qm1_vis",
+        "bra",
+    ),
+    HookSite(
+        "qm2_vis_theme",
+        VA_QM2_VIS_HOOK,
+        bytes.fromhex("6e 67 fb e2 72 95 e0 ff"),  # PUSHM R6-R7; MOV.L #0xFFE09572,R14
+        "fn_qm2_vis",
+        "bra",
+    ),
+    HookSite(
+        "qm_exec_theme",
+        VA_QM_EXEC_HOOK,
+        bytes.fromhex("ef 71 75 11 3c 4b 61"),  # MOV.L R7,R1; MUL #0x3C,R1; ADD R6,R1
+        "fn_qm_exec",
+        "bra",
+    ),
+    HookSite(
+        "qm_draw_theme",
+        VA_QM_DRAW_HOOK,
+        bytes.fromhex("59 82 03 75 1e 3c 4b e1"),  # MOVU.B 0x3[R8],R2; MUL #0x3C,R14; ADD R14,R1
+        "fn_qm_draw",
+        "bra",
+    ),
 )
 
 # 4 x 11 Main Menu 3x3 + Page-2 transition table (dir: 0=DOWN, 1=UP, 2=LEFT, 3=RIGHT)
@@ -1183,11 +1307,12 @@ def _assemble_beta4_code(
     stub_rles_va: int,
     ess_meta_va: int,
     fm_meta_va: int,
+    list_meta_va: int,
 ) -> tuple[bytes, dict[str, int]]:
-    """Assemble all Beta 5 RXv2 handlers at NATIVE_FLASH_VA (0xFFFA0000)."""
+    """Assemble all Beta 5 Final RXv2 handlers at NATIVE_FLASH_VA (0xFFFA0000)."""
     a = RxAsm(NATIVE_FLASH_VA)
 
-    # 1. fn_boot_init: initialize 0x0005F000 control block & Beta 5 Essentials defaults
+    # 1. fn_boot_init: initialize 0x0005F000 control block & Beta 5 Final Essentials defaults
     a.label("fn_boot_init")
     a.mov_l_imm(MOD_RAM_BASE, 14)
     a.mov_l_imm(MOD_RAM_MAGIC, 15)
@@ -1197,9 +1322,11 @@ def _assemble_beta4_code(
     a.mov_b_store(15, 14, MOD_OFF_STUB_OPEN)  # stub_open = 0
     a.mov_b_store(15, 14, MOD_OFF_BOOT_KEY)   # boot_key = 0
     a.mov_b_store(15, 14, MOD_OFF_REDRAW_MM)  # need_mm_redraw = 0
-    a.mov_b_store(15, 14, MOD_OFF_SUB_PAGE)   # sub_page = 0 (2x2 Icon Hub)
+    a.mov_b_store(15, 14, MOD_OFF_SUB_PAGE)   # sub_page = 0 (Essentials List)
     a.mov_b_store(15, 14, MOD_OFF_HUB_SEL)    # hub_sel = 0
     a.mov_b_store(15, 14, MOD_OFF_OPT_SEL)    # opt_sel = 0
+    a.mov_b_store(15, 14, MOD_OFF_HUB_TOP)    # hub_top = 0
+    a.mov_b_store(15, 14, MOD_OFF_MM_TOP)     # mm_top = 0
     a.mov_b_store(15, 14, MOD_OFF_BATT_DV)    # batt_dv = 0
     a.mov_b_store(15, 14, MOD_OFF_BATT_MAX)   # batt_max = 0
     a.mov_b_store(15, 14, MOD_OFF_CFG_BATT_RATE)  # batt_rate = 0 (Live)
@@ -1211,10 +1338,14 @@ def _assemble_beta4_code(
     a.mov_b_store(15, 14, MOD_OFF_SM_B_CURR)
     a.mov_b_store(15, 14, MOD_OFF_SM_B_PEAK)
     a.mov_b_store(15, 14, MOD_OFF_SM_B_TMR)
+    a.mov_b_store(15, 14, MOD_OFF_PROFILE_IDX)    # profile_idx = 0
+    a.mov_b_store(15, 14, MOD_OFF_SM_RX_PREV)     # rx_prev = 0
+    a.mov_w_store(15, 14, MOD_OFF_SM_RX_HITS)     # rx_hits = 0
     a.mov_l_imm(0xFFFF, 15)
     a.mov_w_store(15, 14, MOD_OFF_SM_LIVE_SIG)    # sm_live_sig = 0xFFFF (unseen)
     a.mov_l_imm(0xFF, 15)
-    a.mov_b_store(15, 14, MOD_OFF_BATT_MIN)   # batt_min = 0xFF (unseen)
+    a.mov_b_store(15, 14, MOD_OFF_BATT_MIN)       # batt_min = 0xFF (unseen)
+    a.mov_b_store(15, 14, MOD_OFF_MM_DRAWN)       # mm_drawn = 0xFF (unseen)
     a.mov_l_imm(0xFE, 15)
     a.mov_b_store(15, 14, MOD_OFF_BATT_DRAWN)     # batt_drawn = 0xFE
     a.mov_b_store(15, 14, MOD_OFF_HUB_BATT_SIG)   # hub_sig = 0xFE
@@ -1227,7 +1358,222 @@ def _assemble_beta4_code(
     a.mov_b_store(15, 14, MOD_OFF_CFG_FM_UI)      # FM Radio Mode retro UI = ON
     a.mov_b_store(15, 14, MOD_OFF_CFG_SCOPE_DAY)  # Daylight light waterfall = ON
     a.mov_b_store(15, 14, MOD_OFF_CFG_SCOPE_PILL) # Dual-Watch edge pills = ON
+    a.mov_b_store(15, 14, MOD_OFF_CFG_MM_LIST)    # Main Menu Scrollable List = ON
+    a.mov_b_store(15, 14, MOD_OFF_CFG_QM_THEME)   # Quick Menu Theme Switch = ON
     a.bra_a(VA_STOCK_PRE_RTOS_INIT)
+
+    # 1b. fn_lang_hide_disp (0xFFE7606D): hide redundant Display Language (0xd1) in Normal Mode
+    a.align(4)
+    a.label("fn_lang_hide_disp")
+    a.cmp_imm(0xD1, 14)
+    a.bne_b("lhd_not_d1")
+    a.mov_l_imm(MOD_RAM_BASE, 15)
+    a.movu_b_ind(15, 15, MOD_OFF_SAFE_MODE)
+    a.cmp_imm(0, 15)
+    a.bne_b("lhd_stock_d1")
+    a.mov_l_imm(1, 1)                     # return 1 = hidden!
+    a.bra_a(VA_LANG_HIDE_RET)
+    a.label("lhd_stock_d1")
+    a.bra_a(VA_LANG_HIDE_CONT)
+    a.label("lhd_not_d1")
+    a.bra_a(VA_LANG_HIDE_NOT_D1)
+
+    # 1c. fn_lang_eff_sync (0xFFE7738A): unified 1-click Language setting (returns RAM 0x3D684 & syncs 0x3D683)
+    a.align(4)
+    a.label("fn_lang_eff_sync")
+    a.mov_l_imm(MOD_RAM_BASE, 14)
+    a.movu_b_ind(14, 15, MOD_OFF_SAFE_MODE)
+    a.cmp_imm(0, 15)
+    a.bne_b("les_stock")
+    a.mov_l_imm(VA_RAM_SYS_LANG, 14)
+    a.movu_b_ind(14, 1)                   # R1 = System Language (0=EN, 1=RU)
+    a.mov_l_imm(VA_RAM_DISP_LANG, 14)
+    a.mov_b_store(1, 14)                  # keep Display Language synced for stock callers
+    a.rts()
+    a.label("les_stock")
+    a.mov_l_imm(VA_SETTINGS_BASE, 14)
+    a.bra_a(VA_LANG_EFF_CONT)
+
+    # 1d. fn_editor_force_en (0xFFEA36CA): force Channel Name editor to open in English ABC (zero Kanji/Kana)
+    a.align(4)
+    a.label("fn_editor_force_en")
+    a.mov_l_imm(MOD_RAM_BASE, 14)
+    a.movu_b_ind(14, 15, MOD_OFF_SAFE_MODE)
+    a.cmp_imm(0, 15)
+    a.bne_b("efe_stock")
+    a.mov_l_imm(0, 1)                     # 0 -> stock 0xFFEA36DC selects mode 2 (ABC/abc/123/!"#)
+    a.rts()
+    a.label("efe_stock")
+    a.bra_a(VA_GET_SYS_LANG)
+
+    # 1e. fn_qm1_vis (0xFFE945E5): VFO/MR [QUICK] visibility — index 0 is <<Theme: Day/Night>>
+    a.align(4)
+    a.label("fn_qm1_vis")
+    a.cmp_imm(0, 1)
+    a.bne_b("qm1_stock")
+    a.mov_l_imm(MOD_RAM_BASE, 14)
+    a.movu_b_ind(14, 15, MOD_OFF_SAFE_MODE)
+    a.cmp_imm(0, 15)
+    a.bne_b("qm1_hide")
+    a.movu_b_ind(14, 15, MOD_OFF_CFG_QM_THEME)
+    a.cmp_imm(0, 15)
+    a.beq_b("qm1_hide")
+    a.mov_l_imm(0, 1)                     # 0 = VISIBLE at top of [QUICK]
+    a.rts()
+    a.label("qm1_hide")
+    a.mov_l_imm(1, 1)                     # 1 = HIDDEN (100% stock in Safe Mode or when disabled)
+    a.rts()
+    a.label("qm1_stock")
+    a.sub_imm(1, 1)                       # map ext index 1..32 -> stock index 0..31
+    a.pushm(6, 12)
+    a.mov_l_reg(1, 6)
+    a.bra_a(VA_QM1_VIS_CONT)
+
+    # 1f. fn_qm2_vis (0xFFE947A8): DR [QUICK] visibility — index 0 is <<Theme: Day/Night>>
+    a.align(4)
+    a.label("fn_qm2_vis")
+    a.cmp_imm(0, 1)
+    a.bne_b("qm2_stock")
+    a.mov_l_imm(MOD_RAM_BASE, 14)
+    a.movu_b_ind(14, 15, MOD_OFF_SAFE_MODE)
+    a.cmp_imm(0, 15)
+    a.bne_b("qm2_hide")
+    a.movu_b_ind(14, 15, MOD_OFF_CFG_QM_THEME)
+    a.cmp_imm(0, 15)
+    a.beq_b("qm2_hide")
+    a.mov_l_imm(0, 1)
+    a.rts()
+    a.label("qm2_hide")
+    a.mov_l_imm(1, 1)
+    a.rts()
+    a.label("qm2_stock")
+    a.sub_imm(1, 1)                       # map ext index 1..25 -> stock index 0..24
+    a.pushm(6, 7)
+    a.mov_l_imm(0xFFE09572, 14)
+    a.bra_a(VA_QM2_VIS_CONT)
+
+    # 1g. fn_qm_exec (0xFFE92BD3): execute <<Theme: Day/Night>> (MOD_QM_THEME_ID = 0x01FE)
+    a.align(4)
+    a.label("fn_qm_exec")
+    a.cmp_imm(MOD_QM_THEME_ID, 7)
+    a.bne_b("qme_stock")
+    # Flip Background Color (0=Night <-> 1=Daylight), close Quick Menu, trigger instant full redraw!
+    a.mov_l_imm(VA_RAM_BG_COLOR, 14)
+    a.movu_b_ind(14, 15)
+    a.mov_l_imm(1, 1)
+    a.sub_reg(15, 1)
+    a.and_imm(1, 1)
+    a.mov_b_store(1, 14)
+    a.bsr_a(VA_QM_CLOSE)
+    a.bsr_a(VA_REQ_REDRAW)
+    a.mov_l_imm(5, 14)
+    a.mov_b_store(14, 0, 3)               # 0x3[SP] = 5 (stock Quick Menu done code)
+    a.bra_a(VA_QM_EXEC_DONE)
+    a.label("qme_stock")
+    a.mov_l_reg(7, 1)
+    a.mul_imm(0x3C, 1)
+    a.add_reg(6, 1)
+    a.bra_a(VA_QM_EXEC_CONT)
+
+    # 1h. fn_qm_draw (0xFFF2A0D3): draw dynamic label for MOD_QM_THEME_ID (0x01FE)
+    a.align(4)
+    a.label("fn_qm_draw")
+    a.cmp_imm(MOD_QM_THEME_ID, 14)
+    a.bne_b("qmd_stock")
+    # idx = (lang & 1) * 2 + (bg_color & 1): 0=Daylight(when Night), 1=Night(when Day), 2=Светлая, 3=Темная
+    a.movu_b_ind(8, 2, 3)                 # 0x3[R8] = lang (0=EN, 1=RU)
+    a.and_imm(1, 2)
+    a.shll_imm(1, 2)
+    a.mov_l_imm(VA_RAM_BG_COLOR, 14)
+    a.movu_b_ind(14, 14)
+    a.and_imm(1, 14)
+    a.add_reg(2, 14)
+    a.shll_imm(2, 14)
+    a.mov_l_imm(list_meta_va, 1)
+    a.mov_l_ind(1, 1, 0x24)               # qm_theme_ptrs_va
+    a.add_reg(1, 14)                      # R14 = &qm_theme_ptrs[idx]
+    a.bra_a(VA_QM_DRAW_DEREF)             # stock 0xFFF2A0E4: MOV.L [R14], R14
+    a.label("qmd_stock")
+    a.movu_b_ind(8, 2, 3)
+    a.mul_imm(0x3C, 14)
+    a.add_reg(14, 1)
+    a.bra_a(VA_QM_DRAW_CONT)
+
+    # 1i. Helper: fn_apply_profile(R1=prof_idx 0..3) — 1-tap non-TX Radio Profile presets
+    # 0=Daylight Field, 1=Night Stealth, 2=Bench Monitor, 3=Classic Minimal
+    a.align(4)
+    a.label("fn_apply_profile")
+    a.mov_l_imm(MOD_RAM_BASE, 14)
+    a.and_imm(3, 1)
+    a.mov_b_store(1, 14, MOD_OFF_PROFILE_IDX)
+    a.mov_l_imm(0xFE, 15)
+    a.mov_b_store(15, 14, MOD_OFF_BATT_DRAWN)
+    a.mov_l_imm(0xFF, 15)
+    a.mov_b_store(15, 14, MOD_OFF_MM_DRAWN)
+    a.mov_l_imm(VA_RAM_BG_COLOR, 2)
+    a.cmp_imm(0, 1)
+    a.bne_b("prof_chk1")
+    # Profile 0: Daylight Field (Daylight theme, Batt Live, S-Meter 3s, FM Retro, Light WF, List Menu)
+    a.mov_l_imm(1, 15)
+    a.mov_b_store(15, 2)                  # bg = 1 (Daylight)
+    a.mov_b_store(15, 14, MOD_OFF_CFG_BATT_BAR)
+    a.mov_b_store(15, 14, MOD_OFF_CFG_SMETER_EN)
+    a.mov_b_store(15, 14, MOD_OFF_CFG_SMETER_DEC)  # 3s
+    a.mov_b_store(15, 14, MOD_OFF_CFG_FM_UI)
+    a.mov_b_store(15, 14, MOD_OFF_CFG_SCOPE_DAY)
+    a.mov_b_store(15, 14, MOD_OFF_CFG_SCOPE_PILL)
+    a.mov_b_store(15, 14, MOD_OFF_CFG_MM_LIST)
+    a.mov_b_store(15, 14, MOD_OFF_CFG_QM_THEME)
+    a.mov_l_imm(0, 15)
+    a.mov_b_store(15, 14, MOD_OFF_CFG_BATT_RATE)   # Live
+    a.rts()
+    a.label("prof_chk1")
+    a.cmp_imm(1, 1)
+    a.bne_b("prof_chk2")
+    # Profile 1: Night Stealth (Night theme, Batt 10s, S-Meter 3s, FM Retro, List Menu)
+    a.mov_l_imm(0, 15)
+    a.mov_b_store(15, 2)                  # bg = 0 (Night)
+    a.mov_l_imm(1, 15)
+    a.mov_b_store(15, 14, MOD_OFF_CFG_BATT_BAR)
+    a.mov_b_store(15, 14, MOD_OFF_CFG_BATT_RATE)   # 10s
+    a.mov_b_store(15, 14, MOD_OFF_CFG_SMETER_EN)
+    a.mov_b_store(15, 14, MOD_OFF_CFG_SMETER_DEC)  # 3s
+    a.mov_b_store(15, 14, MOD_OFF_CFG_FM_UI)
+    a.mov_b_store(15, 14, MOD_OFF_CFG_SCOPE_DAY)
+    a.mov_b_store(15, 14, MOD_OFF_CFG_SCOPE_PILL)
+    a.mov_b_store(15, 14, MOD_OFF_CFG_MM_LIST)
+    a.mov_b_store(15, 14, MOD_OFF_CFG_QM_THEME)
+    a.rts()
+    a.label("prof_chk2")
+    a.cmp_imm(2, 1)
+    a.bne_b("prof_3")
+    # Profile 2: Bench Monitor (Daylight, Batt Live, S-Meter HOLD, DW Pills ON, List Menu)
+    a.mov_l_imm(1, 15)
+    a.mov_b_store(15, 2)                  # bg = 1 (Daylight)
+    a.mov_b_store(15, 14, MOD_OFF_CFG_BATT_BAR)
+    a.mov_b_store(15, 14, MOD_OFF_CFG_SMETER_EN)
+    a.mov_b_store(15, 14, MOD_OFF_CFG_FM_UI)
+    a.mov_b_store(15, 14, MOD_OFF_CFG_SCOPE_DAY)
+    a.mov_b_store(15, 14, MOD_OFF_CFG_SCOPE_PILL)
+    a.mov_b_store(15, 14, MOD_OFF_CFG_MM_LIST)
+    a.mov_b_store(15, 14, MOD_OFF_CFG_QM_THEME)
+    a.mov_l_imm(0, 15)
+    a.mov_b_store(15, 14, MOD_OFF_CFG_BATT_RATE)   # Live
+    a.mov_l_imm(2, 15)
+    a.mov_b_store(15, 14, MOD_OFF_CFG_SMETER_DEC)  # HOLD
+    a.rts()
+    a.label("prof_3")
+    # Profile 3: Classic Minimal (Batt bar OFF, S-Meter Peak OFF, Stock FM, 3x3 Grid)
+    a.mov_l_imm(0, 15)
+    a.mov_b_store(15, 14, MOD_OFF_CFG_BATT_BAR)
+    a.mov_b_store(15, 14, MOD_OFF_CFG_SMETER_EN)
+    a.mov_b_store(15, 14, MOD_OFF_CFG_FM_UI)
+    a.mov_b_store(15, 14, MOD_OFF_CFG_SCOPE_DAY)
+    a.mov_b_store(15, 14, MOD_OFF_CFG_SCOPE_PILL)
+    a.mov_b_store(15, 14, MOD_OFF_CFG_MM_LIST)     # Classic 3x3 Grid
+    a.mov_l_imm(1, 15)
+    a.mov_b_store(15, 14, MOD_OFF_CFG_QM_THEME)    # keep Quick Theme available
+    a.rts()
 
     # 2a. fn_key_boot_sql: latch safe_mode=1 if physical [SQL] (0x0004BE1E bit 0) is held at power-on.
     a.align(4)
@@ -1405,7 +1751,44 @@ def _assemble_beta4_code(
     a.add_imm(0x0C, 7)
     a.rts()
 
-    # 6a. Helper: fn_essentials_toggle_opt() — toggles/cycles the currently selected option on SUB_PAGE 1..4
+    # 6a0. Helper: fn_ess_toggle_inline(R1=hub_sel 0..2) — instant 1-tap toggles on Essentials List rows 0..2
+    a.align(4)
+    a.label("fn_ess_toggle_inline")
+    a.mov_l_imm(MOD_RAM_BASE, 14)
+    a.cmp_imm(0, 1)
+    a.bne_b("eti_chk1")
+    # Row 0: Theme Daylight (1) <-> Night (0) in stock VA_RAM_BG_COLOR (0x0003D686)
+    a.mov_l_imm(VA_RAM_BG_COLOR, 15)
+    a.movu_b_ind(15, 2)
+    a.mov_l_imm(1, 3)
+    a.sub_reg(2, 3)
+    a.and_imm(1, 3)
+    a.mov_b_store(3, 15)
+    a.mov_l_imm(0xFF, 3)
+    a.mov_b_store(3, 14, MOD_OFF_MM_DRAWN)
+    a.rts()
+    a.label("eti_chk1")
+    a.cmp_imm(1, 1)
+    a.bne_b("eti_row2")
+    # Row 1: Main Menu Style (1=List <-> 0=Grid)
+    a.movu_b_ind(14, 2, MOD_OFF_CFG_MM_LIST)
+    a.mov_l_imm(1, 3)
+    a.sub_reg(2, 3)
+    a.and_imm(1, 3)
+    a.mov_b_store(3, 14, MOD_OFF_CFG_MM_LIST)
+    a.mov_l_imm(0xFF, 3)
+    a.mov_b_store(3, 14, MOD_OFF_MM_DRAWN)
+    a.rts()
+    a.label("eti_row2")
+    # Row 2: Quick Menu Theme Switch (1=ON <-> 0=OFF)
+    a.movu_b_ind(14, 2, MOD_OFF_CFG_QM_THEME)
+    a.mov_l_imm(1, 3)
+    a.sub_reg(2, 3)
+    a.and_imm(1, 3)
+    a.mov_b_store(3, 14, MOD_OFF_CFG_QM_THEME)
+    a.rts()
+
+    # 6a. Helper: fn_essentials_toggle_opt() — toggles/cycles the currently selected option on SUB_PAGE 1..5
     a.align(4)
     a.label("fn_essentials_toggle_opt")
     a.mov_l_imm(MOD_RAM_BASE, 14)
@@ -1497,6 +1880,8 @@ def _assemble_beta4_code(
 
     # Page 4: Scope & Display (0=Daylight waterfall ON/OFF, 1=Dual-Watch edge pills ON/OFF)
     a.label("tog_chk_p4")
+    a.cmp_imm(4, 1)
+    a.bne_b("tog_chk_p5")
     a.cmp_imm(0, 2)
     a.bne_b("tog_p4_r1")
     a.movu_b_ind(14, 3, MOD_OFF_CFG_SCOPE_DAY)
@@ -1511,6 +1896,15 @@ def _assemble_beta4_code(
     a.sub_reg(3, 4)
     a.and_imm(1, 4)
     a.mov_b_store(4, 14, MOD_OFF_CFG_SCOPE_PILL)
+    a.rts()
+
+    # Page 5: Radio Profiles (0..3 -> instant apply via fn_apply_profile)
+    a.label("tog_chk_p5")
+    a.cmp_imm(5, 1)
+    a.bne_b("tog_done_noop")
+    a.mov_l_reg(2, 1)
+    a.bra_a("fn_apply_profile")
+    a.label("tog_done_noop")
     a.rts()
 
     # 6b. Helper: fn_trigger_ui_redraw() — sets stub_open=2, dirties prev snapshot & calls VA_REQ_REDRAW
@@ -1529,7 +1923,7 @@ def _assemble_beta4_code(
     a.mov_b_store(2, 1)
     a.bra_a(VA_REQ_REDRAW)
 
-    # 6c. fn_mm_nav: 11-tile Main Menu navigation + full interactive 2x2 Essentials Hub & Module Pages!
+    # 6c. fn_mm_nav: 11-item Main Menu (Scrollable List OR 3x3 Grid) + Scrollable 9-item Essentials List & Sub-Pages!
     a.align(4)
     a.label("fn_mm_nav")
     a.push_l(6)
@@ -1537,12 +1931,18 @@ def _assemble_beta4_code(
     a.mov_l_imm(MOD_RAM_BASE, 14)
     a.movu_b_ind(14, 15, MOD_OFF_SAFE_MODE)
     a.cmp_imm(0, 15)
-    a.bne_b("mm_nav_stock")
+    a.beq_b("mm_nav_not_safe")
+    a.bra_a(VA_MM_NAV_STOCK_CONT)
+    a.label("mm_nav_not_safe")
     a.movu_b_ind(14, 15, MOD_OFF_STUB_OPEN)
     a.cmp_imm(0, 15)
-    a.bne_b("mm_nav_in_ess")
+    a.beq_b("mm_nav_not_ess")
+    a.bra_a("mm_nav_in_ess")
+    a.label("mm_nav_not_ess")
     a.cmp_imm(4, 6)
-    a.bgeu_b("mm_nav_ret5")
+    a.bltu_b("mm_nav_valid_dir")
+    a.bra_a("mm_nav_ret5")
+    a.label("mm_nav_valid_dir")
     a.mov_l_imm(1, 1)
     a.bsr_a(VA_MM_NAV_SOUND)
     a.mov_l_imm(VA_MM_CURSOR_RAM, 15)
@@ -1551,21 +1951,71 @@ def _assemble_beta4_code(
     a.bltu_b("mm_nav_ok_cur")
     a.mov_l_imm(0, 5)
     a.label("mm_nav_ok_cur")
+    # Check Main Menu mode: CFG_MM_LIST==1 -> smooth 11-item vertical list; 0 -> classic 3x3 Grid
+    a.mov_l_imm(MOD_RAM_BASE, 14)
+    a.movu_b_ind(14, 4, MOD_OFF_CFG_MM_LIST)
+    a.cmp_imm(0, 4)
+    a.beq_b("mm_nav_grid")
+    # List navigation: dir 0(DOWN)/3(RIGHT) -> +1 mod 11; dir 1(UP)/2(LEFT) -> -1 mod 11
+    a.mov_l_reg(5, 4)
+    a.cmp_imm(0, 6)
+    a.beq_b("mm_list_inc")
+    a.cmp_imm(3, 6)
+    a.beq_b("mm_list_inc")
+    # Decrement with wrap (0 -> 10)
+    a.cmp_imm(0, 4)
+    a.bne_b("mm_list_dec")
+    a.mov_l_imm(11, 4)
+    a.label("mm_list_dec")
+    a.sub_imm(1, 4)
+    a.bra_b("mm_list_clamp_top")
+    a.label("mm_list_inc")
+    a.add_imm(1, 4)
+    a.cmp_imm(11, 4)
+    a.bltu_b("mm_list_clamp_top")
+    a.mov_l_imm(0, 4)
+    a.label("mm_list_clamp_top")
+    # Clamp MOD_OFF_MM_TOP (0..5) so cursor R4 stays inside [top, top + 5]
+    a.movu_b_ind(14, 5, MOD_OFF_MM_TOP)
+    a.cmp_reg(5, 4)
+    a.bgeu_b("mm_top_chk_hi")
+    a.mov_l_reg(4, 5)                     # top = cursor
+    a.bra_b("mm_top_st")
+    a.label("mm_top_chk_hi")
+    a.add_simm8(5, 5, 1)                  # R1 = top + 5
+    a.cmp_reg(1, 4)
+    a.bleu_b("mm_top_st")
+    a.mov_l_reg(4, 5)
+    a.sub_imm(5, 5)                       # top = cursor - 5
+    a.label("mm_top_st")
+    a.mov_b_store(5, 14, MOD_OFF_MM_TOP)
+    a.mov_l_imm(0xFF, 1)
+    a.mov_b_store(1, 14, MOD_OFF_MM_DRAWN)
+    a.bra_b("mm_nav_commit")
+
+    a.label("mm_nav_grid")
     a.mov_l_reg(6, 14)
     a.mul_imm(11, 14)
     a.add_reg(5, 14)
     a.mov_l_imm(nav_table_va, 4)
     a.movu_b_indexed(14, 4, 4)
+    a.label("mm_nav_commit")
     a.mov_w_store(4, 15)
     a.mov_l_imm(VA_MM_TOP_RAM, 14)
     a.mov_w_store_imm(0, 14)
     a.bsr_a(VA_MM_SAVE_SEL)
+    a.mov_l_imm(VA_RAM_SNAP_PREV_B1, 1)
+    a.movu_b_ind(1, 2)
+    a.add_imm(1, 2)
+    a.mov_b_store(2, 1)
     a.bsr_a(VA_REQ_REDRAW)
     a.label("mm_nav_ret5")
     a.mov_l_imm(5, 1)
     a.rtsd(4, 6, 6)
     a.label("mm_nav_stock")
     a.bra_a(VA_MM_NAV_STOCK_CONT)
+    a.label("mm_nav_in_ess_tramp")
+    a.bra_a("mm_nav_in_ess")
 
     # Interactive navigation while inside ID52Mod Essentials (stub_open != 0)
     a.label("mm_nav_in_ess")
@@ -1577,36 +2027,65 @@ def _assemble_beta4_code(
     a.movu_b_ind(14, 15, MOD_OFF_SUB_PAGE)
     a.cmp_imm(0, 15)
     a.bne_b("mm_nav_ess_page")
-    # 2x2 Hub navigation: UP/DOWN (dir<2) toggles row (+2 & 3), LEFT/RIGHT (dir>=2) toggles col (0<->1, 2<->3)
+    # 9-item Scrollable Essentials List: UP/DOWN moves cursor 0..8; LEFT/RIGHT toggles inline rows 0..2!
     a.movu_b_ind(14, 4, MOD_OFF_HUB_SEL)
     a.cmp_imm(2, 6)
-    a.bgeu_b("mm_nav_hub_lr")
-    a.add_imm(2, 4)
-    a.and_imm(3, 4)
-    a.bra_b("mm_nav_hub_store")
-    a.label("mm_nav_hub_lr")
-    a.mov_l_reg(4, 5)
-    a.and_imm(1, 5)
-    a.cmp_imm(0, 5)
-    a.bne_b("mm_nav_hub_dec")
+    a.bltu_b("mm_nav_hub_ud")
+    # LEFT/RIGHT: if hub_sel < 3 -> toggle inline option immediately!
+    a.cmp_imm(3, 4)
+    a.bgeu_b("mm_nav_ret5")
+    a.mov_l_reg(4, 1)
+    a.bsr_a("fn_ess_toggle_inline")
+    a.bsr_a("fn_trigger_ui_redraw")
+    a.bra_a("mm_nav_ret5")
+    a.label("mm_nav_hub_ud")
+    a.cmp_imm(0, 6)                       # dir == 0 -> DOWN (+1)
+    a.bne_b("mm_nav_hub_up")
     a.add_imm(1, 4)
-    a.bra_b("mm_nav_hub_store")
+    a.cmp_imm(9, 4)
+    a.bltu_b("mm_nav_hub_clamp")
+    a.mov_l_imm(0, 4)
+    a.bra_b("mm_nav_hub_clamp")
+    a.label("mm_nav_hub_up")
+    a.cmp_imm(0, 4)
+    a.bne_b("mm_nav_hub_dec")
+    a.mov_l_imm(9, 4)
     a.label("mm_nav_hub_dec")
     a.sub_imm(1, 4)
-    a.label("mm_nav_hub_store")
+    a.label("mm_nav_hub_clamp")
     a.mov_b_store(4, 14, MOD_OFF_HUB_SEL)
+    # Clamp MOD_OFF_HUB_TOP (0..3) so hub_sel R4 stays inside [hub_top, hub_top + 5]
+    a.movu_b_ind(14, 5, MOD_OFF_HUB_TOP)
+    a.cmp_reg(5, 4)
+    a.bgeu_b("hub_top_chk_hi")
+    a.mov_l_reg(4, 5)
+    a.bra_b("hub_top_st")
+    a.label("hub_top_chk_hi")
+    a.add_simm8(5, 5, 1)
+    a.cmp_reg(1, 4)
+    a.bleu_b("hub_top_st")
+    a.mov_l_reg(4, 5)
+    a.sub_imm(5, 5)
+    a.label("hub_top_st")
+    a.mov_b_store(5, 14, MOD_OFF_HUB_TOP)
     a.bsr_a("fn_trigger_ui_redraw")
-    a.bra_b("mm_nav_ret5")
+    a.bra_a("mm_nav_ret5")
 
-    # Module settings page navigation (SUB_PAGE 1..4): UP/DOWN moves row, LEFT/RIGHT toggles option!
+    # Module / Profile page navigation (SUB_PAGE 1..5): UP/DOWN moves row, LEFT/RIGHT toggles/applies!
     a.label("mm_nav_ess_page")
+    a.cmp_imm(6, 15)                      # Page 6 (About) is read-only info
+    a.beq_b("mm_nav_ess_ret_tramp")
     a.cmp_imm(2, 6)
     a.bltu_b("mm_nav_page_ud")
     a.bsr_a("fn_essentials_toggle_opt")
     a.bsr_a("fn_trigger_ui_redraw")
-    a.bra_b("mm_nav_ret5")
+    a.label("mm_nav_ess_ret_tramp")
+    a.bra_a("mm_nav_ret5")
     a.label("mm_nav_page_ud")
-    # max_rows = 3 for pages 1 & 2, 2 for pages 3 & 4
+    # max_rows: 3 for pages 1 & 2, 2 for pages 3 & 4, 4 for page 5 (Profiles)
+    a.mov_l_imm(4, 5)
+    a.cmp_imm(5, 15)
+    a.beq_b("mm_nav_rows_ok")
     a.mov_l_imm(3, 5)
     a.cmp_imm(3, 15)
     a.bltu_b("mm_nav_rows_ok")
@@ -1629,7 +2108,7 @@ def _assemble_beta4_code(
     a.label("mm_nav_opt_st")
     a.mov_b_store(4, 14, MOD_OFF_OPT_SEL)
     a.bsr_a("fn_trigger_ui_redraw")
-    a.bra_b("mm_nav_ret5")
+    a.bra_a("mm_nav_ret5")
 
     # 7a. fn_mm_chk: treat leaf 0x01FF as always enabled (return 0)
     a.align(4)
@@ -1647,7 +2126,7 @@ def _assemble_beta4_code(
     a.cmp_imm(0, 14)
     a.bra_a(VA_MM_CHK_STOCK_CONT)
 
-    # 7b. fn_mm_ent: ENT opens Hub (0->Hub), enters Module Page (Hub->Page 1..4), or toggles Option (Page 1..4)!
+    # 7b. fn_mm_ent: ENT opens Essentials List, toggles inline rows 0..2, opens Sub-Pages 1..6, or toggles Options!
     a.align(4)
     a.label("fn_mm_ent")
     a.cmp_imm(MOD_LEAF_ID, 14)
@@ -1659,7 +2138,7 @@ def _assemble_beta4_code(
     a.movu_b_ind(15, 1, MOD_OFF_STUB_OPEN)
     a.cmp_imm(0, 1)
     a.bne_b("mm_ent_already_open")
-    # Open 2x2 Essentials Icon Hub
+    # Open 9-item Essentials List
     a.mov_l_imm(0, 2)
     a.mov_b_store(2, 15, MOD_OFF_SUB_PAGE)
     a.mov_b_store(2, 15, MOD_OFF_OPT_SEL)
@@ -1669,15 +2148,30 @@ def _assemble_beta4_code(
     a.movu_b_ind(15, 1, MOD_OFF_SUB_PAGE)
     a.cmp_imm(0, 1)
     a.bne_b("mm_ent_in_page")
-    # Hub -> open selected module page (HUB_SEL + 1)
+    # Essentials List: rows 0..2 toggle inline; rows 3..8 open sub_page (hub_sel - 2 = 1..6)!
     a.movu_b_ind(15, 2, MOD_OFF_HUB_SEL)
-    a.add_imm(1, 2)
+    a.cmp_imm(3, 2)
+    a.bgeu_b("mm_ent_open_sub")
+    a.mov_l_reg(2, 1)
+    a.bsr_a("fn_ess_toggle_inline")
+    a.bsr_a("fn_trigger_ui_redraw")
+    a.bra_a(VA_MM_ENT_EPILOGUE)
+    a.label("mm_ent_open_sub")
+    a.sub_imm(2, 2)                       # 3->1(Batt), 4->2(S-Meter), 5->3(FM), 6->4(Scope), 7->5(Profiles), 8->6(About)
     a.mov_b_store(2, 15, MOD_OFF_SUB_PAGE)
     a.mov_l_imm(0, 2)
     a.mov_b_store(2, 15, MOD_OFF_OPT_SEL)
     a.bsr_a("fn_trigger_ui_redraw")
     a.bra_a(VA_MM_ENT_EPILOGUE)
     a.label("mm_ent_in_page")
+    # Page 6 (About): ENT returns to Essentials List
+    a.cmp_imm(6, 1)
+    a.bne_b("mm_ent_toggle_sub")
+    a.mov_l_imm(0, 2)
+    a.mov_b_store(2, 15, MOD_OFF_SUB_PAGE)
+    a.bsr_a("fn_trigger_ui_redraw")
+    a.bra_a(VA_MM_ENT_EPILOGUE)
+    a.label("mm_ent_toggle_sub")
     a.bsr_a("fn_essentials_toggle_opt")
     a.bsr_a("fn_trigger_ui_redraw")
     a.bra_a(VA_MM_ENT_EPILOGUE)
@@ -1685,7 +2179,7 @@ def _assemble_beta4_code(
     a.mov_l_imm(VA_LEAF_TABLE, 15)
     a.bra_a(VA_MM_ENT_STOCK_CONT)
 
-    # 7c. fn_mm_back: CLR steps back Module Page -> Hub -> Main Menu cleanly!
+    # 7c. fn_mm_back: CLR steps back Module/Profile/About Page -> Essentials List -> Main Menu cleanly!
     a.align(4)
     a.label("fn_mm_back")
     a.mov_l_imm(MOD_RAM_BASE, 6)
@@ -1695,7 +2189,7 @@ def _assemble_beta4_code(
     a.movu_b_ind(6, 14, MOD_OFF_SUB_PAGE)
     a.cmp_imm(0, 14)
     a.beq_b("mm_back_to_main")
-    # Module Page -> return to 2x2 Essentials Icon Hub
+    # Sub-page -> return to 9-item Essentials List
     a.mov_l_imm(0, 14)
     a.mov_b_store(14, 6, MOD_OFF_SUB_PAGE)
     a.mov_b_store(14, 6, MOD_OFF_OPT_SEL)
@@ -1706,6 +2200,8 @@ def _assemble_beta4_code(
     a.mov_b_store(14, 6, MOD_OFF_STUB_OPEN)
     a.mov_l_imm(1, 14)
     a.mov_b_store(14, 6, MOD_OFF_REDRAW_MM)
+    a.mov_l_imm(0xFF, 14)
+    a.mov_b_store(14, 6, MOD_OFF_MM_DRAWN)
     a.mov_l_imm(VA_RAM_SNAP_PREV_B1, 1)
     a.movu_b_ind(1, 2)
     a.add_imm(1, 2)
@@ -1724,6 +2220,8 @@ def _assemble_beta4_code(
     a.mov_b_store(14, 6, MOD_OFF_STUB_OPEN)
     a.mov_b_store(14, 6, MOD_OFF_REDRAW_MM)
     a.mov_b_store(14, 6, MOD_OFF_SUB_PAGE)
+    a.mov_l_imm(0xFF, 14)
+    a.mov_b_store(14, 6, MOD_OFF_MM_DRAWN)
     a.mov_l_imm(VA_SETTINGS_BASE, 6)
     a.rts()
 
@@ -1968,7 +2466,679 @@ def _assemble_beta4_code(
     a.add_simm8(0x24, 0, 0)
     a.rts()
 
-    # 8a. fn_draw_stub_check: Renders the 2x2 Essentials Icon Hub (SUB_PAGE==0) OR active Module Page (1..4)!
+    # 8a-helper3. fn_draw_str_entry(R1=entry_8b_ptr, R2=ramp_id, R3=rect_ptr) — Font 3 Shift-JIS/ASCII text draw
+    a.align(4)
+    a.label("fn_draw_str_entry")
+    a.add_simm8(-0x10, 0, 0)
+    a.mov_l_store(2, 0, 0x00)             # ramp_id (10=normal list, 12=selected/header, 0=card)
+    a.mov_l_imm(0, 14)
+    a.mov_b_store(14, 0, 0x04)            # opaque = 0 (fills Ramp paper seamlessly)
+    a.mov_l_imm(1, 15)
+    a.mov_b_store(15, 0, 0x05)            # sjis = 1 (handles both ASCII & 2-byte Shift-JIS Cyrillic)
+    a.mov_b_store(14, 0, 0x06)
+    a.mov_l_store(3, 0, 0x08)             # rect_ptr
+    a.mov_w_store(14, 0, 0x0C)            # scroll = 0
+    a.mov_l_ind(1, 2, 4)                  # R2 = byte_len
+    a.mov_l_ind(1, 1, 0)                  # R1 = str_ptr
+    a.mov_l_imm(3, 3)                     # Font 3 (21 px)
+    a.mov_l_imm(0, 4)                     # align = 0 (left)
+    a.bsr_a(VA_DRAW_TEXT)
+    a.add_simm8(0x10, 0, 0)
+    a.rts()
+
+    # 8a-helper4. fn_draw_list_hdr(R1=hdr_str_idx, R2=cur_1based, R3=total_cnt)
+    # Expects R9=theme(0/1), R11=list_meta_va; preserves R6..R13.
+    a.align(4)
+    a.label("fn_draw_list_hdr")
+    a.pushm(6, 8)
+    a.mov_l_reg(1, 6)                     # hdr_str_idx
+    a.mov_l_reg(2, 7)                     # cur_1based (1..11)
+    a.mov_l_reg(3, 8)                     # total_cnt (9 or 11)
+    # Fill header bar (0, 0, 320, 35) in Ramp 12 Teal/Amber
+    a.mov_l_imm(0, 1)
+    a.mov_l_imm(0, 2)
+    a.mov_l_imm(320, 3)
+    a.mov_l_imm(35, 4)
+    a.mov_l_imm(RGB565_LIST_HDR_DAY, 5)
+    a.cmp_imm(0, 9)
+    a.beq_b("dlh_col_ok")
+    a.mov_l_imm(RGB565_LIST_HDR_NIGHT, 5)
+    a.label("dlh_col_ok")
+    a.bsr_a("fn_fill_fb_rect")
+    # Draw header title (Ramp 12)
+    a.mov_l_reg(6, 1)
+    a.shll_imm(3, 1)
+    a.mov_l_ind(11, 14, 0x10)             # hdr_strs_va
+    a.add_reg(14, 1)
+    a.mov_l_imm(12, 2)
+    a.mov_l_ind(11, 3, 0x28)              # rect_hdr_title_va
+    a.bsr_a("fn_draw_str_entry")
+    # Format "NN/MM" on stack (5 bytes) & draw right counter in Ramp 12
+    a.add_simm8(-0x18, 0, 0)
+    # cur tens & ones
+    a.mov_l_reg(7, 14)
+    a.divu_imm(10, 14)
+    a.mov_l_reg(14, 15)
+    a.mul_imm(10, 15)
+    a.sub_reg(15, 7)                      # R7 = cur % 10
+    a.add_simm8(0x30, 14, 14)
+    a.mov_b_store(14, 0, 0x10)
+    a.add_simm8(0x30, 7, 7)
+    a.mov_b_store(7, 0, 0x11)
+    a.mov_l_imm(0x2F, 14)                 # '/'
+    a.mov_b_store(14, 0, 0x12)
+    # tot tens & ones
+    a.mov_l_reg(8, 14)
+    a.divu_imm(10, 14)
+    a.mov_l_reg(14, 15)
+    a.mul_imm(10, 15)
+    a.sub_reg(15, 8)
+    a.add_simm8(0x30, 14, 14)
+    a.mov_b_store(14, 0, 0x13)
+    a.add_simm8(0x30, 8, 8)
+    a.mov_b_store(8, 0, 0x14)
+    a.mov_l_imm(0, 14)
+    a.mov_b_store(14, 0, 0x15)
+    a.add_simm8(0x10, 0, 1)               # str_ptr = SP + 0x10
+    a.mov_l_imm(5, 2)                     # len = 5
+    a.mov_l_imm(3, 3)                     # Font 3
+    a.mov_l_imm(0, 4)
+    a.mov_l_imm(12, 15)
+    a.mov_l_store(15, 0, 0x00)            # Ramp 12
+    a.mov_b_store(4, 0, 0x04)             # opaque
+    a.mov_l_imm(1, 15)
+    a.mov_b_store(15, 0, 0x05)            # sjis=1
+    a.mov_b_store(4, 0, 0x06)
+    a.mov_l_ind(11, 15, 0x2C)             # rect_hdr_cnt_va
+    a.mov_l_store(15, 0, 0x08)
+    a.mov_w_store(4, 0, 0x0C)
+    a.bsr_a(VA_DRAW_TEXT)
+    a.add_simm8(0x18, 0, 0)
+    a.rtsd(0x0C, 6, 8)
+
+    # 8a-helper5. fn_draw_mm_list(): procedural 11-item Scrollable Main Menu List (6 visible rows + scrollbar)!
+    # Called from fn_draw_stub_check when stub_open==0 && CFG_MM_LIST==1; exits via VA_DRAW_MM_EPILOGUE.
+    a.align(4)
+    a.label("fn_draw_mm_list")
+    a.mov_l_imm(list_meta_va, 11)
+    a.mov_l_imm(VA_RAM_THEME_BANK, 14)
+    a.movu_b_ind(14, 9)
+    a.and_imm(1, 9)                       # R9 = theme (0=Day, 1=Night)
+    a.mov_l_imm(VA_RAM_LANG, 14)
+    a.movu_b_ind(14, 10)
+    a.and_imm(1, 10)                      # R10 = lang (0=EN, 1=RU)
+    # Read cursor (0..10) & clamp mm_top (0..5)
+    a.mov_l_imm(VA_MM_CURSOR_RAM, 14)
+    a.movu_w_ind(14, 6)                   # R6 = cursor (0..10)
+    a.cmp_imm(11, 6)
+    a.bltu_b("mml_cur_ok")
+    a.mov_l_imm(0, 6)
+    a.label("mml_cur_ok")
+    a.mov_l_imm(MOD_RAM_BASE, 14)
+    a.movu_b_ind(14, 7, MOD_OFF_MM_TOP)   # R7 = mm_top (0..5)
+    a.cmp_imm(6, 7)
+    a.bltu_b("mml_top_inb")
+    a.mov_l_imm(0, 7)
+    a.label("mml_top_inb")
+    a.cmp_reg(7, 6)
+    a.bgeu_b("mml_top_hi")
+    a.mov_l_reg(6, 7)
+    a.bra_b("mml_top_ok")
+    a.label("mml_top_hi")
+    a.add_simm8(5, 7, 15)
+    a.cmp_reg(15, 6)
+    a.bleu_b("mml_top_ok")
+    a.mov_l_reg(6, 7)
+    a.sub_imm(5, 7)
+    a.label("mml_top_ok")
+    a.mov_b_store(7, 14, MOD_OFF_MM_TOP)
+    # Compute idle signature = (cursor<<2) | (theme<<1) | lang; skip if unchanged & R1==0 & REDRAW_MM==0
+    a.mov_l_reg(6, 15)
+    a.shll_imm(2, 15)
+    a.mov_l_reg(9, 12)
+    a.shll_imm(1, 12)
+    a.add_reg(12, 15)
+    a.add_reg(10, 15)
+    a.and_imm(0xFF, 15)
+    a.cmp_imm(0, 1)
+    a.bne_b("mml_paint")
+    a.movu_b_ind(14, 12, MOD_OFF_REDRAW_MM)
+    a.cmp_imm(0, 12)
+    a.bne_b("mml_paint")
+    a.movu_b_ind(14, 12, MOD_OFF_MM_DRAWN)
+    a.cmp_reg(12, 15)
+    a.bne_b("mml_paint")
+    a.bra_a(VA_DRAW_MM_EPILOGUE)
+
+    a.label("mml_paint")
+    a.mov_b_store(15, 14, MOD_OFF_MM_DRAWN)
+    a.mov_l_imm(0, 15)
+    a.mov_b_store(15, 14, MOD_OFF_REDRAW_MM)
+    # Clear entire 320x280 framebuffer to Ramp 10 canvas paper (White Day / Black Night)
+    a.mov_l_imm(0, 1)
+    a.mov_l_imm(0, 2)
+    a.mov_l_imm(320, 3)
+    a.mov_l_imm(280, 4)
+    a.mov_l_imm(RGB565_LIST_BG_DAY, 5)
+    a.cmp_imm(0, 9)
+    a.beq_b("mml_bg_ok")
+    a.mov_l_imm(RGB565_LIST_BG_NIGHT, 5)
+    a.label("mml_bg_ok")
+    a.bsr_a("fn_fill_fb_rect")
+    # Draw header ("Main Menu" / "Главное меню" + "NN/11")
+    a.mov_l_reg(10, 1)                    # hdr_idx = 0 (EN) or 1 (RU)
+    a.add_simm8(1, 6, 2)                  # cur_1based = cursor + 1
+    a.mov_l_imm(11, 3)
+    a.bsr_a("fn_draw_list_hdr")
+    # Loop R8 = 0..5 visible rows (Y = 38 + R8 * 39, height 39 px)
+    a.mov_l_imm(0, 8)
+    a.label("mml_row_loop")
+    a.mov_l_reg(7, 12)
+    a.add_reg(8, 12)                      # R12 = item_idx = mm_top + R8 (0..10)
+    a.mov_l_reg(8, 13)
+    a.mul_imm(39, 13)
+    a.add_simm8(38, 13, 13)               # R13 = ry = 38 + R8 * 39
+    # Selected row fill vs divider line
+    a.cmp_reg(6, 12)
+    a.bne_b("mml_row_norm")
+    a.mov_l_imm(0, 1)
+    a.mov_l_reg(13, 2)
+    a.mov_l_imm(305, 3)
+    a.mov_l_imm(38, 4)
+    a.mov_l_imm(RGB565_LIST_SEL_DAY, 5)
+    a.cmp_imm(0, 9)
+    a.beq_b("mml_sel_col")
+    a.mov_l_imm(RGB565_LIST_SEL_NIGHT, 5)
+    a.label("mml_sel_col")
+    a.bsr_a("fn_fill_fb_rect")
+    a.bra_b("mml_row_icon")
+    a.label("mml_row_norm")
+    a.mov_l_imm(0, 1)
+    a.add_simm8(38, 13, 2)
+    a.mov_l_imm(305, 3)
+    a.mov_l_imm(1, 4)
+    a.mov_l_imm(RGB565_LIST_DIV_DAY, 5)
+    a.cmp_imm(0, 9)
+    a.beq_b("mml_div_col")
+    a.mov_l_imm(RGB565_LIST_DIV_NIGHT, 5)
+    a.label("mml_div_col")
+    a.bsr_a("fn_fill_fb_rect")
+    # Blit 28x28 icon at (10, ry + 5)
+    a.label("mml_row_icon")
+    a.mov_l_reg(9, 14)
+    a.mul_imm(11, 14)
+    a.add_reg(12, 14)                     # bank*11 + item_idx
+    a.mov_l_ind(11, 15, 0x00)             # mm_icons_va
+    a.mov_l_indexed(14, 15, 1)            # rle_ptr
+    a.mov_l_imm(10, 2)
+    a.add_simm8(5, 13, 3)
+    a.mov_l_imm(28, 4)
+    a.bsr_a("fn_rle_blit_rect")
+    # Draw title in Ramp 12 (selected) or Ramp 10 (normal)
+    a.mov_l_reg(10, 1)
+    a.mul_imm(11, 1)
+    a.add_reg(12, 1)
+    a.shll_imm(3, 1)
+    a.mov_l_ind(11, 14, 0x08)             # mm_titles_va
+    a.add_reg(14, 1)
+    a.mov_l_imm(10, 2)
+    a.cmp_reg(6, 12)
+    a.bne_b("mml_ramp_ok")
+    a.mov_l_imm(12, 2)
+    a.label("mml_ramp_ok")
+    a.mov_l_reg(8, 3)
+    a.shll_imm(3, 3)
+    a.mov_l_ind(11, 14, 0x34)             # mm_row_rects_va
+    a.add_reg(14, 3)
+    a.bsr_a("fn_draw_str_entry")
+    # Draw ">" chevron on right
+    a.mov_l_ind(11, 1, 0x18)              # val_strs_va
+    a.add_simm8(12 * 8, 1, 1)             # entry 12 = ">"
+    a.mov_l_imm(10, 2)
+    a.cmp_reg(6, 12)
+    a.bne_b("mml_chev_ramp")
+    a.mov_l_imm(12, 2)
+    a.label("mml_chev_ramp")
+    a.mov_l_reg(8, 3)
+    a.shll_imm(3, 3)
+    a.mov_l_ind(11, 14, 0x38)             # mm_chev_rects_va
+    a.add_reg(14, 3)
+    a.bsr_a("fn_draw_str_entry")
+    a.add_imm(1, 8)
+    a.cmp_imm(6, 8)
+    a.bltu_b("mml_row_loop_tramp")
+    a.bra_b("mml_scrollbar")
+    a.label("mml_row_loop_tramp")
+    a.bra_a("mml_row_loop")
+
+    # Right scrollbar (X=306..319, Y=38..277; thumb height 124, y = 42 + mm_top * 21)
+    a.label("mml_scrollbar")
+    a.mov_l_imm(306, 1)
+    a.mov_l_imm(38, 2)
+    a.mov_l_imm(14, 3)
+    a.mov_l_imm(240, 4)
+    a.mov_l_imm(RGB565_LIST_TRK_DAY, 5)
+    a.cmp_imm(0, 9)
+    a.beq_b("mml_trk_ok")
+    a.mov_l_imm(RGB565_LIST_TRK_NIGHT, 5)
+    a.label("mml_trk_ok")
+    a.bsr_a("fn_fill_fb_rect")
+    a.mov_l_imm(309, 1)
+    a.mov_l_reg(7, 2)
+    a.mul_imm(21, 2)
+    a.add_simm8(42, 2, 2)
+    a.mov_l_imm(8, 3)
+    a.mov_l_imm(124, 4)
+    a.mov_l_imm(RGB565_LIST_SEL_DAY, 5)
+    a.cmp_imm(0, 9)
+    a.beq_b("mml_thb_ok")
+    a.mov_l_imm(RGB565_LIST_SEL_NIGHT, 5)
+    a.label("mml_thb_ok")
+    a.bsr_a("fn_fill_fb_rect")
+    a.mov_l_imm(rect_full_va, 1)
+    a.bsr_a(VA_DIRTY_RECT_MARK)
+    a.bra_a(VA_DRAW_MM_EPILOGUE)
+
+    # 8a-helper6. fn_draw_ess_list(): procedural 9-item Scrollable ID52Mod Essentials List (6 visible rows)!
+    # Called from fn_draw_stub_check when stub_open!=0 && sub_page==0; exits via VA_DRAW_MM_EPILOGUE.
+    a.align(4)
+    a.label("fn_draw_ess_list")
+    a.mov_l_imm(list_meta_va, 11)
+    a.mov_l_imm(VA_RAM_THEME_BANK, 14)
+    a.movu_b_ind(14, 9)
+    a.and_imm(1, 9)                       # R9 = theme (0=Day, 1=Night)
+    a.mov_l_imm(VA_RAM_LANG, 14)
+    a.movu_b_ind(14, 10)
+    a.and_imm(1, 10)                      # R10 = lang (0=EN, 1=RU)
+    a.mov_l_imm(MOD_RAM_BASE, 14)
+    a.movu_b_ind(14, 6, MOD_OFF_HUB_SEL)  # R6 = hub_sel (0..8)
+    a.cmp_imm(9, 6)
+    a.bltu_b("esl_sel_ok")
+    a.mov_l_imm(0, 6)
+    a.label("esl_sel_ok")
+    a.movu_b_ind(14, 7, MOD_OFF_HUB_TOP)  # R7 = hub_top (0..3)
+    a.cmp_imm(4, 7)
+    a.bltu_b("esl_top_ok")
+    a.mov_l_imm(0, 7)
+    a.label("esl_top_ok")
+    # Clear screen to Ramp 10 canvas paper
+    a.mov_l_imm(0, 1)
+    a.mov_l_imm(0, 2)
+    a.mov_l_imm(320, 3)
+    a.mov_l_imm(280, 4)
+    a.mov_l_imm(RGB565_LIST_BG_DAY, 5)
+    a.cmp_imm(0, 9)
+    a.beq_b("esl_bg_ok")
+    a.mov_l_imm(RGB565_LIST_BG_NIGHT, 5)
+    a.label("esl_bg_ok")
+    a.bsr_a("fn_fill_fb_rect")
+    # Header ("ID52Mod" + "0N/09")
+    a.add_simm8(2, 10, 1)                 # hdr_idx = 2 (EN) or 3 (RU)
+    a.add_simm8(1, 6, 2)                  # cur_1based = hub_sel + 1
+    a.mov_l_imm(9, 3)
+    a.bsr_a("fn_draw_list_hdr")
+    # Loop R8 = 0..5 visible rows (Y = 36 + R8 * 36, height 36 px)
+    a.mov_l_imm(0, 8)
+    a.label("esl_row_loop")
+    a.mov_l_reg(7, 12)
+    a.add_reg(8, 12)                      # R12 = item_idx = hub_top + R8 (0..8)
+    a.mov_l_reg(8, 13)
+    a.mul_imm(36, 13)
+    a.add_simm8(36, 13, 13)               # R13 = ry = 36 + R8 * 36
+    # Selected row fill vs divider
+    a.cmp_reg(6, 12)
+    a.bne_b("esl_row_norm")
+    a.mov_l_imm(0, 1)
+    a.mov_l_reg(13, 2)
+    a.mov_l_imm(305, 3)
+    a.mov_l_imm(35, 4)
+    a.mov_l_imm(RGB565_LIST_SEL_DAY, 5)
+    a.cmp_imm(0, 9)
+    a.beq_b("esl_sel_col")
+    a.mov_l_imm(RGB565_LIST_SEL_NIGHT, 5)
+    a.label("esl_sel_col")
+    a.bsr_a("fn_fill_fb_rect")
+    a.bra_b("esl_row_icon")
+    a.label("esl_row_norm")
+    a.mov_l_imm(0, 1)
+    a.add_simm8(35, 13, 2)
+    a.mov_l_imm(305, 3)
+    a.mov_l_imm(1, 4)
+    a.mov_l_imm(RGB565_LIST_DIV_DAY, 5)
+    a.cmp_imm(0, 9)
+    a.beq_b("esl_div_col")
+    a.mov_l_imm(RGB565_LIST_DIV_NIGHT, 5)
+    a.label("esl_div_col")
+    a.bsr_a("fn_fill_fb_rect")
+    # Blit 24x24 icon at (10, ry + 6)
+    a.label("esl_row_icon")
+    a.mov_l_reg(9, 14)
+    a.mul_imm(9, 14)
+    a.add_reg(12, 14)
+    a.mov_l_ind(11, 15, 0x04)             # ess_icons_va
+    a.mov_l_indexed(14, 15, 1)
+    a.mov_l_imm(10, 2)
+    a.add_simm8(6, 13, 3)
+    a.mov_l_imm(24, 4)
+    a.bsr_a("fn_rle_blit_rect")
+    # Draw title
+    a.mov_l_reg(10, 1)
+    a.mul_imm(9, 1)
+    a.add_reg(12, 1)
+    a.shll_imm(3, 1)
+    a.mov_l_ind(11, 14, 0x0C)             # ess_titles_va
+    a.add_reg(14, 1)
+    a.mov_l_imm(10, 2)
+    a.cmp_reg(6, 12)
+    a.bne_b("esl_t_ramp")
+    a.mov_l_imm(12, 2)
+    a.label("esl_t_ramp")
+    a.mov_l_reg(8, 3)
+    a.shll_imm(3, 3)
+    a.mov_l_ind(11, 14, 0x3C)             # ess_row_rects_va
+    a.add_reg(14, 3)
+    a.bsr_a("fn_draw_str_entry")
+    # Pick right-side value string index (R14) for item R12 (0..8)
+    a.mov_l_imm(12, 14)                   # default: ">"
+    a.mov_l_imm(MOD_RAM_BASE, 15)
+    a.cmp_imm(0, 12)
+    a.bne_b("esl_val_chk1")
+    # Item 0: Theme -> 0=Daylight, 1=Night (+2 if RU)
+    a.mov_l_reg(9, 14)
+    a.mov_l_reg(10, 1)
+    a.shll_imm(1, 1)
+    a.add_reg(1, 14)
+    a.bra_b("esl_val_draw")
+    a.label("esl_val_chk1")
+    a.cmp_imm(1, 12)
+    a.bne_b("esl_val_chk2")
+    # Item 1: Main Menu -> 4=List, 5=Grid (+2 if RU)
+    a.mov_l_imm(4, 14)
+    a.movu_b_ind(15, 1, MOD_OFF_CFG_MM_LIST)
+    a.cmp_imm(0, 1)
+    a.bne_b("esl_v1_lang")
+    a.mov_l_imm(5, 14)
+    a.label("esl_v1_lang")
+    a.mov_l_reg(10, 1)
+    a.shll_imm(1, 1)
+    a.add_reg(1, 14)
+    a.bra_b("esl_val_draw")
+    a.label("esl_val_chk2")
+    a.cmp_imm(2, 12)
+    a.bne_b("esl_val_draw")
+    # Item 2: Quick Theme -> 8=ON, 9=OFF (+2 if RU)
+    a.mov_l_imm(8, 14)
+    a.movu_b_ind(15, 1, MOD_OFF_CFG_QM_THEME)
+    a.cmp_imm(0, 1)
+    a.bne_b("esl_v2_lang")
+    a.mov_l_imm(9, 14)
+    a.label("esl_v2_lang")
+    a.mov_l_reg(10, 1)
+    a.shll_imm(1, 1)
+    a.add_reg(1, 14)
+    a.label("esl_val_draw")
+    a.shll_imm(3, 14)
+    a.mov_l_ind(11, 1, 0x18)              # val_strs_va
+    a.add_reg(14, 1)
+    a.mov_l_imm(10, 2)
+    a.cmp_reg(6, 12)
+    a.bne_b("esl_v_ramp")
+    a.mov_l_imm(12, 2)
+    a.label("esl_v_ramp")
+    a.mov_l_reg(8, 3)
+    a.shll_imm(3, 3)
+    a.mov_l_ind(11, 14, 0x40)             # ess_val_rects_va
+    a.add_reg(14, 3)
+    a.bsr_a("fn_draw_str_entry")
+    a.add_imm(1, 8)
+    a.cmp_imm(6, 8)
+    a.bltu_b("esl_row_loop_tramp")
+    a.bra_b("esl_chrome")
+    a.label("esl_row_loop_tramp")
+    a.bra_a("esl_row_loop")
+
+    # Right scrollbar (X=306..319, Y=36..251; thumb height 138, y = 40 + hub_top * 24) + Footer (Y=253..279)
+    a.label("esl_chrome")
+    a.mov_l_imm(306, 1)
+    a.mov_l_imm(36, 2)
+    a.mov_l_imm(14, 3)
+    a.mov_l_imm(216, 4)
+    a.mov_l_imm(RGB565_LIST_TRK_DAY, 5)
+    a.cmp_imm(0, 9)
+    a.beq_b("esl_trk_ok")
+    a.mov_l_imm(RGB565_LIST_TRK_NIGHT, 5)
+    a.label("esl_trk_ok")
+    a.bsr_a("fn_fill_fb_rect")
+    a.mov_l_imm(309, 1)
+    a.mov_l_reg(7, 2)
+    a.mul_imm(24, 2)
+    a.add_simm8(40, 2, 2)
+    a.mov_l_imm(8, 3)
+    a.mov_l_imm(138, 4)
+    a.mov_l_imm(RGB565_LIST_SEL_DAY, 5)
+    a.cmp_imm(0, 9)
+    a.beq_b("esl_thb_ok")
+    a.mov_l_imm(RGB565_LIST_SEL_NIGHT, 5)
+    a.label("esl_thb_ok")
+    a.bsr_a("fn_fill_fb_rect")
+    # Seamless footer strip (1px divider at Y=252, canvas paper Y=253..279 matching Ramp 0 zero-seam!)
+    a.mov_l_imm(0, 1)
+    a.mov_l_imm(252, 2)
+    a.mov_l_imm(320, 3)
+    a.mov_l_imm(1, 4)
+    a.mov_l_imm(RGB565_LIST_DIV_DAY, 5)
+    a.cmp_imm(0, 9)
+    a.beq_b("esl_ftr_div")
+    a.mov_l_imm(RGB565_LIST_DIV_NIGHT, 5)
+    a.label("esl_ftr_div")
+    a.bsr_a("fn_fill_fb_rect")
+    a.mov_l_reg(10, 1)
+    a.shll_imm(3, 1)
+    a.mov_l_ind(11, 14, 0x14)             # ftr_strs_va (0=EN, 1=RU)
+    a.add_reg(14, 1)
+    a.mov_l_imm(0, 2)                     # Ramp 0 (seamless on canvas paper!)
+    a.mov_l_ind(11, 3, 0x30)              # rect_ftr_va
+    a.bsr_a("fn_draw_str_entry")
+    a.mov_l_imm(rect_full_va, 1)
+    a.bsr_a(VA_DIRTY_RECT_MARK)
+    a.bra_a(VA_DRAW_MM_EPILOGUE)
+
+    # 8a-helper7. fn_draw_profiles_page(): 4 one-tap non-TX Radio Profiles (sub_page == 5)
+    a.align(4)
+    a.label("fn_draw_profiles_page")
+    a.mov_l_imm(list_meta_va, 11)
+    a.mov_l_imm(VA_RAM_THEME_BANK, 14)
+    a.movu_b_ind(14, 9)
+    a.and_imm(1, 9)
+    a.mov_l_imm(VA_RAM_LANG, 14)
+    a.movu_b_ind(14, 10)
+    a.and_imm(1, 10)
+    a.mov_l_imm(MOD_RAM_BASE, 14)
+    a.movu_b_ind(14, 6, MOD_OFF_OPT_SEL)  # cursor 0..3
+    a.movu_b_ind(14, 7, MOD_OFF_PROFILE_IDX)  # active profile 0..3
+    # Clear screen
+    a.mov_l_imm(0, 1)
+    a.mov_l_imm(0, 2)
+    a.mov_l_imm(320, 3)
+    a.mov_l_imm(280, 4)
+    a.mov_l_imm(RGB565_LIST_BG_DAY, 5)
+    a.cmp_imm(0, 9)
+    a.beq_b("prp_bg_ok")
+    a.mov_l_imm(RGB565_LIST_BG_NIGHT, 5)
+    a.label("prp_bg_ok")
+    a.bsr_a("fn_fill_fb_rect")
+    a.add_simm8(4, 10, 1)                 # hdr_idx 4/5 ("Radio Profiles" / "Профили радио")
+    a.add_simm8(1, 6, 2)
+    a.mov_l_imm(4, 3)
+    a.bsr_a("fn_draw_list_hdr")
+    a.mov_l_imm(0, 8)
+    a.label("prp_loop")
+    a.mov_l_reg(8, 13)
+    a.mul_imm(44, 13)
+    a.add_simm8(54, 13, 13)               # ry = 54 + R8 * 44
+    a.cmp_reg(6, 8)
+    a.bne_b("prp_norm")
+    a.mov_l_imm(8, 1)
+    a.mov_l_reg(13, 2)
+    a.mov_l_imm(304, 3)
+    a.mov_l_imm(40, 4)
+    a.mov_l_imm(RGB565_LIST_SEL_DAY, 5)
+    a.cmp_imm(0, 9)
+    a.beq_b("prp_scol")
+    a.mov_l_imm(RGB565_LIST_SEL_NIGHT, 5)
+    a.label("prp_scol")
+    a.bsr_a("fn_fill_fb_rect")
+    a.bra_b("prp_txt")
+    a.label("prp_norm")
+    a.mov_l_imm(8, 1)
+    a.add_simm8(40, 13, 2)
+    a.mov_l_imm(304, 3)
+    a.mov_l_imm(1, 4)
+    a.mov_l_imm(RGB565_LIST_DIV_DAY, 5)
+    a.cmp_imm(0, 9)
+    a.beq_b("prp_dcol")
+    a.mov_l_imm(RGB565_LIST_DIV_NIGHT, 5)
+    a.label("prp_dcol")
+    a.bsr_a("fn_fill_fb_rect")
+    a.label("prp_txt")
+    a.mov_l_reg(10, 1)
+    a.shll_imm(2, 1)
+    a.add_reg(8, 1)
+    a.shll_imm(3, 1)
+    a.mov_l_ind(11, 14, 0x1C)             # prof_strs_va
+    a.add_reg(14, 1)
+    a.mov_l_imm(10, 2)
+    a.cmp_reg(6, 8)
+    a.bne_b("prp_ramp")
+    a.mov_l_imm(12, 2)
+    a.label("prp_ramp")
+    a.mov_l_reg(8, 3)
+    a.shll_imm(3, 3)
+    a.mov_l_ind(11, 14, 0x44)             # prof_row_rects_va
+    a.add_reg(14, 3)
+    a.bsr_a("fn_draw_str_entry")
+    # If active profile == R8, draw "ACTIVE" / "АКТИВ." badge on right
+    a.cmp_reg(7, 8)
+    a.bne_b("prp_next")
+    a.add_simm8(13, 10, 1)                # val_strs[13]=ACTIVE, [14]=АКТИВ.
+    a.shll_imm(3, 1)
+    a.mov_l_ind(11, 14, 0x18)
+    a.add_reg(14, 1)
+    a.mov_l_imm(10, 2)
+    a.cmp_reg(6, 8)
+    a.bne_b("prp_vramp")
+    a.mov_l_imm(12, 2)
+    a.label("prp_vramp")
+    a.mov_l_reg(8, 3)
+    a.shll_imm(3, 3)
+    a.mov_l_ind(11, 14, 0x48)             # prof_val_rects_va
+    a.add_reg(14, 3)
+    a.bsr_a("fn_draw_str_entry")
+    a.label("prp_next")
+    a.add_imm(1, 8)
+    a.cmp_imm(4, 8)
+    a.bltu_b("prp_loop_tramp")
+    a.bra_b("prp_ftr")
+    a.label("prp_loop_tramp")
+    a.bra_a("prp_loop")
+    a.label("prp_ftr")
+    a.add_simm8(2, 10, 1)                 # ftr_strs[2/3]
+    a.shll_imm(3, 1)
+    a.mov_l_ind(11, 14, 0x14)
+    a.add_reg(14, 1)
+    a.mov_l_imm(0, 2)
+    a.mov_l_ind(11, 3, 0x30)
+    a.bsr_a("fn_draw_str_entry")
+    a.mov_l_imm(rect_full_va, 1)
+    a.bsr_a(VA_DIRTY_RECT_MARK)
+    a.bra_a(VA_DRAW_MM_EPILOGUE)
+
+    # 8a-helper8. fn_draw_about_page(): Beta 5 Final Info, [SQL] Safe Mode & Session RX Hits (sub_page == 6)
+    a.align(4)
+    a.label("fn_draw_about_page")
+    a.mov_l_imm(list_meta_va, 11)
+    a.mov_l_imm(VA_RAM_THEME_BANK, 14)
+    a.movu_b_ind(14, 9)
+    a.and_imm(1, 9)
+    a.mov_l_imm(VA_RAM_LANG, 14)
+    a.movu_b_ind(14, 10)
+    a.and_imm(1, 10)
+    a.mov_l_imm(0, 1)
+    a.mov_l_imm(0, 2)
+    a.mov_l_imm(320, 3)
+    a.mov_l_imm(280, 4)
+    a.mov_l_imm(RGB565_LIST_BG_DAY, 5)
+    a.cmp_imm(0, 9)
+    a.beq_b("abp_bg_ok")
+    a.mov_l_imm(RGB565_LIST_BG_NIGHT, 5)
+    a.label("abp_bg_ok")
+    a.bsr_a("fn_fill_fb_rect")
+    a.add_simm8(6, 10, 1)                 # hdr_idx 6/7 ("About & Safe" / "О прошивке")
+    a.mov_l_imm(1, 2)
+    a.mov_l_imm(1, 3)
+    a.bsr_a("fn_draw_list_hdr")
+    a.mov_l_imm(0, 8)
+    a.label("abp_loop")
+    a.mov_l_reg(10, 1)
+    a.shll_imm(2, 1)
+    a.add_reg(8, 1)
+    a.shll_imm(3, 1)
+    a.mov_l_ind(11, 14, 0x20)             # about_strs_va
+    a.add_reg(14, 1)
+    a.mov_l_imm(10, 2)
+    a.mov_l_reg(8, 3)
+    a.shll_imm(3, 3)
+    a.mov_l_ind(11, 14, 0x4C)             # about_row_rects_va
+    a.add_reg(14, 3)
+    a.bsr_a("fn_draw_str_entry")
+    a.add_imm(1, 8)
+    a.cmp_imm(4, 8)
+    a.bltu_b("abp_loop")
+    # Format live session stats line: "RX Hits: NNN" on stack (12 bytes)
+    a.add_simm8(-0x20, 0, 0)
+    for i, ch in enumerate(b"RX Hits: "):
+        a.mov_l_imm(ch, 14)
+        a.mov_b_store(14, 0, 0x10 + i)
+    a.mov_l_imm(MOD_RAM_BASE, 14)
+    a.movu_w_ind(14, 6, MOD_OFF_SM_RX_HITS)
+    a.mov_l_reg(6, 14)
+    a.divu_imm(100, 14)
+    a.mov_l_reg(14, 15)
+    a.mul_imm(100, 15)
+    a.sub_reg(15, 6)
+    a.add_simm8(0x30, 14, 14)
+    a.mov_b_store(14, 0, 0x19)
+    a.mov_l_reg(6, 14)
+    a.divu_imm(10, 14)
+    a.mov_l_reg(14, 15)
+    a.mul_imm(10, 15)
+    a.sub_reg(15, 6)
+    a.add_simm8(0x30, 14, 14)
+    a.mov_b_store(14, 0, 0x1A)
+    a.add_simm8(0x30, 6, 6)
+    a.mov_b_store(6, 0, 0x1B)
+    a.mov_l_imm(0, 14)
+    a.mov_b_store(14, 0, 0x1C)
+    a.add_simm8(0x10, 0, 1)
+    a.mov_l_imm(12, 2)
+    a.mov_l_imm(3, 3)
+    a.mov_l_imm(0, 4)
+    a.mov_l_imm(10, 15)
+    a.mov_l_store(15, 0, 0x00)
+    a.mov_b_store(4, 0, 0x04)
+    a.mov_l_imm(1, 15)
+    a.mov_b_store(15, 0, 0x05)
+    a.mov_b_store(4, 0, 0x06)
+    a.mov_l_ind(11, 15, 0x50)             # rect_about_stat_va
+    a.mov_l_store(15, 0, 0x08)
+    a.mov_w_store(4, 0, 0x0C)
+    a.bsr_a(VA_DRAW_TEXT)
+    a.add_simm8(0x20, 0, 0)
+    a.mov_l_imm(rect_full_va, 1)
+    a.bsr_a(VA_DIRTY_RECT_MARK)
+    a.bra_a(VA_DRAW_MM_EPILOGUE)
+
+    # 8a. fn_draw_stub_check: Renders Scrollable Main Menu List, 9-item Essentials List, or Sub-Pages 1..6!
     a.align(4)
     a.label("fn_draw_stub_check")
     a.mov_l_imm(VA_POS_TABLE, 13)         # stock: R13 = 0xFFE159A8
@@ -1979,7 +3149,11 @@ def _assemble_beta4_code(
     a.movu_b_ind(14, 15, MOD_OFF_STUB_OPEN)
     a.cmp_imm(0, 15)
     a.bne_b("draw_stub_is_open")
-    # Returning from ID52Mod -> force full Main Menu redraw once
+    # Main Menu: if CFG_MM_LIST == 1 -> render crisp 11-item Scrollable List!
+    a.movu_b_ind(14, 15, MOD_OFF_CFG_MM_LIST)
+    a.cmp_imm(0, 15)
+    a.bne_b("draw_mm_list_tramp")
+    # Returning from ID52Mod to 3x3 Grid -> force full Main Menu redraw once
     a.movu_b_ind(14, 15, MOD_OFF_REDRAW_MM)
     a.cmp_imm(0, 15)
     a.beq_b("draw_stub_stock")
@@ -1989,10 +3163,12 @@ def _assemble_beta4_code(
     a.mov_l_store(1, 0, 4)
     a.label("draw_stub_stock")
     a.bra_a(VA_DRAW_MM_STOCK_CONT)
+    a.label("draw_mm_list_tramp")
+    a.bra_a("fn_draw_mm_list")
 
     a.label("draw_stub_is_open")
     a.mov_l_imm(ess_meta_va, 11)          # R11 = Essentials metadata table
-    a.movu_b_ind(14, 12, MOD_OFF_SUB_PAGE)  # R12 = sub_page (0..4)
+    a.movu_b_ind(14, 12, MOD_OFF_SUB_PAGE)  # R12 = sub_page (0..6)
     a.cmp_imm(2, 15)
     a.beq_b("draw_stub_paint")
     a.cmp_imm(0, 1)
@@ -2006,6 +3182,20 @@ def _assemble_beta4_code(
     a.mov_b_store(15, 14, MOD_OFF_HUB_BATT_SIG)
     a.mov_l_imm(0xFFFF, 15)
     a.mov_w_store(15, 14, MOD_OFF_SM_LIVE_SIG)
+    # Procedural pages: 0=Essentials List, 5=Radio Profiles, 6=About & Safe Mode
+    a.cmp_imm(0, 12)
+    a.bne_b("dsp_chk5")
+    a.bra_a("fn_draw_ess_list")
+    a.label("dsp_chk5")
+    a.cmp_imm(5, 12)
+    a.bne_b("dsp_chk6")
+    a.bra_a("fn_draw_profiles_page")
+    a.label("dsp_chk6")
+    a.cmp_imm(6, 12)
+    a.bne_b("dsp_mod_rle")
+    a.bra_a("fn_draw_about_page")
+
+    a.label("dsp_mod_rle")
     a.mov_l_imm(2, 1)
     a.mov_l_imm(rect_full_va, 2)
     a.bsr_a(VA_FILL_RECT_THEME)
@@ -2018,33 +3208,6 @@ def _assemble_beta4_code(
     a.movu_b_ind(15, 15)
     a.and_imm(1, 15)
     a.add_reg(15, 10)
-    # Choose RLE: SUB_PAGE==0 -> stub_rles_va[R10]; SUB_PAGE==1..4 -> page_rles[(page-1)*4 + R10]
-    a.cmp_imm(0, 12)
-    a.bne_b("draw_paint_mod_page")
-    a.mov_l_imm(stub_rles_va, 15)
-    a.mov_l_indexed(10, 15, 1)
-    a.bsr_a("fn_rle_blit_fb")
-    # Draw crisp 3px selection frame around HUB_SEL tile (0..3)
-    a.mov_l_imm(MOD_RAM_BASE, 14)
-    a.movu_b_ind(14, 14, MOD_OFF_HUB_SEL)
-    a.and_imm(3, 14)
-    a.shll_imm(2, 14)                     # sel * 4 bytes (u16 x0, u16 y0)
-    a.mov_l_ind(11, 15, 0x54)             # hub_tile_xy_va
-    a.add_reg(14, 15)
-    a.movu_w_ind(15, 1, 0)                # x0
-    a.movu_w_ind(15, 2, 2)                # y0
-    a.mov_l_imm(143, 3)                   # w
-    a.mov_l_imm(95, 4)                    # h
-    a.mov_l_imm(VA_RAM_THEME_BANK, 14)
-    a.movu_b_ind(14, 14)
-    a.and_imm(1, 14)
-    a.mov_l_imm(RGB565_HUB_SEL_DAY, 5)
-    a.cmp_imm(0, 14)
-    a.beq_b("hub_sel_col_ok")
-    a.mov_l_imm(RGB565_HUB_SEL_NIGHT, 5)
-    a.label("hub_sel_col_ok")
-    a.bsr_a("fn_draw_sel_border")
-    a.bra_a(VA_DRAW_MM_EPILOGUE)
 
     # Module Page (1..4): blit page RLE + draw row selection border & current option values!
     a.label("draw_paint_mod_page")
@@ -2452,6 +3615,27 @@ def _assemble_beta4_code(
     a.mov_l_imm(MOD_RAM_BASE + MOD_OFF_SM_B_CURR, 8)
     a.label("smp_vfo_ok")
     a.mov_b_store(7, 8, 0)                # store curr_seg
+    # Track session RX hits (0 -> >0 rising edge across VFO A/B, capped at 999)
+    a.mov_l_imm(MOD_RAM_BASE, 14)
+    a.movu_b_ind(14, 15, MOD_OFF_SM_A_CURR)
+    a.movu_b_ind(14, 9, MOD_OFF_SM_B_CURR)
+    a.add_reg(9, 15)                      # R15 = combined signal activity (0 = idle, >0 = RX)
+    a.movu_b_ind(14, 9, MOD_OFF_SM_RX_PREV)
+    a.cmp_imm(0, 15)
+    a.bne_b("smp_rx_active")
+    a.mov_b_store(15, 14, MOD_OFF_SM_RX_PREV)
+    a.bra_b("smp_rx_done")
+    a.label("smp_rx_active")
+    a.cmp_imm(0, 9)
+    a.bne_b("smp_rx_done")                # already active
+    a.mov_l_imm(1, 9)
+    a.mov_b_store(9, 14, MOD_OFF_SM_RX_PREV)
+    a.movu_w_ind(14, 9, MOD_OFF_SM_RX_HITS)
+    a.cmp_imm(999, 9)
+    a.bgeu_b("smp_rx_done")
+    a.add_imm(1, 9)
+    a.mov_w_store(9, 14, MOD_OFF_SM_RX_HITS)
+    a.label("smp_rx_done")
     # Decay reload from CFG_SMETER_DEC: 0->8 (1s), 1->24 (3s), 2->0xFF (Hold)
     a.mov_l_imm(MOD_RAM_BASE, 14)
     a.movu_b_ind(14, 9, MOD_OFF_CFG_SMETER_DEC)
@@ -3180,18 +4364,19 @@ def build_beta4_native_overlay(
                 f"expected {site.expected_logical.hex()}, got {actual.hex()}"
             )
 
-    # 2. Render 11th Main Menu Tile + Essentials 2x2 Hub & 4 Pages + Light/Dark FM Radio Assets
+    # 2. Render 11th Main Menu Tile + List Icons + 4 Module Pages + Light/Dark FM Radio Assets
     icon_rgb565, label_rgb565, tile_previews = render_tile11_assets(font_path)
     hub_rles, page_rles, ess_previews = render_essentials_hub_and_pages(
         font_path, rle4_encode_rgb565, beta_label=beta_label,
     )
+    mm_list_rles, ess_list_rles, _, _ = render_list_icons_beta5(rle_encode_rgb565)
     fm_radio_rles, fm_pill_rles, fm_dial_rles, fm_arrow_rles, fm_badge_rles, fm_previews = (
         render_fm_radio_beta5_assets(font_path, rle_encode_rgb565)
     )
 
-    # 3. Lay out .rodata + RGB565 assets at fixed offsets inside 0x1A3000..0x1EFFFF
-    # (.text occupies 0x1A0000..0x1A2FFF, max 12 KiB)
-    ro_offset = 0x1A3000
+    # 3. Lay out .rodata + RGB565 assets at fixed offsets inside 0x1A2400..0x1EFFFF
+    # (.text occupies 0x1A0000..0x1A23FF, max 9 KiB)
+    ro_offset = 0x1A2400
     ro_base_va = RX_FLASH_BASE + ro_offset
     ro = bytearray()
 
@@ -3202,6 +4387,11 @@ def build_beta4_native_overlay(
         ro.extend(blob)
         return va
 
+    def _alloc_ui_str(text: str, label: str) -> tuple[int, int]:
+        norm = text.replace("ё", "е").replace("Ё", "Е")
+        raw = encode_prefixed_ui_string(norm, label)
+        return _alloc(raw, align=4), len(raw) - 1
+
     stock_10 = orig_c1[0x2076:0x2076 + 30]
     if len(stock_10) != 30 or stock_10[:3] != b"\x01\x00\x03":
         raise ValueError("Unexpected stock Main Menu child list at 0xFFE02076")
@@ -3211,10 +4401,29 @@ def build_beta4_native_overlay(
     nav_table_va = _alloc(NAV_TABLE_11)
     rect_full_va = _alloc(struct.pack(">4H", 0, 0, 319, 279))
 
+    # Extended Quick Menu ID tables for QM[1] (VFO/MR) and QM[2] (DR): prepend MOD_QM_THEME_ID (0x01FE)
+    stock_qm1_ids = orig_c1[0x9532:0x9532 + 64]
+    stock_qm2_ids = orig_c1[0x9572:0x9572 + 50]
+    if orig_c1[0x1B931] != 0x1F or struct.unpack_from(">I", orig_c1, 0x1B968)[0] != 0xFFE09532:
+        raise ValueError("Unexpected QM[1] header bytes at 0x1B931/0x1B968")
+    if orig_c1[0x1B96D] != 0x18 or struct.unpack_from(">I", orig_c1, 0x1B9A4)[0] != 0xFFE09572:
+        raise ValueError("Unexpected QM[2] header bytes at 0x1B96D/0x1B9A4")
+    qm1_ext_ids_va = _alloc(struct.pack(">H", MOD_QM_THEME_ID) + stock_qm1_ids, align=4)
+    qm2_ext_ids_va = _alloc(struct.pack(">H", MOD_QM_THEME_ID) + stock_qm2_ids, align=4)
+
+    # Russian MR/MW code-referenced strings deduplicated in .rodata
+    mr_mw_str_vas: dict[str, int] = {}
+    for _, _, _, ru_txt in MR_MW_CODE_JP_SITES:
+        if ru_txt not in mr_mw_str_vas:
+            va_s, _ = _alloc_ui_str(ru_txt, f"mr_mw:{ru_txt}")
+            mr_mw_str_vas[ru_txt] = va_s
+
     icon_vas = [_alloc(buf, align=4) for buf in icon_rgb565]
     label_vas = [_alloc(buf, align=4) for buf in label_rgb565]
     stub_rle_vas = [_alloc(buf, align=4) for buf in hub_rles]
     page_rle_vas = [_alloc(buf, align=4) for buf in page_rles]
+    mm_list_icon_vas = [_alloc(buf, align=4) for buf in mm_list_rles]
+    ess_list_icon_vas = [_alloc(buf, align=4) for buf in ess_list_rles]
     fm_radio_vas = [_alloc(buf, align=4) for buf in fm_radio_rles]
     fm_pill_vas = [_alloc(buf, align=4) for buf in fm_pill_rles]
     fm_dial_vas = [_alloc(buf, align=4) for buf in fm_dial_rles]
@@ -3223,13 +4432,128 @@ def build_beta4_native_overlay(
 
     tile11_icons_va = _alloc(b"".join(struct.pack(">I", va) for va in icon_vas))
     tile11_labels_va = _alloc(b"".join(struct.pack(">I", va) for va in label_vas))
-    stub_rles_va = _alloc(b"".join(struct.pack(">I", va) for va in stub_rle_vas))
+    stub_rles_va = _alloc(b"".join(struct.pack(">I", va) for va in stub_rle_vas)) if stub_rle_vas else _alloc(b"\x00\x00\x00\x00")
     page_rles_va = _alloc(b"".join(struct.pack(">I", va) for va in page_rle_vas))
+    mm_icons_va = _alloc(b"".join(struct.pack(">I", va) for va in mm_list_icon_vas))
+    ess_icons_va = _alloc(b"".join(struct.pack(">I", va) for va in ess_list_icon_vas))
     fm_radios_va = _alloc(b"".join(struct.pack(">I", va) for va in fm_radio_vas))
     fm_pills_va = _alloc(b"".join(struct.pack(">I", va) for va in fm_pill_vas))
     fm_dials_va = _alloc(b"".join(struct.pack(">I", va) for va in fm_dial_vas))
     fm_arrows_va = _alloc(b"".join(struct.pack(">I", va) for va in fm_arrow_vas))
     fm_badges_va = _alloc(b"".join(struct.pack(">I", va) for va in fm_badge_vas))
+
+    # Procedural List UI string tables & metadata (list_meta_va: 21 x u32 = 84 B)
+    def _pack_str_table(texts: list[str], prefix: str) -> int:
+        entries = []
+        for idx, t in enumerate(texts):
+            s_va, s_len = _alloc_ui_str(t, f"{prefix}[{idx}]")
+            entries.append(struct.pack(">2I", s_va, s_len))
+        return _alloc(b"".join(entries))
+
+    mm_titles_va = _pack_str_table(
+        [en for _, en, _ in MAIN_MENU_LIST_ITEMS] + [ru for _, _, ru in MAIN_MENU_LIST_ITEMS],
+        "mm_title",
+    )
+    ess_titles_va = _pack_str_table(
+        [en for _, en, _ in ESSENTIALS_LIST_ITEMS] + [ru for _, _, ru in ESSENTIALS_LIST_ITEMS],
+        "ess_title",
+    )
+    hdr_strs_va = _pack_str_table(
+        [
+            "Main Menu", "Главное меню",
+            "ID52Mod", "ID52Mod",
+            "Radio Profiles", "Профили радио",
+            "About & Safe", "О прошивке",
+        ],
+        "hdr_str",
+    )
+    ftr_strs_va = _pack_str_table(
+        [
+            "[ENT] Open/Toggle  [CLR] Back",
+            "[ENT] Вкл/Откр  [CLR] Назад",
+            "[ENT] Apply Preset  [CLR] Back",
+            "[ENT] Применить  [CLR] Назад",
+        ],
+        "ftr_str",
+    )
+    val_strs_va = _pack_str_table(
+        [
+            "Daylight", "Night", "Светлая", "Темная",
+            "List", "Grid", "Список", "Сетка",
+            "ON", "OFF", "ВКЛ", "ВЫКЛ",
+            ">", "ACTIVE", "АКТИВ.", "Retro", "Stock", "Ретро",
+        ],
+        "val_str",
+    )
+    prof_strs_va = _pack_str_table(
+        [
+            "Daylight Field", "Night Stealth", "Bench Monitor", "Classic Minimal",
+            "Полевой (день)", "Ночной режим", "Мониторинг", "Классический",
+        ],
+        "prof_str",
+    )
+    about_strs_va = _pack_str_table(
+        [
+            f"ID52Mod 1.27 {beta_label}",
+            "Safe Mode: Hold [SQL] at boot",
+            "QUICK: Theme Daylight/Night",
+            "RF/TX/Boot: 100% Stock",
+            f"ID52Mod 1.27 {beta_label}",
+            "Сейф: [SQL] при включении",
+            "QUICK: Тема Светлая/Темная",
+            "RF/TX/Boot: 100% сток",
+        ],
+        "about_str",
+    )
+    qm_theme_vas = [
+        _alloc_ui_str(t, f"qm_theme[{i}]")[0]
+        for i, t in enumerate((
+            "<<Theme: Daylight>>",
+            "<<Theme: Night>>",
+            "<<Тема: Светлая>>",
+            "<<Тема: Темная>>",
+        ))
+    ]
+    qm_theme_ptrs_va = _alloc(b"".join(struct.pack(">I", va) for va in qm_theme_vas))
+
+    rect_hdr_title_va = _alloc(struct.pack(">4H", 10, 7, 236, 28))
+    rect_hdr_cnt_va = _alloc(struct.pack(">4H", 248, 7, 312, 28))
+    rect_ftr_va = _alloc(struct.pack(">4H", 8, 256, 312, 277))
+    mm_row_rects_va = _alloc(b"".join(struct.pack(">4H", 48, 38 + r * 39 + 8, 282, 38 + r * 39 + 29) for r in range(6)))
+    mm_chev_rects_va = _alloc(b"".join(struct.pack(">4H", 284, 38 + r * 39 + 8, 302, 38 + r * 39 + 29) for r in range(6)))
+    ess_row_rects_va = _alloc(b"".join(struct.pack(">4H", 42, 36 + r * 36 + 7, 206, 36 + r * 36 + 28) for r in range(6)))
+    ess_val_rects_va = _alloc(b"".join(struct.pack(">4H", 208, 36 + r * 36 + 7, 302, 36 + r * 36 + 28) for r in range(6)))
+    prof_row_rects_va = _alloc(b"".join(struct.pack(">4H", 16, 54 + r * 44 + 10, 214, 54 + r * 44 + 32) for r in range(4)))
+    prof_val_rects_va = _alloc(b"".join(struct.pack(">4H", 216, 54 + r * 44 + 10, 304, 54 + r * 44 + 32) for r in range(4)))
+    about_row_rects_va = _alloc(b"".join(struct.pack(">4H", 16, 50 + r * 38, 304, 50 + r * 38 + 24) for r in range(4)))
+    rect_about_stat_va = _alloc(struct.pack(">4H", 16, 208, 304, 232))
+
+    list_meta_va = _alloc(
+        struct.pack(
+            ">21I",
+            mm_icons_va,
+            ess_icons_va,
+            mm_titles_va,
+            ess_titles_va,
+            hdr_strs_va,
+            ftr_strs_va,
+            val_strs_va,
+            prof_strs_va,
+            about_strs_va,
+            qm_theme_ptrs_va,
+            rect_hdr_title_va,
+            rect_hdr_cnt_va,
+            rect_ftr_va,
+            mm_row_rects_va,
+            mm_chev_rects_va,
+            ess_row_rects_va,
+            ess_val_rects_va,
+            prof_row_rects_va,
+            prof_val_rects_va,
+            about_row_rects_va,
+            rect_about_stat_va,
+        )
+    )
 
     # Essentials & Battery/S-Meter metadata table (22 x u32 = 88 B)
     rect_batt_status_va = _alloc(struct.pack(">4H", 40, 3, 86, 20))
@@ -3337,6 +4661,7 @@ def build_beta4_native_overlay(
         stub_rles_va=stub_rles_va,
         ess_meta_va=ess_meta_va,
         fm_meta_va=fm_meta_va,
+        list_meta_va=list_meta_va,
     )
     if len(text_logical) > (ro_offset - NATIVE_FLASH_OFFSET):
         raise ValueError(f"Native .text ({len(text_logical)} B) overflowed {ro_offset - NATIVE_FLASH_OFFSET} B code slot")
@@ -3353,7 +4678,7 @@ def build_beta4_native_overlay(
     if any(b != 0xFF for b in ui_patched_c1[NATIVE_FLASH_OFFSET:total_end]):
         raise ValueError("Target native flash span overlaps UI-patched component1 data")
 
-    # 5. Patch hook sites in logical instruction space (then word-swap back to raw flash)
+    # 5. Patch all 29 hook sites & 17 MR/MW Russian MOV.L code immediates in logical instruction space
     hook_records = []
     for site in BETA4_HOOK_SITES:
         target_va = symbols[site.target_symbol]
@@ -3371,6 +4696,17 @@ def build_beta4_native_overlay(
             "after_logical_hex": patch_bytes.hex(),
         })
 
+    for instr_va, reg_num, stock_target_va, ru_txt in MR_MW_CODE_JP_SITES:
+        off = instr_va - RX_FLASH_BASE
+        expected = bytes([0xFB, ((reg_num & 0xF) << 4) | 0x02]) + struct.pack("<I", stock_target_va)
+        actual = bytes(logical_orig[off:off + 6])
+        if actual != expected:
+            raise ValueError(
+                f"MR/MW code string site at 0x{instr_va:08x} mismatch: expected {expected.hex()}, got {actual.hex()}"
+            )
+        patched = bytes([0xFB, ((reg_num & 0xF) << 4) | 0x02]) + struct.pack("<I", mr_mw_str_vas[ru_txt])
+        logical_mod[off:off + 6] = patched
+
     # Write .text (logical order) at 0x1A0000 before word-swapping
     logical_mod[NATIVE_FLASH_OFFSET:NATIVE_FLASH_OFFSET + len(text_logical)] = text_logical
 
@@ -3379,6 +4715,12 @@ def build_beta4_native_overlay(
 
     # Write big-endian .rodata + RGB565 data DIRECTLY in raw flash space (data fetch is NOT word-swapped!)
     raw_out[ro_offset:ro_offset + len(ro)] = ro
+
+    # Wire QM[1] (VFO/MR) & QM[2] (DR) extended item arrays (Safe Mode hides idx 0 via fn_qm1_vis/fn_qm2_vis!)
+    raw_out[0x1B931] = 0x20
+    struct.pack_into(">I", raw_out, 0x1B968, qm1_ext_ids_va)
+    raw_out[0x1B96D] = 0x19
+    struct.pack_into(">I", raw_out, 0x1B9A4, qm2_ext_ids_va)
 
     # Hard safety invariant: boot block 0x1FE000..0x1FFFFF MUST remain untouched!
     if raw_out[0x1FE000:] != orig_c1[0x1FE000:]:
@@ -3395,16 +4737,20 @@ def build_beta4_native_overlay(
         "flash_rodata_size": len(ro),
         "flash_total_end": f"0x{total_end:06x}",
         "stub_rle_sizes": [len(r) for r in hub_rles],
+        "mm_list_icon_rle_sizes": [len(r) for r in mm_list_rles],
+        "ess_list_icon_rle_sizes": [len(r) for r in ess_list_rles],
         "page_rle_sizes": [len(r) for r in page_rles],
         "fm_radio_rle_sizes": [len(r) for r in fm_radio_rles],
         "fm_pill_rle_sizes": [len(r) for r in fm_pill_rles],
         "fm_dial_rle_sizes": [len(r) for r in fm_dial_rles],
+        "mr_mw_code_string_patches": len(MR_MW_CODE_JP_SITES),
         "symbols": {k: f"0x{v:08x}" for k, v in sorted(symbols.items())},
         "hooks": hook_records,
         "component1_sha256": digest(bytes(raw_out)),
     }
     previews = {
         "tile11": tile_previews,
+        "mm_list_screens": ess_previews["mm_list"],
         "stub_screens": ess_previews["hub"],
         "essentials_battery": ess_previews["battery"],
         "essentials_smeter": ess_previews["smeter"],

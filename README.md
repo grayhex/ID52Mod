@@ -27,14 +27,14 @@
 
 ## What you get
 
-- **Two cohesive visual themes.** Switch freely between **Daylight Teal** (crisp high-contrast daytime palette with light waterfall and light FM console) and **Night Amber** (low-glare night palette designed for field and mobile operation).
-- **Custom vector Main Menu + 11th `ID52Mod` tile.** Rebuilt vector icon pack with an integrated 11th Main Menu hub (**ID52Mod / Мод**) that opens an interactive 2×2 icon submenu.
+- **Two cohesive visual themes + 1-tap `[QUICK]` switch.** Switch freely between **Daylight Teal** (crisp high-contrast daytime palette with light waterfall and light FM console) and **Night Amber** (low-glare night palette) directly from the operating screen's **`[QUICK]`** menu (`<<Theme: Daylight/Night>>`) or the top row of `ID52Mod`.
+- **Scrollable Main Menu List + scalable `ID52Mod` List.** All 11 Main Menu items render in a clean scrollable 6-row list with vector icons and a scrollbar (switchable back to the classic 3×3 Grid at any time), while the 11th item (**ID52Mod**) opens a scalable 9-item Essentials list.
 - **Native Battery Pro.** Displays factory-calibrated battery voltage (`8.0V` / `13.8V`) directly in the top status bar (automatically yielding to the USB-COM icon), with live **ON/OFF** toggle, **Live / 10 sec / 1 min** refresh cadence, live 10-segment bar, session **Min / Max**, and **LI-ION / CHARGE / EXT DC** telemetry.
-- **Native S-Meter Pro.** Independent **VFO A & VFO B peak-hold marker** drawn on top of the stock 14-segment S-meter, with **ON/OFF** toggle, **1 sec / 3 sec / Hold** decay rate, and one-press peak reset.
+- **Native S-Meter Pro + RX Hits.** Independent **VFO A & VFO B peak-hold marker** drawn on top of the stock 14-segment S-meter, with **ON/OFF** toggle, **1 sec / 3 sec / Hold** decay rate, one-press peak reset, and a live session RX hit counter.
+- **Radio Profiles.** Four one-tap non-TX presets (**Daylight Field**, **Night Stealth**, **Bench Monitor**, **Classic Minimal**) applying theme, Battery Pro, S-Meter Pro, FM Radio, Scope, and Menu Style together.
 - **Retro Analog FM Radio Mode.** Opening **FM Radio Mode** launches a redesigned vintage tabletop FM tuner with a **theme-matched lower console** (light in Daylight, dark obsidian in Night), a **live red moving tuning needle** (`88–108 MHz` or `76–108 MHz`), 10-block signal meter, and `FM`/`ATT` badge — while **FM Radio ON** stays 100% stock.
-- **Full Russian UI localization.** Clean proportional Cyrillic typography (`Inter-SemiBold`) in the Japanese language slot with over 1,300 translated menu strings, zero truncated labels, and an untouched English interface.
-- **Scope & Display controls.** Toggle the Daylight light waterfall backdrop and Dual-Watch edge-frequency pills live from the `ID52Mod` menu without reflashing.
-- **Hardware Safe Mode (`[SQL]`).** Hold the physical **`[SQL]`** side key while powering on to disable every native code hook and boot straight into stock firmware behavior.
+- **Unified Language, Full Russian Localization & Clean Channel Naming.** Single unified **Language (`Язык`)** setting in `SET -> Display` (no duplicate Display/System Language rows), over 1,300 translated strings including all `MR/MW` Memory Write prompts, and a clean **English `ABC / abc / 123 / !"#` Channel Name editor** with zero Japanese Kanji/Kana.
+- **Scope & Display controls + Hardware Safe Mode (`[SQL]`).** Toggle the Daylight light waterfall backdrop, Dual-Watch edge-frequency pills, Main Menu List/Grid, and Quick Menu Theme live without reflashing; hold **`[SQL]`** at power-on to bypass all native hooks cleanly.
 
 ## Screenshots
 

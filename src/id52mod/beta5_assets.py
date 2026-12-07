@@ -1,4 +1,4 @@
-"""Beta 5 Artwork Generators: Menu-11 Essentials 2x2 Icon Submenu, 4 Module Pages & Light/Dark FM Radio."""
+"""Beta 5 Final Artwork Generators: Scrollable Main Menu & Essentials List Icons, Module Pages & FM Radio."""
 
 from __future__ import annotations
 
@@ -24,52 +24,110 @@ RGB565_HUB_SEL_NIGHT = rgb565((0xF5, 0xA6, 0x23))    # #f5a623 Night selection b
 RGB565_SM_PEAK_DAY = rgb565((0xDC, 0x26, 0x26))      # #dc2626 Daylight S-Meter peak marker
 RGB565_SM_PEAK_NIGHT = rgb565((0xFF, 0xE6, 0x80))    # #ffe680 Night S-Meter peak marker
 
+# Native list UI colors matching stock Ramp 10 (normal) & Ramp 12 (selected/header) seamlessly
+RGB565_LIST_BG_DAY = rgb565((0xFF, 0xFF, 0xFF))       # #ffffff Ramp 10 Daylight paper
+RGB565_LIST_BG_NIGHT = rgb565((0x00, 0x00, 0x00))     # #000000 Ramp 10 Night paper
+RGB565_LIST_SEL_DAY = rgb565((0x0D, 0x7A, 0x7A))      # #0d7a7a Ramp 12 Daylight teal strip
+RGB565_LIST_SEL_NIGHT = rgb565((0xEE, 0x9E, 0x1F))    # #ee9e1f Ramp 12 Night amber strip
+RGB565_LIST_HDR_DAY = rgb565((0x0D, 0x7A, 0x7A))      # #0d7a7a Daylight header bar
+RGB565_LIST_HDR_NIGHT = rgb565((0xEE, 0x9E, 0x1F))    # #ee9e1f Night header bar
+RGB565_LIST_DIV_DAY = rgb565((0xCC, 0xDA, 0xDA))      # #ccdada Daylight row separator
+RGB565_LIST_DIV_NIGHT = rgb565((0x2E, 0x26, 0x1A))    # #2e261a Night row separator
+RGB565_LIST_TRK_DAY = rgb565((0xE0, 0xE8, 0xE8))      # #e0e8e8 Daylight scrollbar track
+RGB565_LIST_TRK_NIGHT = rgb565((0x1C, 0x20, 0x24))    # #1c2024 Night scrollbar track
+RGB565_LIST_FTR_DAY = rgb565((0xEE, 0xF3, 0xF2))      # #eef3f2 Daylight footer bar
+RGB565_LIST_FTR_NIGHT = rgb565((0x19, 0x16, 0x11))    # #191611 Night footer bar
+
+# Exact verified Main Menu slot 0..10 order matching 0xFFE02076 + Tile 11
+MAIN_MENU_LIST_ITEMS = (
+    ("voice", "Voice", "Голос"),
+    ("record", "Record", "Запись"),
+    ("fm-radio", "FM Radio", "FM-радио"),
+    ("scope", "Band Scope", "Спектр"),
+    ("receive-history", "RX History", "История"),
+    ("dv-gateway", "DV Gateway", "DV-шлюз"),
+    ("picture", "Picture", "Фото"),
+    ("gps", "GPS", "GPS"),
+    ("settings", "Settings", "Настройки"),
+    ("memory", "Memory", "Память"),
+    ("id52mod", "ID52Mod", "ID52Mod"),
+)
+
+# 9-item scalable ID52Mod Essentials list
+ESSENTIALS_LIST_ITEMS = (
+    ("theme", "Theme", "Тема"),
+    ("menu_list", "Main Menu", "Главное меню"),
+    ("quick_theme", "Quick Theme", "Тема в QUICK"),
+    ("battery", "Battery Pro", "Батарея Pro"),
+    ("smeter", "S-Meter Pro", "S-Метр Pro"),
+    ("fm", "FM Radio Pro", "FM-радио Pro"),
+    ("scope", "Scope & UI", "Спектр и UI"),
+    ("profiles", "Profiles", "Профили"),
+    ("about", "About & Safe", "О прошивке"),
+)
+
 
 def _examples_root() -> Path:
     return Path(__file__).resolve().parents[2] / "examples" / "night-amber"
 
 
 def _draw_hub_icon(kind: str, size: int, accent: str, fill_soft: str, ink: str) -> Image.Image:
-    """Draw a 4x-supersampled crisp vector-style icon for each of the 4 Essentials Hub tiles."""
+    """Draw a 4x-supersampled crisp vector icon for Essentials list items (canonical 42x42 canvas)."""
     s = 4
-    w = size * s
+    w = 42 * s
     im = Image.new("RGBA", (w, w), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
 
-    if kind == "battery":
-        # Rounded battery body + terminal + lightning bolt
-        d.rounded_rectangle((6 * s, 11 * s, 35 * s, 30 * s), radius=4 * s, fill=fill_soft, outline=accent, width=2 * s)
-        d.rounded_rectangle((35 * s, 16 * s, 39 * s, 25 * s), radius=1 * s, fill=accent)
-        # Charge bars inside left half
-        d.rectangle((10 * s, 15 * s, 14 * s, 26 * s), fill=accent)
-        d.rectangle((16 * s, 15 * s, 20 * s, 26 * s), fill=accent)
-        # Crisp lightning bolt on right half
-        bolt = [(27 * s, 13 * s), (22 * s, 21 * s), (26 * s, 21 * s), (24 * s, 28 * s), (31 * s, 19 * s), (27 * s, 19 * s)]
+    if kind == "theme":
+        # Split sun/moon circle (Daylight / Night toggle)
+        d.ellipse((6 * s, 6 * s, 36 * s, 36 * s), fill=fill_soft, outline=accent, width=2 * s)
+        d.pieslice((6 * s, 6 * s, 36 * s, 36 * s), start=90, end=270, fill=accent)
+        d.ellipse((23 * s, 14 * s, 31 * s, 22 * s), fill=ink)
+    elif kind == "menu_list":
+        # Crisp 3-row list icon with bullet accents
+        for ry in (10, 20, 30):
+            d.rounded_rectangle((6 * s, (ry - 3) * s, 12 * s, (ry + 3) * s), radius=2 * s, fill=accent)
+            d.rounded_rectangle((16 * s, (ry - 2) * s, 36 * s, (ry + 2) * s), radius=2 * s, fill=ink if ry != 20 else accent)
+    elif kind == "quick_theme":
+        # Lightning shortcut badge
+        d.rounded_rectangle((5 * s, 5 * s, 37 * s, 37 * s), radius=8 * s, fill=fill_soft, outline=accent, width=2 * s)
+        bolt = [(23 * s, 8 * s), (13 * s, 22 * s), (21 * s, 22 * s), (18 * s, 34 * s), (30 * s, 19 * s), (22 * s, 19 * s)]
+        d.polygon(bolt, fill=accent)
+    elif kind == "battery":
+        d.rounded_rectangle((5 * s, 11 * s, 34 * s, 31 * s), radius=4 * s, fill=fill_soft, outline=accent, width=2 * s)
+        d.rounded_rectangle((34 * s, 16 * s, 38 * s, 26 * s), radius=1 * s, fill=accent)
+        d.rectangle((9 * s, 15 * s, 13 * s, 27 * s), fill=accent)
+        d.rectangle((15 * s, 15 * s, 19 * s, 27 * s), fill=accent)
+        bolt = [(27 * s, 13 * s), (21 * s, 21 * s), (25 * s, 21 * s), (23 * s, 29 * s), (31 * s, 19 * s), (26 * s, 19 * s)]
         d.polygon(bolt, fill=ink)
     elif kind == "smeter":
-        # Ascending S-meter bars + red/bright peak hold bar on right
-        heights = (6, 9, 13, 17, 21)
+        heights = (7, 11, 15, 19, 24)
         for idx, bh in enumerate(heights):
             bx = (5 + idx * 7) * s
-            by = (32 - bh) * s
+            by = (34 - bh) * s
             col = "#dc2626" if idx == 4 else (accent if idx < 3 else fill_soft)
             outline = accent if idx == 3 else None
-            d.rounded_rectangle((bx, by, bx + 5 * s, 32 * s), radius=1 * s, fill=col, outline=outline, width=s if outline else 0)
-        # Small peak triangle over bar 4
-        d.polygon([(35 * s, 6 * s), (33 * s, 10 * s), (38 * s, 10 * s)], fill="#dc2626")
+            d.rounded_rectangle((bx, by, bx + 5 * s, 34 * s), radius=1 * s, fill=col, outline=outline, width=s if outline else 0)
+        d.polygon([(35 * s, 5 * s), (32 * s, 9 * s), (38 * s, 9 * s)], fill="#dc2626")
     elif kind == "fm":
-        # Retro tabletop radio silhouette
         d.rounded_rectangle((5 * s, 10 * s, 37 * s, 32 * s), radius=5 * s, fill=fill_soft, outline=accent, width=2 * s)
-        # Speaker grille slats
         for ry in (15, 19, 23):
             d.line((10 * s, ry * s, 32 * s, ry * s), fill=ink, width=round(1.6 * s))
-        # Twin rotary knobs + red dial needle
         d.ellipse((9 * s, 25 * s, 14 * s, 30 * s), fill=accent)
         d.ellipse((28 * s, 25 * s, 33 * s, 30 * s), fill=accent)
-        d.line((16 * s, 28 * s, 26 * s, 28 * s), fill=ink, width=round(1.5 * s))
-        d.rectangle((21 * s, 25 * s, 23 * s, 30 * s), fill="#dc2626")
+        d.rectangle((20 * s, 25 * s, 22 * s, 30 * s), fill="#dc2626")
+    elif kind == "profiles":
+        # Layered radio profile sliders
+        for ry, kx in ((11, 15), (21, 28), (31, 19)):
+            d.line((7 * s, ry * s, 35 * s, ry * s), fill=ink, width=2 * s)
+            d.ellipse(((kx - 4) * s, (ry - 4) * s, (kx + 4) * s, (ry + 4) * s), fill=accent, outline=fill_soft, width=s)
+    elif kind == "about":
+        # Shield / info circle
+        d.ellipse((6 * s, 6 * s, 36 * s, 36 * s), fill=fill_soft, outline=accent, width=2 * s)
+        d.ellipse((19 * s, 12 * s, 23 * s, 16 * s), fill=accent)
+        d.rounded_rectangle((19 * s, 19 * s, 23 * s, 30 * s), radius=2 * s, fill=accent)
     else:
-        # Band Scope / Display waveform + baseline
+        # Band Scope / Display waveform
         d.rounded_rectangle((4 * s, 7 * s, 38 * s, 33 * s), radius=4 * s, fill=fill_soft, outline=accent, width=2 * s)
         pts = [
             (7 * s, 27 * s), (12 * s, 27 * s), (15 * s, 22 * s), (18 * s, 25 * s),
@@ -81,100 +139,160 @@ def _draw_hub_icon(kind: str, size: int, accent: str, fill_soft: str, ink: str) 
     return im.resize((size, size), Image.Resampling.LANCZOS)
 
 
+def render_list_icons_beta5(rle_encode_fn) -> tuple[list[bytes], list[bytes], list[Image.Image], list[Image.Image]]:
+    """Render compact RLE icon badges for Main Menu List (28x28 x 11 x 2) and Essentials List (24x24 x 9 x 2).
+
+    Each icon sits on a clean rounded badge (soft white/ivory in Daylight, deep charcoal in Night)
+    so the same compact sprite looks sharp on both normal (white/black) and selected (teal/amber) rows!
+    """
+    from cairosvg import svg2png
+
+    rich_dir = _examples_root() / "main-menu" / "rich"
+    badge_styles = (
+        {"outer": "#ffffff", "badge": "#eef4f3", "edge": "#bfd4d3", "accent": "#0d7a7a", "soft": "#d7eceb", "ink": "#142024"},
+        {"outer": "#000000", "badge": "#221e18", "edge": "#5a4626", "accent": "#f5a623", "soft": "#342714", "ink": "#f5e3c2"},
+    )
+
+    mm_rles: list[bytes] = []
+    mm_imgs: list[Image.Image] = []
+    for bank_idx, st in enumerate(badge_styles):
+        for concept, _, _ in MAIN_MENU_LIST_ITEMS:
+            # 28x28 badge (rendered at 4x -> downsampled with LANCZOS)
+            bg = Image.new("RGB", (28 * 4, 28 * 4), st["badge"])
+            d = ImageDraw.Draw(bg)
+            d.rounded_rectangle((1, 1, 28 * 4 - 2, 28 * 4 - 2), radius=24, fill=st["badge"], outline=st["edge"], width=4)
+            if concept == "id52mod":
+                ic = _draw_hub_icon("quick_theme", 22 * 4, st["accent"], st["soft"], st["ink"])
+            else:
+                svg_name = f"dv-gateway-{'night' if bank_idx else 'day'}.svg" if concept == "dv-gateway" else f"{concept}.svg"
+                png_bytes = svg2png(bytestring=(rich_dir / svg_name).read_bytes(), output_width=20 * 4, output_height=20 * 4)
+                with Image.open(BytesIO(png_bytes)) as src:
+                    ic = src.convert("RGBA")
+            ox = (28 * 4 - ic.width) // 2
+            oy = (28 * 4 - ic.height) // 2
+            bg.paste(ic, (ox, oy), ic)
+            small = bg.resize((28, 28), Image.Resampling.LANCZOS).quantize(colors=16, dither=Image.Dither.NONE).convert("RGB")
+            mm_imgs.append(small)
+            mm_rles.append(rle_encode_fn(small))
+
+    ess_rles: list[bytes] = []
+    ess_imgs: list[Image.Image] = []
+    for st in badge_styles:
+        for kind, _, _ in ESSENTIALS_LIST_ITEMS:
+            bg = Image.new("RGB", (24 * 4, 24 * 4), st["badge"])
+            d = ImageDraw.Draw(bg)
+            d.rounded_rectangle((1, 1, 24 * 4 - 2, 24 * 4 - 2), radius=20, fill=st["badge"], outline=st["edge"], width=4)
+            ic = _draw_hub_icon(kind, 18 * 4, st["accent"], st["soft"], st["ink"])
+            bg.paste(ic, (3 * 4, 3 * 4), ic)
+            small = bg.resize((24, 24), Image.Resampling.LANCZOS).quantize(colors=16, dither=Image.Dither.NONE).convert("RGB")
+            ess_imgs.append(small)
+            ess_rles.append(rle_encode_fn(small))
+
+    return mm_rles, ess_rles, mm_imgs, ess_imgs
+
+
 def render_essentials_hub_and_pages(
     font_path: Path,
     rle_encode_fn,
     *,
     beta_label: str = "beta 5",
 ) -> tuple[list[bytes], list[bytes], dict[str, list[Image.Image]]]:
-    """Render 4 Hub 2x2 icon screens + 16 Module Pages (4 modules x 2 themes x 2 langs).
+    """Render 16 Module Detail Pages (4 modules x 2 themes x 2 langs) + 1x previews for Scrollable Lists.
 
     Returns:
-      - hub_rles:   4 PackBits-16 RLE blobs [day_en, day_ru, night_en, night_ru]
+      - hub_rles:  empty list (Hub is now rendered procedurally as a scalable 9-item scrollable list!)
       - page_rles: 16 PackBits-16 RLE blobs ordered as page_idx * 4 + bank * 2 + lang
                    (page_idx: 0=Battery, 1=S-Meter, 2=FM Radio, 3=Scope & UI)
-      - previews:  dict with realistic 1x 320x280 previews ('hub', 'battery', 'smeter', 'fm', 'scope')
+      - previews:  dict with realistic 1x 320x280 previews ('mm_list', 'hub', 'battery', 'smeter', 'fm', 'scope')
     """
     f_hdr = ImageFont.truetype(str(font_path), 16)
-    f_ver = ImageFont.truetype(str(font_path), 11)
-    f_tile = ImageFont.truetype(str(font_path), 14)
+    f_ver = ImageFont.truetype(str(font_path), 12)
+    f_row = ImageFont.truetype(str(font_path), 15)
     f_sub = ImageFont.truetype(str(font_path), 11)
-    f_row = ImageFont.truetype(str(font_path), 14)
-    f_foot = ImageFont.truetype(str(font_path), 12)
+    f_foot = ImageFont.truetype(str(font_path), 11)
     f_big = ImageFont.truetype(str(font_path), 24)
 
     palettes = (
         {
-            "bg": "#f4f7f5", "hdr": "#0c6d76", "hdr_ink": "#ffffff",
+            "bg": "#f4f7f5", "list_bg": "#ffffff", "hdr": "#0d7a7a", "hdr_ink": "#ffffff",
+            "sel_bg": "#0d7a7a", "sel_ink": "#ffffff", "div": "#ccdada", "trk": "#e0e8e8",
             "card": "#ffffff", "edge": "#8ca8a6", "accent": "#0d7a7a",
             "soft": "#e4f4f4", "ink": "#1d2930", "muted": "#4b6064",
-            "pill_bg": "#e4f4f4", "pill_edge": "#0d7a7a", "pill_ink": "#0a4c52",
+            "pill_bg": "#eef3f2", "pill_edge": "#0d7a7a", "pill_ink": "#0a4c52",
             "track": "#e3eceb", "bar_on": "#0c6d76", "bar_off": "#d6e6e4",
         },
         {
-            "bg": "#0e1012", "hdr": "#2a2013", "hdr_ink": "#f7b32b",
+            "bg": "#0e1012", "list_bg": "#000000", "hdr": "#ee9e1f", "hdr_ink": "#0e1012",
+            "sel_bg": "#ee9e1f", "sel_ink": "#0e1012", "div": "#2e261a", "trk": "#1c2024",
             "card": "#000000", "edge": "#4d3e24", "accent": "#f5a623",
-            "soft": "#241b0e", "ink": "#f5a615", "muted": "#a89b86",
-            "pill_bg": "#2b1f10", "pill_edge": "#ee9e1f", "pill_ink": "#ffebc2",
+            "soft": "#241b0e", "ink": "#f5e3c2", "muted": "#a89b86",
+            "pill_bg": "#191611", "pill_edge": "#ee9e1f", "pill_ink": "#ffebc2",
             "track": "#221b11", "bar_on": "#f5a623", "bar_off": "#3a2d18",
         },
     )
 
-    hub_copy = {
-        "english": {
-            "hdr": "ID52Mod  ·  Essentials",
-            "tiles": [
-                ("battery", "Battery Pro", "Voltage & Rate"),
-                ("smeter", "S-Meter Pro", "Peak Hold"),
-                ("fm", "FM Radio Pro", "Retro UI & Band"),
-                ("scope", "Scope & UI", "Display Tweaks"),
-            ],
-            "footer": "[▲▼◄►] Select · [ENT] Open · [CLR] Back",
-        },
-        "russian": {
-            "hdr": "ID52Mod  ·  Функции",
-            "tiles": [
-                ("battery", "Батарея Pro", "Вольтаж и темп"),
-                ("smeter", "S-Метр Pro", "Удержание пика"),
-                ("fm", "FM Радио Pro", "Ретро и шкала"),
-                ("scope", "Спектр и UI", "Экран и тема"),
-            ],
-            "footer": "[▲▼◄►] Выбор · [ENT] Вход · [CLR] Назад",
-        },
-    }
+    _, _, mm_imgs, ess_imgs = render_list_icons_beta5(rle_encode_fn)
 
-    hub_rects = ((12, 46, 154, 140), (166, 46, 308, 140), (12, 148, 154, 242), (166, 148, 308, 242))
-    hub_rles: list[bytes] = []
-    hub_previews: list[Image.Image] = []
-
+    # Realistic 1x 320x280 previews of the new Scrollable Main Menu List (6 of 11 rows)
+    mm_list_previews: list[Image.Image] = []
     for bank_idx, pal in enumerate(palettes):
-        for lang in ("english", "russian"):
-            text = hub_copy[lang]
-            im = Image.new("RGB", (320, 280), pal["bg"])
+        for lang_idx, hdr_txt in enumerate(("Main Menu", "Главное меню")):
+            im = Image.new("RGB", (320, 280), pal["list_bg"])
             d = ImageDraw.Draw(im)
             d.rectangle((0, 0, 319, 34), fill=pal["hdr"])
-            d.rectangle((0, 35, 319, 36), fill=pal["accent"])
-            d.text((14, 17), text["hdr"], font=f_hdr, fill=pal["hdr_ink"], anchor="lm")
-            d.text((306, 17), beta_label, font=f_ver, fill=pal["hdr_ink"], anchor="rm")
+            d.text((12, 17), hdr_txt, font=f_hdr, fill=pal["hdr_ink"], anchor="lm")
+            d.text((308, 17), "01/11", font=f_ver, fill=pal["hdr_ink"], anchor="rm")
+            for row in range(6):
+                ry = 38 + row * 39
+                is_sel = row == 0
+                if is_sel:
+                    d.rectangle((0, ry, 304, ry + 37), fill=pal["sel_bg"])
+                else:
+                    d.line((0, ry + 38, 304, ry + 38), fill=pal["div"])
+                im.paste(mm_imgs[bank_idx * 11 + row], (10, ry + 5))
+                title = MAIN_MENU_LIST_ITEMS[row][2 if lang_idx else 1]
+                d.text((48, ry + 19), title, font=f_row, fill=pal["sel_ink"] if is_sel else pal["ink"], anchor="lm")
+                d.text((294, ry + 19), ">", font=f_row, fill=pal["sel_ink"] if is_sel else pal["muted"], anchor="rm")
+            # Scrollbar (6 of 11 visible)
+            d.rectangle((306, 38, 319, 278), fill=pal["trk"])
+            d.rectangle((309, 42, 316, 170), fill=pal["accent"])
+            mm_list_previews.append(im)
 
-            for idx, (kind, title, sub) in enumerate(text["tiles"]):
-                x1, y1, x2, y2 = hub_rects[idx]
-                d.rounded_rectangle((x1, y1, x2, y2), radius=8, fill=pal["card"], outline=pal["edge"], width=1)
-                ic = _draw_hub_icon(kind, 42, pal["accent"], pal["soft"], pal["ink"])
-                im.paste(ic, ((x1 + x2) // 2 - 21, y1 + 8), ic)
-                d.text(((x1 + x2) // 2, y1 + 61), title, font=f_tile, fill=pal["ink"], anchor="mm")
-                d.text(((x1 + x2) // 2, y1 + 78), sub, font=f_sub, fill=pal["muted"], anchor="mm")
-
-            d.rounded_rectangle((12, 249, 307, 272), radius=6, fill=pal["pill_bg"], outline=pal["pill_edge"], width=1)
-            d.text((160, 260), text["footer"], font=f_foot, fill=pal["pill_ink"], anchor="mm")
-
-            hub_rles.append(rle_encode_fn(im))
-            prev = im.copy()
-            dp = ImageDraw.Draw(prev)
-            # Highlight tile 0 in preview to show exact runtime selection frame
-            x1, y1, x2, y2 = hub_rects[0]
-            dp.rounded_rectangle((x1, y1, x2, y2), radius=8, outline=pal["accent"], width=3)
-            hub_previews.append(prev)
+    # Realistic 1x 320x280 previews of the new Scrollable ID52Mod Essentials List (6 of 9 rows)
+    ess_sample_vals = (
+        ("Daylight", "Светлая"), ("List", "Список"), ("ON", "ВКЛ"),
+        ("8.0V >", "8.0V >"), ("ON >", "ВКЛ >"), ("Retro >", "Ретро >"),
+    )
+    hub_previews: list[Image.Image] = []
+    for bank_idx, pal in enumerate(palettes):
+        for lang_idx, (hdr_txt, ftr_txt) in enumerate((
+            ("ID52Mod", "[▲▼] Select · [ENT] Toggle/Open · [CLR] Back"),
+            ("ID52Mod", "[▲▼] Выбор · [ENT] Вкл/Откр · [CLR] Назад"),
+        )):
+            im = Image.new("RGB", (320, 280), pal["list_bg"])
+            d = ImageDraw.Draw(im)
+            d.rectangle((0, 0, 319, 34), fill=pal["hdr"])
+            d.text((12, 17), hdr_txt, font=f_hdr, fill=pal["hdr_ink"], anchor="lm")
+            d.text((308, 17), "1/9", font=f_ver, fill=pal["hdr_ink"], anchor="rm")
+            for row in range(6):
+                ry = 36 + row * 36
+                is_sel = row == 0
+                if is_sel:
+                    d.rectangle((0, ry, 304, ry + 34), fill=pal["sel_bg"])
+                else:
+                    d.line((0, ry + 35, 304, ry + 35), fill=pal["div"])
+                im.paste(ess_imgs[bank_idx * 9 + row], (10, ry + 5))
+                title = ESSENTIALS_LIST_ITEMS[row][2 if lang_idx else 1]
+                val = ess_sample_vals[row][lang_idx]
+                if row == 0 and bank_idx == 1:
+                    val = "Тёмная" if lang_idx else "Night"
+                d.text((42, ry + 17), title, font=f_row, fill=pal["sel_ink"] if is_sel else pal["ink"], anchor="lm")
+                d.text((298, ry + 17), val, font=f_ver, fill=pal["sel_ink"] if is_sel else pal["accent"], anchor="rm")
+            d.rectangle((306, 36, 319, 251), fill=pal["trk"])
+            d.rectangle((309, 40, 316, 178), fill=pal["accent"])
+            d.rectangle((0, 253, 319, 279), fill=pal["pill_bg"])
+            d.text((160, 266), ftr_txt, font=f_foot, fill=pal["pill_ink"], anchor="mm")
+            hub_previews.append(im)
 
     # 4 Module Settings Pages (every card surface uses exact Ramp 0 paper: #FFFFFF Day / #000000 Night!)
     pages_spec = [
@@ -185,14 +303,14 @@ def render_essentials_hub_and_pages(
                 "hero_lbl": "LIVE VOLTAGE",
                 "hero_sub": "Min/Max & Power:",
                 "rows": ("Status Bar Voltage", "Refresh Cadence", "Reset Min / Max"),
-                "footer": "[▲▼] Row · [◄►/ENT] Change · [CLR] Hub",
+                "footer": "[▲▼] Row · [◄►/ENT] Change · [CLR] List",
             },
             "russian": {
                 "hdr": "Батарея Pro",
                 "hero_lbl": "НАПРЯЖЕНИЕ",
                 "hero_sub": "Мин/Макс · Питание:",
                 "rows": ("Вольтаж в шапке", "Частота обновл.", "Сброс Мин / Макс"),
-                "footer": "[▲▼] Пункт · [◄►/ENT] Изм. · [CLR] Хаб",
+                "footer": "[▲▼] Пункт · [◄►/ENT] Изм. · [CLR] Список",
             },
             "sample_vals": ("ON", "LIVE", "[ENT]"),
         },
@@ -200,17 +318,17 @@ def render_essentials_hub_and_pages(
             "key": "smeter",
             "english": {
                 "hdr": "S-Meter Pro",
-                "hero_lbl": "LIVE VFO SIGNAL & PEAK",
-                "hero_sub": "Relative 0-14 segs",
+                "hero_lbl": "LIVE SIGNAL, PEAK & RX",
+                "hero_sub": "Relative 0-14 segs · RX Hits",
                 "rows": ("Peak Hold Marker", "Peak Decay Time", "Reset VFO Peaks"),
-                "footer": "[▲▼] Row · [◄►/ENT] Change · [CLR] Hub",
+                "footer": "[▲▼] Row · [◄►/ENT] Change · [CLR] List",
             },
             "russian": {
                 "hdr": "S-Метр Pro",
-                "hero_lbl": "СИГНАЛ И ПИК VFO A/B",
-                "hero_sub": "Сегменты 0-14 (отн.)",
+                "hero_lbl": "СИГНАЛ, ПИК И RX",
+                "hero_sub": "Сегменты 0-14 · Счётчик RX",
                 "rows": ("Удержание пика", "Затухание пика", "Сбросить пики"),
-                "footer": "[▲▼] Пункт · [◄►/ENT] Изм. · [CLR] Хаб",
+                "footer": "[▲▼] Пункт · [◄►/ENT] Изм. · [CLR] Список",
             },
             "sample_vals": ("ON", "3 SEC", "[ENT]"),
         },
@@ -221,14 +339,14 @@ def render_essentials_hub_and_pages(
                 "hero_lbl": "FM RADIO MODE UI",
                 "hero_sub": "FM Mode = Retro · FM ON = Stock",
                 "rows": ("Retro FM Mode UI", "Dial Scale Range"),
-                "footer": "[▲▼] Row · [◄►/ENT] Change · [CLR] Hub",
+                "footer": "[▲▼] Row · [◄►/ENT] Change · [CLR] List",
             },
             "russian": {
                 "hdr": "FM Радио Pro",
                 "hero_lbl": "ЭКРАН FM RADIO MODE",
                 "hero_sub": "FM Mode = Ретро · FM ON = Сток",
                 "rows": ("Ретро FM Mode", "Шкала частот"),
-                "footer": "[▲▼] Пункт · [◄►/ENT] Изм. · [CLR] Хаб",
+                "footer": "[▲▼] Пункт · [◄►/ENT] Изм. · [CLR] Список",
             },
             "sample_vals": ("ON", "88-108"),
         },
@@ -239,14 +357,14 @@ def render_essentials_hub_and_pages(
                 "hero_lbl": f"ID52Mod 1.27 {beta_label}",
                 "hero_sub": "Safe Mode: Hold [SQL] at boot",
                 "rows": ("Daylight Waterfall", "Dual-Watch Pills"),
-                "footer": "[▲▼] Row · [◄►/ENT] Change · [CLR] Hub",
+                "footer": "[▲▼] Row · [◄►/ENT] Change · [CLR] List",
             },
             "russian": {
                 "hdr": "Спектр и Экран",
                 "hero_lbl": f"ID52Mod 1.27 {beta_label}",
                 "hero_sub": "Сейф-режим: [SQL] при старте",
                 "rows": ("Светлый водопад", "Фон частот DW"),
-                "footer": "[▲▼] Пункт · [◄►/ENT] Изм. · [CLR] Хаб",
+                "footer": "[▲▼] Пункт · [◄►/ENT] Изм. · [CLR] Список",
             },
             "sample_vals": ("ON", "ON"),
         },
@@ -302,7 +420,7 @@ def render_essentials_hub_and_pages(
                     dp.text((22, 102), "VFO A: S9 (PK S9)   VFO B: S3 (PK S7)", font=f_sub, fill=pal["ink"], anchor="lm")
                 page_previews[spec["key"]].append(prev)
 
-    return hub_rles, page_rles, {"hub": hub_previews, **page_previews}
+    return [], page_rles, {"mm_list": mm_list_previews, "hub": hub_previews, **page_previews}
 
 
 def render_fm_radio_beta5_assets(

@@ -68,8 +68,8 @@ class TestReleaseEngineering(unittest.TestCase):
         self.assertEqual(current["id"], "beta-5")
         self.assertEqual(current["base_release"], "1.27")
         self.assertTrue(current["native_beta4"])
-        self.assertEqual(current["bank0_version"], "1.88")
-        self.assertEqual(current["bank1_version"], "3.39")
+        self.assertEqual(current["bank0_version"], "1.89")
+        self.assertEqual(current["bank1_version"], "3.40")
         self.assertEqual(current["safe_mode_key"], "SQL")
 
         # Negative test: historical native release IDs cannot be rebuilt from current Beta 5 overlay

@@ -2,23 +2,24 @@
 
 All notable changes to **ID52Mod** (targeting original Icom ID-52A and ID-52E) are documented in this file.
 
-## [Beta 5] - 2026-12-07 (Pending Hardware Test)
+## [Beta 5] - 2026-12-07 (Beta 5 Final — Bank `1.89` / `3.40`)
 ### Added
-- **Interactive 2×2 Essentials Icon Submenu inside 11th Main Menu (`ID52Mod` / `Мод`, 2 themes × 2 languages):**
-  - Full arrow-key (`▲▼◄►`), `[ENT]`, and `[CLR]` navigation across 4 working native module pages (16-color Nibble-RLE4 blitter, 64-byte SRAM control block `0x0005F000..0x0005F03F` — zero EEPROM/`.icf` footprint).
-- **Battery Pro live controls:**
-  - Status-bar voltage `ON`/`OFF` toggle, refresh cadence (`LIVE` / `10 SEC` / `1 MIN`), live telemetry hero card (`V`, 10-segment bar, `Min/Max`, `LI-ION`/`CHARGE`/`EXT DC`), and `[ENT]` Reset Min/Max.
-- **Working Native S-Meter Pro (RXv2, `1.27`):**
-  - Independent VFO A & VFO B peak-hold marker hooked at `0xFFF1B718` (`BSR.A 0xFFF11CB9` clear) & `0xFFF1B738` (`BSR.A 0xFFF11CFA` draw), matching exact stock `0xFFE073E4` stepped segment geometry (`w=8`, `step=10`, `h=6/9/12`), with `ON`/`OFF` toggle, `1 SEC` / `3 SEC` / `HOLD` decay, and `[ENT]` Reset VFO Peaks.
-- **Scope & Display live toggles:**
-  - Live `ON`/`OFF` toggles for Daylight light waterfall backdrop and Dual-Watch edge-frequency pills.
+- **Scrollable 11-item Main Menu List & Scalable 9-item `ID52Mod` Essentials List (Daylight/Night × EN/RU):**
+  - Replaced the fixed 2×2 card hub with a scalable 9-item scrollable list (`Theme`, `Main Menu`, `Quick Theme`, `Battery Pro`, `S-Meter Pro`, `FM Radio Pro`, `Scope & UI`, `Profiles`, `About & Safe`) featuring `24×24` vector icons, live right-side value badges, and inline 1-tap toggles.
+  - Added a procedural 11-item **Scrollable Main Menu List** (6 visible rows with `28×28` vector icons, native Teal/Amber row strips, `01/11` counter, and proportional scrollbar) toggleable live between **List** and classic **3×3 Grid**.
+- **1-Tap `[QUICK]` Menu Theme Switch (`QM[1]` VFO/MR & `QM[2]` DR):**
+  - Injects dynamic `<<Theme: Daylight>>` / `<<Theme: Night>>` (`<<Тема: Светлая>>` / `<<Тема: Темная>>`) at the top of `[QUICK]` (hooks `0xFFE945E5`, `0xFFE947A8`, `0xFFE92BD3`, `0xFFF2A0D3`), flipping `0x0003D686` and triggering immediate full redraw (toggleable ON/OFF in `ID52Mod`, hidden in `[SQL]` Safe Mode).
+- **Radio Profiles (`sub_page == 5`) & About/Safe Mode (`sub_page == 6`):**
+  - Four 1-tap non-TX presets (`Daylight Field`, `Night Stealth`, `Bench Monitor`, `Classic Minimal`) + session RX Hit Counter (`MOD_OFF_SM_RX_HITS`) tracked by S-Meter Pro.
+- **Battery Pro, S-Meter Pro & Scope Controls:**
+  - Status-bar voltage `ON`/`OFF` + `LIVE` / `10 SEC` / `1 MIN` cadence + Reset Min/Max; independent VFO A/B S-Meter peak-hold (`0xFFF1B718` & `0xFFF1B738`) with `1 SEC` / `3 SEC` / `HOLD` decay, lossless 16-bit live signature (`MOD_OFF_SM_LIVE_SIG = 0x28`), and RX hit counter; live Daylight Waterfall & Dual-Watch edge-pill toggles.
 - **User-Facing Documentation:**
   - Rewrote `README.md` (English) and added `README.ru.md` (Russian) with zero-proprietary showcase screenshots in `docs/media/`.
 
 ### Fixed
-- **FM Radio Mode vs FM Radio ON entry logic:** Left `FM Radio ON` (`0xFFF14B34`) 100% unhooked/stock and hooked `FM Radio Mode` directly in the Single-Band operating screen (`0xFFF1CC79` at `0xFFF1CD23`, gating on `0x10[0x00FF8000] == 3` and Scope `0x274 == 0`), reading live frequency from `0x14[0x00FF8000]` and S-meter from `0x73[0x00FF8000]`.
-- **Daylight FM Radio lower console:** Replaced the dark lower panel in Daylight theme with a cohesive light `#eef3f2` console, teal `FM RADIO` / `FM РАДИО` pill, teal 10-block meter, and light `FM`/`ATT` badge.
-- **Interactive RED FM dial needle:** Fixed `0x940[R7]` frequency unit (`1 Hz`, verified via `DIVU #0xF4240` at `0xFFF2DBA8`) using `DIVU #100000` (`0x186A0`) so the bright red needle smoothly tracks the tuned frequency across both `88–108 MHz` and `76–108 MHz` bands.
+- **Unified single `"Language"` / `"Язык"` menu item:** Hooked `0xFFE7606D` (`fn_lang_hide_disp`) to hide the redundant `Display Language` (`0xd1`) row in `SET -> Display` and hooked `0xFFE7738A` (`fn_lang_eff_sync`) to sync `0x0003D683` with `0x0003D684` in 1 click (renamed `システム言語` -> `Язык`).
+- **Japanese symbols on `MR/MW` Hold & hieroglyphs in Channel Name input:** Redirected all 17 verified code-immediate `MOV.L #0xFFE53xxx, Rn` Japanese strings (`(グループなし)`, `メモリー`, `グループ`, `移動先`, `-- ネームなし --`, `ラジオ グループ`, `グループ一覧`, `<<最後に移動>>`, etc.) to Russian Shift-JIS strings, and hooked `0xFFEA36CA` (`fn_editor_force_en`) so Channel Name editing opens cleanly in English `ABC / abc / 123 / !"#` (zero Japanese Kana/Kanji).
+- **FM Radio Mode vs FM Radio ON (hardware verified on ID-52E!):** Left `FM Radio ON` (`0xFFF14B34`) 100% stock and hooked `FM Radio Mode` directly in `0xFFF1CC79` at `0xFFF1CD23` (`0x10[0x00FF8000] == 3`, Scope `0x274 == 0`), with light Daylight `#eef3f2` console and exact-Hz (`DIVU #100000`) interactive RED moving needle (`88–108` & `76–108 MHz`).
 
 ## [Beta 4.9] - 2026-12-07 (Hardware Verified on ID-52E 1.27)
 ### Added
