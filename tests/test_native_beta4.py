@@ -72,6 +72,7 @@ from id52mod.native_rx import (
     VA_DRAW_TEXT,
     VA_FILL_RECT_THEME,
     VA_FM_ALT_BAR,
+    VA_FM_DRAW_EPILOGUE,
     VA_FM_DRAW_STOCK_CONT,
     VA_FM_VOL_BAR,
     VA_FMT_FREQ_HZ,
@@ -652,6 +653,37 @@ class TestNativeBeta4(unittest.TestCase):
         self.assertEqual(res.pc, VA_DRAW_MM_EPILOGUE)
         self.assertEqual(events, [])
 
+        # Page 2 (S-Meter Pro) lossless 16-bit signature regression (Codex P2):
+        # (5, 10, 5, 10) -> (6, 10, 4, 10) MUST NOT collide and MUST redraw live text!
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_SUB_PAGE, 2)
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_STUB_OPEN, 2)
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_SM_A_CURR, 5)
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_SM_A_PEAK, 10)
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_SM_B_CURR, 5)
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_SM_B_PEAK, 10)
+        events.clear()
+        res = cpu.call(
+            self.syms["fn_draw_stub_check"],
+            args=(0,),
+            max_steps=900000,
+            stop_at={VA_DRAW_MM_EPILOGUE, VA_DRAW_MM_STOCK_CONT},
+        )
+        self.assertEqual(res.pc, VA_DRAW_MM_EPILOGUE)
+        self.assertTrue(any(e[0] == "draw_text" and b"A:05/10" in e[1] and b"B:05/10" in e[1] for e in events))
+
+        # Now change A=6, B=4 (same additive sum!) -> MUST trigger a fresh live text draw!
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_SM_A_CURR, 6)
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_SM_B_CURR, 4)
+        events.clear()
+        res = cpu.call(
+            self.syms["fn_draw_stub_check"],
+            args=(0,),
+            max_steps=20000,
+            stop_at={VA_DRAW_MM_EPILOGUE, VA_DRAW_MM_STOCK_CONT},
+        )
+        self.assertEqual(res.pc, VA_DRAW_MM_EPILOGUE)
+        self.assertTrue(any(e[0] == "draw_text" and b"A:06/10" in e[1] and b"B:04/10" in e[1] for e in events))
+
         # Press BACK from Page 1 -> returns to 2x2 Icon Hub (sub_page=0, stub_open stays 2)!
         events.clear()
         cpu2, mem2 = self._new_cpu(hooks=hooks)
@@ -834,30 +866,52 @@ class TestNativeBeta4(unittest.TestCase):
         cpu.call(self.syms["fn_boot_init"], stop_at={VA_STOCK_PRE_RTOS_INIT})
         mem.write_u8(VA_RAM_THEME_BANK, 0)  # Daylight
         mem.write_u8(VA_RAM_LANG, 1)        # Russian
-        mem.write_u8(VA_RAM_SNAP_CURR + 0x938, 1)
-        mem.write_u8(VA_RAM_SNAP_CURR + 0x939, 6)
-        mem.write_u32_be(VA_RAM_SNAP_CURR + 0x940, 102500000)  # 102.5 MHz in exact 1 Hz!
-        mem.write_u8(VA_RAM_SNAP_CURR + 0x95A, 0x10)  # ATT ON
-        mem.write_u8(VA_RAM_SNAP_CURR + 0x95C, (7 << 4) | 0x02)  # S = 7/10 active
-        mem.write_u8(VA_RAM_SNAP_CURR + 0x95D, 0x00)  # normal listening
+        mem.write_u8(VA_RAM_SNAP_CURR + 0x08, 0x00)   # Single-Band (bit6 == 0)
+        mem.write_u8(VA_RAM_SNAP_CURR + 0x10, 0x03)   # mode 3 = FM Radio Mode!
+        mem.write_u8(VA_RAM_SNAP_CURR + 0x274, 0x00)  # Scope overlay off
+        mem.write_u32_be(VA_RAM_SNAP_CURR + 0x14, 102500000)  # 102.5 MHz in exact 1 Hz!
+        mem.write_u8(VA_RAM_SNAP_CURR + 0x2E, 0x00)   # blink=0
+        mem.write_u8(VA_RAM_SNAP_CURR + 0x73, (7 << 4) | 0x02)  # S = 7/10 active
 
-        # 1. FM Radio ON (0x0003D92E bit2 == 0) MUST stay 100% STOCK!
-        mem.write_u8(VA_RAM_FM_FLAGS, 0x60)  # bit6+bit5 set, bit2 == 0!
-        sp_on = cpu.regs[0]
-        res = cpu.call(self.syms["fn_draw_fm_radio"], args=(1,), stop_at={VA_FM_DRAW_STOCK_CONT})
-        self.assertEqual(res.pc, VA_FM_DRAW_STOCK_CONT)
-        self.assertEqual(cpu.regs[6], 1)
-        self.assertEqual(cpu.regs[0], sp_on - 32)
-        cpu.regs[0] = sp_on  # restore SP after early stop_at
+        def _run_fm_hook(force_full):
+            """Execute fn_draw_fm_radio with exact 0xFFF1CC79 stack frame (0x14[SP]=force_full)."""
+            sp0 = cpu.regs[0]
+            mem.write_u32_be(sp0 + 0x14, force_full)
+            cpu.regs[6] = VA_RAM_SNAP_PREV
+            cpu.pc = self.syms["fn_draw_fm_radio"]
+            for _ in range(900000):
+                if cpu.pc in (VA_FM_DRAW_STOCK_CONT, VA_FM_DRAW_EPILOGUE):
+                    return cpu.pc, sp0
+                if cpu.pc in cpu.hooks:
+                    cpu.hooks[cpu.pc](cpu)
+                    cpu.pc = cpu._pop32()
+                else:
+                    cpu._step()
+            self.fail(f"fn_draw_fm_radio did not reach exit (pc=0x{cpu.pc:08x})")
 
-        # 2. FM Radio Mode (0x0003D92E bit2 == 1) opens Beta 5 LIGHT Daylight Retro UI + RED needle!
-        mem.write_u8(VA_RAM_FM_FLAGS, 0x64)  # bit2 == 1 -> FM Radio Mode!
-        sp_before = cpu.regs[0]
-        cpu.regs[6:13] = [0x60 + i for i in range(7)]
-        res = cpu.call(self.syms["fn_draw_fm_radio"], args=(1,), max_steps=900000)
-        self.assertTrue(res.halted_by_rts)
-        self.assertEqual(cpu.regs[0], sp_before)
-        self.assertEqual(list(cpu.regs[6:13]), [0x60 + i for i in range(7)])
+        # 1. Normal VFO mode (0x10 == 0) MUST fall back to stock 0xFFF1CD29 with R6/SP untouched & Z=0!
+        mem.write_u8(VA_RAM_SNAP_CURR + 0x10, 0x00)
+        end_pc, sp0 = _run_fm_hook(force_full=1)
+        self.assertEqual(end_pc, VA_FM_DRAW_STOCK_CONT)
+        self.assertEqual(cpu.regs[0], sp0)
+        self.assertEqual(cpu.regs[6], VA_RAM_SNAP_PREV)
+        self.assertEqual(cpu.regs[2], 1)
+        self.assertEqual(cpu.regs[14], 1)
+        self.assertFalse(cpu.flag_z)
+
+        # 1b. FM Radio Mode with Scope overlay active (0x274 != 0) falls back to stock!
+        mem.write_u8(VA_RAM_SNAP_CURR + 0x10, 0x03)
+        mem.write_u8(VA_RAM_SNAP_CURR + 0x274, 0x01)
+        end_pc, sp0 = _run_fm_hook(force_full=1)
+        self.assertEqual(end_pc, VA_FM_DRAW_STOCK_CONT)
+        self.assertEqual(cpu.regs[0], sp0)
+        mem.write_u8(VA_RAM_SNAP_CURR + 0x274, 0x00)
+
+        # 2. FM Radio Mode (0x10 == 3, 0x274 == 0) opens Beta 5 LIGHT Daylight Retro UI + RED needle!
+        events.clear()
+        end_pc, sp0 = _run_fm_hook(force_full=1)
+        self.assertEqual(end_pc, VA_FM_DRAW_EPILOGUE)
+        self.assertEqual(cpu.regs[0], sp0)
         self.assertIn(("fill", 2, (0, 24, 319, 185)), events)
         self.assertTrue(any(e[0] == "draw_freq" and e[1] == [1, 0, 2, 0x2E, 5] and e[2] == 5 and e[4] == 3 for e in events))
         self.assertTrue(any(e[0] == "draw_text" and e[1] == VA_STR_MHZ and e[3] == 4 for e in events))
@@ -873,67 +927,54 @@ class TestNativeBeta4(unittest.TestCase):
 
         # 3. 76-108 MHz Japanese band mode (CFG_FM_BAND=1): 88.0 MHz -> nx = 32 + ((120*4)/5) = 128!
         mem.write_u8(MOD_RAM_BASE + MOD_OFF_CFG_FM_BAND, 1)
-        mem.write_u32_be(VA_RAM_SNAP_CURR + 0x940, 88000000)
-        res = cpu.call(self.syms["fn_draw_fm_radio"], args=(1,), max_steps=900000)
-        self.assertTrue(res.halted_by_rts)
+        mem.write_u32_be(VA_RAM_SNAP_CURR + 0x14, 88000000)
+        end_pc, _ = _run_fm_hook(force_full=1)
+        self.assertEqual(end_pc, VA_FM_DRAW_EPILOGUE)
         self.assertEqual(mem.read_u16_be(VA_FRAMEBUFFER + (200 * 320 + 128) * 2), RGB565_FM_NEEDLE_HI)
         mem.write_u8(MOD_RAM_BASE + MOD_OFF_CFG_FM_BAND, 0)
-        mem.write_u32_be(VA_RAM_SNAP_CURR + 0x940, 102500000)
-        res = cpu.call(self.syms["fn_draw_fm_radio"], args=(1,), max_steps=900000)
-        self.assertTrue(res.halted_by_rts)
+        mem.write_u32_be(VA_RAM_SNAP_CURR + 0x14, 102500000)
+        end_pc, _ = _run_fm_hook(force_full=1)
+        self.assertEqual(end_pc, VA_FM_DRAW_EPILOGUE)
 
-        # Copy curr -> prev snapshot; incremental tick with zero changes MUST emit ZERO draw calls!
-        for off in (0x03, 0x938, 0x939, 0x95A, 0x95C, 0x95D, 0x95E, 0x95F):
+        # 4. Copy curr -> prev snapshot; incremental tick with zero changes MUST emit ZERO draw calls!
+        for off in (0x03, 0x08, 0x10, 0x2E, 0x73, 0x274):
             mem.write_u8(VA_RAM_SNAP_PREV + off, mem.read_u8(VA_RAM_SNAP_CURR + off))
-        mem.write_u32_be(VA_RAM_SNAP_PREV + 0x940, mem.read_u32_be(VA_RAM_SNAP_CURR + 0x940))
+        mem.write_u32_be(VA_RAM_SNAP_PREV + 0x14, mem.read_u32_be(VA_RAM_SNAP_CURR + 0x14))
         events.clear()
-        res = cpu.call(self.syms["fn_draw_fm_radio"], args=(0,), max_steps=10000)
-        self.assertTrue(res.halted_by_rts)
+        end_pc, _ = _run_fm_hook(force_full=0)
+        self.assertEqual(end_pc, VA_FM_DRAW_EPILOGUE)
         self.assertEqual(events, [])
 
-        # Volume overlay active (0x95D = 0x80, 0x95E = 0) -> clears bottom & calls VA_FM_VOL_BAR
-        mem.write_u8(VA_RAM_SNAP_CURR + 0x95D, 0x80)
-        mem.write_u8(VA_RAM_SNAP_CURR + 0x95E, 0x00)
-        mem.write_u8(VA_RAM_SNAP_CURR + 0x95F, 20)
+        # 5. Self-healing sentinel: if stock volume popup (0xFFF30486) overwrites lower console, next tick restores it!
+        mem.write_u16_be(VA_FRAMEBUFFER + (275 * 320 + 160) * 2, 0x1234)
         events.clear()
-        res = cpu.call(self.syms["fn_draw_fm_radio"], args=(0,), max_steps=20000)
-        self.assertTrue(res.halted_by_rts)
-        self.assertIn(("fill", 2, (14, 202, 305, 255)), events)
-        self.assertIn(("vol_bar",), events)
-
-        # Volume overlay closes -> restores LIGHT console, red needle & teal meter!
-        mem.write_u8(VA_RAM_SNAP_PREV + 0x95D, 0x80)
-        mem.write_u8(VA_RAM_SNAP_CURR + 0x95D, 0x00)
-        events.clear()
-        res = cpu.call(self.syms["fn_draw_fm_radio"], args=(0,), max_steps=600000)
-        self.assertTrue(res.halted_by_rts)
+        end_pc, _ = _run_fm_hook(force_full=0)
+        self.assertEqual(end_pc, VA_FM_DRAW_EPILOGUE)
+        self.assertEqual(mem.read_u16_be(VA_FRAMEBUFFER + (275 * 320 + 160) * 2), RGB565_FM_DAY_CONSOLE)
         self.assertEqual(mem.read_u16_be(VA_FRAMEBUFFER + (200 * 320 + 216) * 2), RGB565_FM_NEEDLE_HI)
-        self.assertEqual(mem.read_u16_be(VA_FRAMEBUFFER + (254 * 320 + 60) * 2), RGB565_FM_DAY_BAR_ON)
 
-        # Night theme -> DARK console (0x18A2) + warm amber blocks!
+        # 6. Night theme -> DARK console (0x18A2) + warm amber blocks!
         mem.write_u8(VA_RAM_THEME_BANK, 1)
-        res = cpu.call(self.syms["fn_draw_fm_radio"], args=(1,), max_steps=900000)
-        self.assertTrue(res.halted_by_rts)
+        end_pc, _ = _run_fm_hook(force_full=1)
+        self.assertEqual(end_pc, VA_FM_DRAW_EPILOGUE)
         self.assertEqual(mem.read_u16_be(VA_FRAMEBUFFER + (275 * 320 + 160) * 2), RGB565_FM_NIGHT_CONSOLE)
         self.assertEqual(mem.read_u16_be(VA_FRAMEBUFFER + (254 * 320 + 60) * 2), RGB565_FM_NIGHT_BAR_ON)
         self.assertEqual(mem.read_u16_be(VA_FRAMEBUFFER + (254 * 320 + 210) * 2), RGB565_FM_NIGHT_BAR_OFF)
 
-        # CFG_FM_UI == 0 -> falls back to stock FM Radio Mode!
+        # 7. CFG_FM_UI == 0 -> falls back to stock FM Radio Mode (0xFFF1CD29)!
         mem.write_u8(MOD_RAM_BASE + MOD_OFF_CFG_FM_UI, 0)
-        sp_off = cpu.regs[0]
-        res = cpu.call(self.syms["fn_draw_fm_radio"], args=(1,), stop_at={VA_FM_DRAW_STOCK_CONT})
-        self.assertEqual(res.pc, VA_FM_DRAW_STOCK_CONT)
-        cpu.regs[0] = sp_off
+        end_pc, sp0 = _run_fm_hook(force_full=0)
+        self.assertEqual(end_pc, VA_FM_DRAW_STOCK_CONT)
+        self.assertEqual(cpu.regs[0], sp0)
+        self.assertTrue(cpu.flag_z)
         mem.write_u8(MOD_RAM_BASE + MOD_OFF_CFG_FM_UI, 1)
 
-        # Safe Mode -> jumps straight to stock VA_FM_DRAW_STOCK_CONT with R6==force_full & R6-R12 pushed
+        # 8. Safe Mode -> falls back to stock FM Radio Mode (0xFFF1CD29)!
         mem.write_u8(MOD_RAM_BASE + MOD_OFF_SAFE_MODE, 1)
-        sp_sm = cpu.regs[0]
-        res = cpu.call(self.syms["fn_draw_fm_radio"], args=(1,), stop_at={VA_FM_DRAW_STOCK_CONT})
-        self.assertEqual(res.pc, VA_FM_DRAW_STOCK_CONT)
-        self.assertEqual(cpu.regs[6], 1)
+        end_pc, sp0 = _run_fm_hook(force_full=1)
+        self.assertEqual(end_pc, VA_FM_DRAW_STOCK_CONT)
+        self.assertEqual(cpu.regs[0], sp0)
         self.assertFalse(cpu.flag_z)
-        self.assertEqual(cpu.regs[0], sp_sm - 32)  # LR + PUSHM R6-R12 (7*4)
 
     def test_smeter_pro_peak_hold_dual_vfo_decay_and_clear_hook(self):
         events = []

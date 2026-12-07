@@ -16,7 +16,7 @@ All notable changes to **ID52Mod** (targeting original Icom ID-52A and ID-52E) a
   - Rewrote `README.md` (English) and added `README.ru.md` (Russian) with zero-proprietary showcase screenshots in `docs/media/`.
 
 ### Fixed
-- **FM Radio Mode vs FM Radio ON entry logic:** Gated `fn_draw_fm_radio` on `*(uint8_t*)0x0003D92E & 0x04` (verified via leaf `0x9d` / `0xFFE98856(1)`), keeping `FM Radio ON` 100% stock while launching the redesigned retro analog UI exclusively in `FM Radio Mode`.
+- **FM Radio Mode vs FM Radio ON entry logic:** Left `FM Radio ON` (`0xFFF14B34`) 100% unhooked/stock and hooked `FM Radio Mode` directly in the Single-Band operating screen (`0xFFF1CC79` at `0xFFF1CD23`, gating on `0x10[0x00FF8000] == 3` and Scope `0x274 == 0`), reading live frequency from `0x14[0x00FF8000]` and S-meter from `0x73[0x00FF8000]`.
 - **Daylight FM Radio lower console:** Replaced the dark lower panel in Daylight theme with a cohesive light `#eef3f2` console, teal `FM RADIO` / `FM РАДИО` pill, teal 10-block meter, and light `FM`/`ATT` badge.
 - **Interactive RED FM dial needle:** Fixed `0x940[R7]` frequency unit (`1 Hz`, verified via `DIVU #0xF4240` at `0xFFF2DBA8`) using `DIVU #100000` (`0x186A0`) so the bright red needle smoothly tracks the tuned frequency across both `88–108 MHz` and `76–108 MHz` bands.
 

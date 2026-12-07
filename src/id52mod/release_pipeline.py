@@ -40,6 +40,13 @@ def build_release_bundle(
         )
 
     registry, entry = get_release_entry(release_id, path=registry_path)
+    if bool(entry["native_beta4"]) and entry["id"] != registry["current_release"]:
+        raise ValueError(
+            f"Historical native release {entry['id']!r} cannot be rebuilt from the current "
+            f"{registry['current_release']!r} native overlay (reusing historical Bank-0/Bank-1 markers "
+            "for different code bytes breaks updater bank selection). Check out the corresponding "
+            "release tag/commit to reproduce historical native builds."
+        )
     src_release, _, src_manifest = verify_source(Path(source_path))
     stock_dat_raw = read_source(Path(source_path))
     if src_release != entry["base_release"]:

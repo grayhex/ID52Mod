@@ -15,6 +15,7 @@ from id52mod.beta_firmware import COMP1_BOOT_BLOCK_OFFSET
 from id52mod.byof_patch import apply_byof_patch, create_byof_patch, parse_byof_patch
 from id52mod.container import digest, extract_stored_blocks, pack
 from id52mod.release_config import get_release_entry, load_registry, validate_registry
+from id52mod.release_pipeline import build_release_bundle
 
 
 def _make_synthetic_dat_pair():
@@ -67,9 +68,20 @@ class TestReleaseEngineering(unittest.TestCase):
         self.assertEqual(current["id"], "beta-5")
         self.assertEqual(current["base_release"], "1.27")
         self.assertTrue(current["native_beta4"])
-        self.assertEqual(current["bank0_version"], "1.87")
-        self.assertEqual(current["bank1_version"], "3.38")
+        self.assertEqual(current["bank0_version"], "1.88")
+        self.assertEqual(current["bank1_version"], "3.39")
         self.assertEqual(current["safe_mode_key"], "SQL")
+
+        # Negative test: historical native release IDs cannot be rebuilt from current Beta 5 overlay
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(ValueError, "Historical native release"):
+                build_release_bundle(
+                    Path(tmp) / "fake.dat",
+                    Path(tmp) / "fake.otf",
+                    Path(tmp) / "out",
+                    release_id="beta-4.9",
+                    accept_hardware_risk=True,
+                )
 
         # Negative test: reject native_beta4 on 1.26
         bad = json.loads(json.dumps(reg))
