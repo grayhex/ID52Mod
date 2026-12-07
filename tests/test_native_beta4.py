@@ -9,6 +9,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from PIL import Image, ImageDraw
 
+from id52mod.beta5_assets import (
+    RGB565_FM_DAY_BAR_OFF,
+    RGB565_FM_DAY_BAR_ON,
+    RGB565_FM_DAY_CONSOLE,
+    RGB565_FM_NEEDLE_HI,
+    RGB565_FM_NEEDLE_RED,
+    RGB565_FM_NIGHT_BAR_OFF,
+    RGB565_FM_NIGHT_BAR_ON,
+    RGB565_FM_NIGHT_CONSOLE,
+    RGB565_HUB_SEL_NIGHT,
+    RGB565_SM_PEAK_DAY,
+    RGB565_SM_PEAK_NIGHT,
+)
 from id52mod.native_rx import (
     BETA4_HOOK_SITES,
     KEY_CODE_SQL,
@@ -18,14 +31,30 @@ from id52mod.native_rx import (
     MOD_OFF_BATT_DV,
     MOD_OFF_BATT_MAX,
     MOD_OFF_BATT_MIN,
+    MOD_OFF_BATT_TICK,
     MOD_OFF_BOOT_KEY,
     MOD_OFF_BOOT_WIN,
+    MOD_OFF_CFG_BATT_BAR,
+    MOD_OFF_CFG_BATT_RATE,
+    MOD_OFF_CFG_FM_BAND,
+    MOD_OFF_CFG_FM_UI,
+    MOD_OFF_CFG_SCOPE_DAY,
+    MOD_OFF_CFG_SCOPE_PILL,
+    MOD_OFF_CFG_SMETER_DEC,
+    MOD_OFF_CFG_SMETER_EN,
     MOD_OFF_FLAGS,
     MOD_OFF_HUB_BATT_SIG,
+    MOD_OFF_HUB_SEL,
     MOD_OFF_MAGIC,
+    MOD_OFF_OPT_SEL,
     MOD_OFF_REDRAW_MM,
     MOD_OFF_SAFE_MODE,
+    MOD_OFF_SM_A_CURR,
+    MOD_OFF_SM_A_PEAK,
+    MOD_OFF_SM_B_CURR,
+    MOD_OFF_SM_B_PEAK,
     MOD_OFF_STUB_OPEN,
+    MOD_OFF_SUB_PAGE,
     MOD_RAM_BASE,
     MOD_RAM_MAGIC,
     NATIVE_FLASH_OFFSET,
@@ -62,6 +91,7 @@ from id52mod.native_rx import (
     VA_MM_SAVE_SEL,
     VA_MM_TOP_RAM,
     VA_POS_TABLE,
+    VA_RAM_FM_FLAGS,
     VA_RAM_KEY_CODE,
     VA_RAM_KEY_MATRIX_ROW0,
     VA_RAM_KEY_MATRIX_VALID,
@@ -75,11 +105,16 @@ from id52mod.native_rx import (
     VA_SCOPE_EDGE_RIGHT_HOOK,
     VA_SCREEN_POP_CONT,
     VA_SETTINGS_BASE,
+    VA_SMETER_CLEAR_HOOK,
+    VA_SMETER_DRAW_HOOK,
+    VA_SMETER_DRAW_STOCK,
     VA_STATUS_BAR_HOOK,
     VA_STATUS_CLOCK_FN,
     VA_STOCK_PRE_RTOS_INIT,
     VA_STR_MHZ,
     build_beta4_native_overlay,
+    rle4_decode_rgb565,
+    rle4_encode_rgb565,
     rle_decode_rgb565,
     rle_encode_rgb565,
     rgb565_bytes,
@@ -136,7 +171,7 @@ class TestNativeBeta4(unittest.TestCase):
             cls.orig_c1,
             cls.font_path,
             release="1.27",
-            beta_label="beta 4",
+            beta_label="beta 5",
         )
         cls.syms = {k: int(v, 16) for k, v in cls.audit["symbols"].items()}
         cls.text_logical = extract_logical_code_slice(
@@ -169,15 +204,15 @@ class TestNativeBeta4(unittest.TestCase):
         self.assertLess(len(blob), len(expected) // 4)
         self.assertEqual(rle_decode_rgb565(blob), expected)
 
-        # Execute the real assembled RXv2 fn_rle_blit_fb on a smaller 32x16 test pattern
+        # Execute the real assembled RXv2 fn_rle_blit_fb (16-color Nibble-RLE4) on a 32x16 test pattern
         small = im.crop((0, 0, 32, 16))
-        small_expected = rgb565_bytes(small)
-        small_blob = rle_encode_rgb565(small)
+        small_blob4 = rle4_encode_rgb565(small)
+        small_expected4 = rle4_decode_rgb565(small_blob4, expected_pixels=32 * 16)
         cpu, mem = self._new_cpu()
-        mem.map_data(0x00040000, small_blob)
+        mem.map_data(0x00040000, small_blob4)
         res = cpu.call(self.syms["fn_rle_blit_fb"], args=(0x00040000,), max_steps=20000)
         self.assertTrue(res.halted_by_rts)
-        self.assertEqual(mem.read_bytes(VA_FRAMEBUFFER, len(small_expected)), small_expected)
+        self.assertEqual(mem.read_bytes(VA_FRAMEBUFFER, len(small_expected4)), small_expected4)
 
     def test_boot_init_and_safe_mode_sql_key_killswitch(self):
         cpu, mem = self._new_cpu()
@@ -246,29 +281,31 @@ class TestNativeBeta4(unittest.TestCase):
         # R7 == 0x21 -> Single-Band Waterfall (transparent 1); R7 == 0x00 -> Dual-Watch / No-Waterfall (opaque 0)
         for hook_va in (VA_SCOPE_EDGE_LEFT_HOOK, VA_SCOPE_EDGE_RIGHT_HOOK):
             for safe_mode in (0, 1):
-                for r7_mode in (0x00, 0x21):
-                    cpu, mem = self._new_cpu()
-                    mem.write_u8(MOD_RAM_BASE + MOD_OFF_SAFE_MODE, safe_mode)
-                    sp0 = cpu.regs[0]
-                    mem.write_u8(sp0 + 4, 0xAA)
-                    mem.write_u16_be(sp0 + 0xC, 0xBBBB)
-                    cpu.regs[7] = r7_mode
-                    cpu.regs[10] = 1  # stock transparent flag in R10
-                    cpu.regs[1] = 0x11111111
-                    cpu.regs[9] = 0x99999999
-                    cpu.pc = hook_va
-                    for _ in range(64):
-                        if cpu.pc == hook_va + 4:
-                            break
-                        cpu._step()
-                    self.assertEqual(cpu.pc, hook_va + 4)
-                    self.assertEqual(cpu.regs[0], sp0)
-                    self.assertEqual(cpu.regs[1], 0x11111111)
-                    self.assertEqual(cpu.regs[7], r7_mode)
-                    self.assertEqual(cpu.regs[9], 0x99999999)
-                    self.assertEqual(mem.read_u16_be(sp0 + 0xC), 0)
-                    expected = 1 if (safe_mode or r7_mode == 0x21) else 0
-                    self.assertEqual(mem.read_u8(sp0 + 4), expected)
+                for cfg_pill in (1, 0):
+                    for r7_mode in (0x00, 0x21):
+                        cpu, mem = self._new_cpu()
+                        mem.write_u8(MOD_RAM_BASE + MOD_OFF_SAFE_MODE, safe_mode)
+                        mem.write_u8(MOD_RAM_BASE + MOD_OFF_CFG_SCOPE_PILL, cfg_pill)
+                        sp0 = cpu.regs[0]
+                        mem.write_u8(sp0 + 4, 0xAA)
+                        mem.write_u16_be(sp0 + 0xC, 0xBBBB)
+                        cpu.regs[7] = r7_mode
+                        cpu.regs[10] = 1  # stock transparent flag in R10
+                        cpu.regs[1] = 0x11111111
+                        cpu.regs[9] = 0x99999999
+                        cpu.pc = hook_va
+                        for _ in range(64):
+                            if cpu.pc == hook_va + 4:
+                                break
+                            cpu._step()
+                        self.assertEqual(cpu.pc, hook_va + 4)
+                        self.assertEqual(cpu.regs[0], sp0)
+                        self.assertEqual(cpu.regs[1], 0x11111111)
+                        self.assertEqual(cpu.regs[7], r7_mode)
+                        self.assertEqual(cpu.regs[9], 0x99999999)
+                        self.assertEqual(mem.read_u16_be(sp0 + 0xC), 0)
+                        expected = 1 if (safe_mode or cfg_pill == 0 or r7_mode == 0x21) else 0
+                        self.assertEqual(mem.read_u8(sp0 + 4), expected)
 
     def test_battery_pro_fmt_dv_and_status_bar_hook(self):
         # 1. Verify fn_fmt_dv formatting for 0, 82 (8.2V), 138 (13.8V), and 255 (HI V)
@@ -346,6 +383,27 @@ class TestNativeBeta4(unittest.TestCase):
         self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_BATT_MIN), 79)
         self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_BATT_MAX), 82)
 
+        # Cadence 10 SEC (CFG_BATT_RATE=1): throttles 39 ticks, repaints on 40th tick when voltage changed!
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_CFG_BATT_RATE, 1)
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_BATT_TICK, 0)
+        live_dv[0] = 81
+        for _ in range(39):
+            events.clear()
+            _run_status(force_full=0)
+            self.assertEqual(len(events), 1)  # clock only, throttled!
+        events.clear()
+        _run_status(force_full=0)  # 40th tick -> due!
+        self.assertEqual(events[1], ("draw_text", b"8.1V ", 2, 3, (40, 3, 86, 20)))
+
+        # Status Bar Voltage OFF (CFG_BATT_BAR=0) -> suppresses voltage even on force_full=1!
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_CFG_BATT_BAR, 0)
+        events.clear()
+        _run_status(force_full=1)
+        self.assertEqual(len(events), 1)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_BATT_DRAWN), 0xFE)
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_CFG_BATT_BAR, 1)
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_CFG_BATT_RATE, 0)
+
         # USB-COM active (bit 0 == 1) -> yields slot, invalidates drawn sentinel
         events.clear()
         _run_status(force_full=1, curr_usb=1)
@@ -361,23 +419,25 @@ class TestNativeBeta4(unittest.TestCase):
 
     def test_waterfall_hook_daylight_night_and_safemode_zflag(self):
         for safe_mode in (0, 1):
-            for theme_bank in (0, 1):
-                for is_41bin in (0, 1):
-                    cpu, mem = self._new_cpu()
-                    mem.write_u8(MOD_RAM_BASE + MOD_OFF_SAFE_MODE, safe_mode)
-                    mem.write_u8(VA_RAM_THEME_BANK, theme_bank)
-                    res = cpu.call(self.syms["fn_waterfall_hook"], args=(is_41bin, 0x0, 0x22, 0x33334444))
-                    self.assertTrue(res.halted_by_rts)
-                    self.assertEqual(cpu.regs[6], 0x33334444)
-                    self.assertEqual(cpu.regs[7], 0x22)
-                    self.assertEqual(cpu.regs[2], VA_POS_TABLE)
-                    self.assertEqual(cpu.flag_z, is_41bin == 0)
-                    if safe_mode:
-                        self.assertEqual(cpu.regs[1], 0x30)
-                        self.assertEqual(cpu.regs[8], 0x0)
-                    else:
-                        self.assertEqual(cpu.regs[1], 0x02)
-                        self.assertEqual(cpu.regs[8], 1 - theme_bank)
+            for cfg_day in (1, 0):
+                for theme_bank in (0, 1):
+                    for is_41bin in (0, 1):
+                        cpu, mem = self._new_cpu()
+                        mem.write_u8(MOD_RAM_BASE + MOD_OFF_SAFE_MODE, safe_mode)
+                        mem.write_u8(MOD_RAM_BASE + MOD_OFF_CFG_SCOPE_DAY, cfg_day)
+                        mem.write_u8(VA_RAM_THEME_BANK, theme_bank)
+                        res = cpu.call(self.syms["fn_waterfall_hook"], args=(is_41bin, 0x0, 0x22, 0x33334444))
+                        self.assertTrue(res.halted_by_rts)
+                        self.assertEqual(cpu.regs[6], 0x33334444)
+                        self.assertEqual(cpu.regs[7], 0x22)
+                        self.assertEqual(cpu.regs[2], VA_POS_TABLE)
+                        self.assertEqual(cpu.flag_z, is_41bin == 0)
+                        if safe_mode or cfg_day == 0:
+                            self.assertEqual(cpu.regs[1], 0x30)
+                            self.assertEqual(cpu.regs[8], 0x0)
+                        else:
+                            self.assertEqual(cpu.regs[1], 0x02)
+                            self.assertEqual(cpu.regs[8], 1 - theme_bank)
 
     def test_main_menu_count_ptr_save_slot_and_leaf_icon(self):
         cpu, mem = self._new_cpu()
@@ -461,15 +521,42 @@ class TestNativeBeta4(unittest.TestCase):
                 self.assertEqual(mem.read_u16_be(VA_MM_TOP_RAM), 0)
                 self.assertEqual(calls, [("sound", 1), ("save",), ("redraw",)])
 
-        # Stub open -> arrows frozen, no sound/redraw, cursor stays at 10
+        # Essentials 2x2 Icon Hub open (sub_page==0): arrows navigate 2x2 grid (0..3) & keep MM cursor at 10!
         calls.clear()
         mem.write_u8(MOD_RAM_BASE + MOD_OFF_STUB_OPEN, 1)
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_SUB_PAGE, 0)
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_HUB_SEL, 0)
         mem.write_u16_be(VA_MM_CURSOR_RAM, 10)
-        res = cpu.call(self.syms["fn_mm_nav"], args=(0,))
+        # RIGHT (dir 3): 0 -> 1
+        res = cpu.call(self.syms["fn_mm_nav"], args=(3,))
         self.assertTrue(res.halted_by_rts)
         self.assertEqual(res.returned_r1, 5)
         self.assertEqual(mem.read_u16_be(VA_MM_CURSOR_RAM), 10)
-        self.assertEqual(calls, [])
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_HUB_SEL), 1)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_STUB_OPEN), 2)
+        # DOWN (dir 0): 1 -> 3
+        res = cpu.call(self.syms["fn_mm_nav"], args=(0,))
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_HUB_SEL), 3)
+        # LEFT (dir 2): 3 -> 2
+        res = cpu.call(self.syms["fn_mm_nav"], args=(2,))
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_HUB_SEL), 2)
+        # UP (dir 1): 2 -> 0
+        res = cpu.call(self.syms["fn_mm_nav"], args=(1,))
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_HUB_SEL), 0)
+
+        # Module Page 1 (Battery Pro): DOWN moves opt_sel 0->1, RIGHT cycles CFG_BATT_RATE 0->1->2->0!
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_SUB_PAGE, 1)
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_OPT_SEL, 0)
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_CFG_BATT_RATE, 0)
+        cpu.call(self.syms["fn_mm_nav"], args=(0,))  # DOWN -> opt 1
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_OPT_SEL), 1)
+        cpu.call(self.syms["fn_mm_nav"], args=(3,))  # RIGHT -> rate 1 (10 SEC)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_CFG_BATT_RATE), 1)
+        cpu.call(self.syms["fn_mm_nav"], args=(3,))  # RIGHT -> rate 2 (1 MIN)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_CFG_BATT_RATE), 2)
+        cpu.call(self.syms["fn_mm_nav"], args=(3,))  # RIGHT -> wraps to 0 (LIVE)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_CFG_BATT_RATE), 0)
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_SUB_PAGE, 0)
 
         # Safe Mode -> branches straight to VA_MM_NAV_STOCK_CONT with R6=dir & R6 pushed
         mem.write_u8(MOD_RAM_BASE + MOD_OFF_SAFE_MODE, 1)
@@ -513,24 +600,46 @@ class TestNativeBeta4(unittest.TestCase):
         self.assertEqual(mem.read_u8(VA_RAM_SNAP_PREV_B1), 0x11)
         self.assertEqual(events, [("req_redraw",)])
 
-        # fn_draw_stub_check with stub_open==2, Night (1) + Russian (1): blits template & draws live Battery Pro!
+        # fn_draw_stub_check with stub_open==2, sub_page==0 (2x2 Icon Hub), Night (1) + Russian (1)
         events.clear()
         mem.write_u8(VA_RAM_THEME_BANK, 1)
         mem.write_u8(VA_RAM_LANG, 1)
         res = cpu.call(
             self.syms["fn_draw_stub_check"],
             args=(0,),
-            max_steps=800000,
+            max_steps=900000,
             stop_at={VA_DRAW_MM_EPILOGUE, VA_DRAW_MM_STOCK_CONT},
         )
         self.assertEqual(res.pc, VA_DRAW_MM_EPILOGUE)
         self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_STUB_OPEN), 1)
         self.assertEqual(events[0][0], "fill_rect")
+        # Tile 0 (12,46) Night selection border RGB565_HUB_SEL_NIGHT drawn cleanly!
+        self.assertEqual(mem.read_u16_be(VA_FRAMEBUFFER + (46 * 320 + 20) * 2), RGB565_HUB_SEL_NIGHT)
+
+        # Press ENT on Hub Tile 0 -> opens Page 1 (Battery Pro) & sets stub_open=2!
+        events.clear()
+        cpu.regs[14] = MOD_LEAF_ID
+        res = cpu.call(self.syms["fn_mm_ent"], stop_at={VA_MM_ENT_EPILOGUE, VA_MM_ENT_STOCK_CONT})
+        self.assertEqual(res.pc, VA_MM_ENT_EPILOGUE)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SUB_PAGE), 1)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_STUB_OPEN), 2)
+
+        # Draw Page 1 (Battery Pro): draws live voltage 8.2V, Min/Max + source, 10-seg bar, and ON/LIVE/[ENT] rows!
+        events.clear()
+        res = cpu.call(
+            self.syms["fn_draw_stub_check"],
+            args=(0,),
+            max_steps=900000,
+            stop_at={VA_DRAW_MM_EPILOGUE, VA_DRAW_MM_STOCK_CONT},
+        )
+        self.assertEqual(res.pc, VA_DRAW_MM_EPILOGUE)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_STUB_OPEN), 1)
         self.assertIn(("draw_text", b"8.2V ", 4), events)
-        self.assertIn(("draw_text", b"8.2V / 8.2V ", 3), events)
-        self.assertIn(("draw_text", b"LI-ION  ", 3), events)
+        self.assertIn(("draw_text", b"ON    ", 3), events)
+        self.assertIn(("draw_text", b"LIVE  ", 3), events)
+        self.assertIn(("draw_text", b"[ENT] ", 3), events)
         # Verify 10-segment live voltage bar in framebuffer (seg 0 active #F524 Night amber!)
-        self.assertEqual(mem.read_u16_be(VA_FRAMEBUFFER + (112 * 320 + 30) * 2), 0xF524)
+        self.assertEqual(mem.read_u16_be(VA_FRAMEBUFFER + (106 * 320 + 30) * 2), 0xF524)
 
         # Second tick with unchanged telemetry and full_redraw==0 -> skips redundant draw (zero flicker!)
         events.clear()
@@ -543,13 +652,32 @@ class TestNativeBeta4(unittest.TestCase):
         self.assertEqual(res.pc, VA_DRAW_MM_EPILOGUE)
         self.assertEqual(events, [])
 
-        # Press BACK (fn_mm_back): closes stub & sets need_mm_redraw=1 without popping Main Menu
+        # Press BACK from Page 1 -> returns to 2x2 Icon Hub (sub_page=0, stub_open stays 2)!
         events.clear()
         cpu2, mem2 = self._new_cpu(hooks=hooks)
         mem2.write_u8(MOD_RAM_BASE + MOD_OFF_STUB_OPEN, 1)
-        # Simulate PUSHM R6-R9 frame from 0xFFEC6A85 before calling 0xFFEC6A87
+        mem2.write_u8(MOD_RAM_BASE + MOD_OFF_SUB_PAGE, 1)
         cpu2.regs[6:10] = [0x66, 0x77, 0x88, 0x99]
         sp_entry = cpu2.regs[0]
+        cpu2._push32(cpu2._sentinel_lr)
+        for r in (9, 8, 7, 6):
+            cpu2._push32(cpu2.regs[r])
+        cpu2.pc = self.syms["fn_mm_back"]
+        for _ in range(128):
+            if cpu2.pc == cpu2._sentinel_lr:
+                break
+            if cpu2.pc in cpu2.hooks:
+                cpu2.hooks[cpu2.pc](cpu2)
+                cpu2.pc = cpu2._pop32()
+            else:
+                cpu2._step()
+        self.assertEqual(cpu2.pc, cpu2._sentinel_lr)
+        self.assertEqual(mem2.read_u8(MOD_RAM_BASE + MOD_OFF_SUB_PAGE), 0)
+        self.assertEqual(mem2.read_u8(MOD_RAM_BASE + MOD_OFF_STUB_OPEN), 2)
+
+        # Press BACK from 2x2 Icon Hub -> closes stub & sets need_mm_redraw=1 without popping Main Menu!
+        events.clear()
+        cpu2.regs[6:10] = [0x66, 0x77, 0x88, 0x99]
         cpu2._push32(cpu2._sentinel_lr)
         for r in (9, 8, 7, 6):
             cpu2._push32(cpu2.regs[r])
@@ -669,14 +797,14 @@ class TestNativeBeta4(unittest.TestCase):
                 c.mem.write_u16_be(VA_FRAMEBUFFER + (26 * 320 + 160) * 2, bg)
 
         def _hook_fmt_freq(c):
-            # Simulate 101.20 MHz (101200 kHz) -> [1, 0, 1, '.', 2, 0, 0, 0x20, 0x20]
-            freq_khz, buf = c.regs[1], c.regs[2]
-            if freq_khz == 101200:
-                raw = bytes([1, 0, 1, 0x2E, 2, 0, 0, 0x20, 0x20])
+            # Verified stock unit: 1 Hz! (102,500,000 = 102.5 MHz, 88,000,000 = 88.0 MHz)
+            freq_hz, buf = c.regs[1], c.regs[2]
+            if freq_hz == 102500000:
+                raw = bytes([1, 0, 2, 0x2E, 5, 0, 0, 0x20, 0x20])
             else:
-                raw = bytes([0x20, 8, 8, 0x2E, 5, 0, 0, 0x20, 0x20])
+                raw = bytes([0x20, 8, 8, 0x2E, 0, 0, 0, 0x20, 0x20])
             c.mem.map_data(buf, raw)
-            events.append(("fmt_freq", freq_khz))
+            events.append(("fmt_freq", freq_hz))
 
         def _hook_draw_freq(c):
             # Verified stock ABI: R1=ptr, R2=cnt, R3=blink_dot, R4=freq_font_id (3 = 24x31)!
@@ -703,36 +831,56 @@ class TestNativeBeta4(unittest.TestCase):
             VA_FM_ALT_BAR: lambda c: events.append(("alt_bar",)),
         }
         cpu, mem = self._new_cpu(hooks=hooks)
-        mem.write_u8(MOD_RAM_BASE + MOD_OFF_SAFE_MODE, 0)
+        cpu.call(self.syms["fn_boot_init"], stop_at={VA_STOCK_PRE_RTOS_INIT})
         mem.write_u8(VA_RAM_THEME_BANK, 0)  # Daylight
         mem.write_u8(VA_RAM_LANG, 1)        # Russian
         mem.write_u8(VA_RAM_SNAP_CURR + 0x938, 1)
-        mem.write_u8(VA_RAM_SNAP_CURR + 0x939, 5)
-        mem.write_u32_be(VA_RAM_SNAP_CURR + 0x940, 101200)  # 101.2 MHz in kHz
+        mem.write_u8(VA_RAM_SNAP_CURR + 0x939, 6)
+        mem.write_u32_be(VA_RAM_SNAP_CURR + 0x940, 102500000)  # 102.5 MHz in exact 1 Hz!
         mem.write_u8(VA_RAM_SNAP_CURR + 0x95A, 0x10)  # ATT ON
         mem.write_u8(VA_RAM_SNAP_CURR + 0x95C, (7 << 4) | 0x02)  # S = 7/10 active
         mem.write_u8(VA_RAM_SNAP_CURR + 0x95D, 0x00)  # normal listening
 
+        # 1. FM Radio ON (0x0003D92E bit2 == 0) MUST stay 100% STOCK!
+        mem.write_u8(VA_RAM_FM_FLAGS, 0x60)  # bit6+bit5 set, bit2 == 0!
+        sp_on = cpu.regs[0]
+        res = cpu.call(self.syms["fn_draw_fm_radio"], args=(1,), stop_at={VA_FM_DRAW_STOCK_CONT})
+        self.assertEqual(res.pc, VA_FM_DRAW_STOCK_CONT)
+        self.assertEqual(cpu.regs[6], 1)
+        self.assertEqual(cpu.regs[0], sp_on - 32)
+        cpu.regs[0] = sp_on  # restore SP after early stop_at
+
+        # 2. FM Radio Mode (0x0003D92E bit2 == 1) opens Beta 5 LIGHT Daylight Retro UI + RED needle!
+        mem.write_u8(VA_RAM_FM_FLAGS, 0x64)  # bit2 == 1 -> FM Radio Mode!
         sp_before = cpu.regs[0]
         cpu.regs[6:13] = [0x60 + i for i in range(7)]
         res = cpu.call(self.syms["fn_draw_fm_radio"], args=(1,), max_steps=900000)
         self.assertTrue(res.halted_by_rts)
         self.assertEqual(cpu.regs[0], sp_before)
         self.assertEqual(list(cpu.regs[6:13]), [0x60 + i for i in range(7)])
-        # Verify upper canvas clear (0,24,319,185), FIXED R2=cnt=5 & R4=font_id=3, MHz Font 4, dial+console dirty
         self.assertIn(("fill", 2, (0, 24, 319, 185)), events)
-        self.assertTrue(any(e[0] == "draw_freq" and e[1] == [1, 0, 1, 0x2E, 2] and e[2] == 5 and e[4] == 3 for e in events))
+        self.assertTrue(any(e[0] == "draw_freq" and e[1] == [1, 0, 2, 0x2E, 5] and e[2] == 5 and e[4] == 3 for e in events))
         self.assertTrue(any(e[0] == "draw_text" and e[1] == VA_STR_MHZ and e[3] == 4 for e in events))
-        self.assertTrue(any(e[0] == "draw_text" and e[2] == 3 and e[3] == 3 for e in events))
         self.assertIn(("dirty", (0, 188, 319, 233)), events)
         self.assertIn(("dirty", (0, 186, 319, 279)), events)
-        # Verify live tuning needle for 101.2 MHz at nx = 35 + ((132*5)>>2) = 200 (bright gold core 0xFE8C!)
-        self.assertEqual(mem.read_u16_be(VA_FRAMEBUFFER + (200 * 320 + 200) * 2), 0xFE8C)
-        # Verify 10-block warm-amber signal meter: block 0 active (0xF5A7), block 9 inactive (0x49C3)
-        self.assertEqual(mem.read_u16_be(VA_FRAMEBUFFER + (254 * 320 + 60) * 2), 0xF5A7)
-        self.assertEqual(mem.read_u16_be(VA_FRAMEBUFFER + (254 * 320 + 210) * 2), 0x49C3)
-        # Verify lower dark console sentinel (160, 275) == 0x18A2
-        self.assertEqual(mem.read_u16_be(VA_FRAMEBUFFER + (275 * 320 + 160) * 2), 0x18A2)
+        # Verify exact-Hz interactive RED needle for 102.5 MHz at nx = 35 + ((145*5)>>2) = 216!
+        self.assertEqual(mem.read_u16_be(VA_FRAMEBUFFER + (200 * 320 + 216) * 2), RGB565_FM_NEEDLE_HI)
+        self.assertEqual(mem.read_u16_be(VA_FRAMEBUFFER + (200 * 320 + 215) * 2), RGB565_FM_NEEDLE_RED)
+        # Verify LIGHT Daylight console (0xEF9E) + teal 10-block meter (block 0 active, block 9 inactive)!
+        self.assertEqual(mem.read_u16_be(VA_FRAMEBUFFER + (275 * 320 + 160) * 2), RGB565_FM_DAY_CONSOLE)
+        self.assertEqual(mem.read_u16_be(VA_FRAMEBUFFER + (254 * 320 + 60) * 2), RGB565_FM_DAY_BAR_ON)
+        self.assertEqual(mem.read_u16_be(VA_FRAMEBUFFER + (254 * 320 + 210) * 2), RGB565_FM_DAY_BAR_OFF)
+
+        # 3. 76-108 MHz Japanese band mode (CFG_FM_BAND=1): 88.0 MHz -> nx = 32 + ((120*4)/5) = 128!
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_CFG_FM_BAND, 1)
+        mem.write_u32_be(VA_RAM_SNAP_CURR + 0x940, 88000000)
+        res = cpu.call(self.syms["fn_draw_fm_radio"], args=(1,), max_steps=900000)
+        self.assertTrue(res.halted_by_rts)
+        self.assertEqual(mem.read_u16_be(VA_FRAMEBUFFER + (200 * 320 + 128) * 2), RGB565_FM_NEEDLE_HI)
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_CFG_FM_BAND, 0)
+        mem.write_u32_be(VA_RAM_SNAP_CURR + 0x940, 102500000)
+        res = cpu.call(self.syms["fn_draw_fm_radio"], args=(1,), max_steps=900000)
+        self.assertTrue(res.halted_by_rts)
 
         # Copy curr -> prev snapshot; incremental tick with zero changes MUST emit ZERO draw calls!
         for off in (0x03, 0x938, 0x939, 0x95A, 0x95C, 0x95D, 0x95E, 0x95F):
@@ -753,14 +901,30 @@ class TestNativeBeta4(unittest.TestCase):
         self.assertIn(("fill", 2, (14, 202, 305, 255)), events)
         self.assertIn(("vol_bar",), events)
 
-        # Volume overlay closes -> restores dark console, needle, 10-block meter & pill!
+        # Volume overlay closes -> restores LIGHT console, red needle & teal meter!
         mem.write_u8(VA_RAM_SNAP_PREV + 0x95D, 0x80)
         mem.write_u8(VA_RAM_SNAP_CURR + 0x95D, 0x00)
         events.clear()
         res = cpu.call(self.syms["fn_draw_fm_radio"], args=(0,), max_steps=600000)
         self.assertTrue(res.halted_by_rts)
-        self.assertEqual(mem.read_u16_be(VA_FRAMEBUFFER + (200 * 320 + 200) * 2), 0xFE8C)
-        self.assertEqual(mem.read_u16_be(VA_FRAMEBUFFER + (254 * 320 + 60) * 2), 0xF5A7)
+        self.assertEqual(mem.read_u16_be(VA_FRAMEBUFFER + (200 * 320 + 216) * 2), RGB565_FM_NEEDLE_HI)
+        self.assertEqual(mem.read_u16_be(VA_FRAMEBUFFER + (254 * 320 + 60) * 2), RGB565_FM_DAY_BAR_ON)
+
+        # Night theme -> DARK console (0x18A2) + warm amber blocks!
+        mem.write_u8(VA_RAM_THEME_BANK, 1)
+        res = cpu.call(self.syms["fn_draw_fm_radio"], args=(1,), max_steps=900000)
+        self.assertTrue(res.halted_by_rts)
+        self.assertEqual(mem.read_u16_be(VA_FRAMEBUFFER + (275 * 320 + 160) * 2), RGB565_FM_NIGHT_CONSOLE)
+        self.assertEqual(mem.read_u16_be(VA_FRAMEBUFFER + (254 * 320 + 60) * 2), RGB565_FM_NIGHT_BAR_ON)
+        self.assertEqual(mem.read_u16_be(VA_FRAMEBUFFER + (254 * 320 + 210) * 2), RGB565_FM_NIGHT_BAR_OFF)
+
+        # CFG_FM_UI == 0 -> falls back to stock FM Radio Mode!
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_CFG_FM_UI, 0)
+        sp_off = cpu.regs[0]
+        res = cpu.call(self.syms["fn_draw_fm_radio"], args=(1,), stop_at={VA_FM_DRAW_STOCK_CONT})
+        self.assertEqual(res.pc, VA_FM_DRAW_STOCK_CONT)
+        cpu.regs[0] = sp_off
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_CFG_FM_UI, 1)
 
         # Safe Mode -> jumps straight to stock VA_FM_DRAW_STOCK_CONT with R6==force_full & R6-R12 pushed
         mem.write_u8(MOD_RAM_BASE + MOD_OFF_SAFE_MODE, 1)
@@ -770,6 +934,71 @@ class TestNativeBeta4(unittest.TestCase):
         self.assertEqual(cpu.regs[6], 1)
         self.assertFalse(cpu.flag_z)
         self.assertEqual(cpu.regs[0], sp_sm - 32)  # LR + PUSHM R6-R12 (7*4)
+
+    def test_smeter_pro_peak_hold_dual_vfo_decay_and_clear_hook(self):
+        events = []
+        hooks = {
+            VA_FILL_RECT_THEME: lambda c: events.append(("fill", c.regs[1], c.regs[2])),
+            VA_SMETER_DRAW_STOCK: lambda c: events.append(("stock_smeter", c.regs[1], c.mem.read_u32_be(c.regs[0] + 4), c.mem.read_u32_be(c.regs[0] + 8))),
+            VA_DIRTY_RECT_MARK: lambda c: events.append(("dirty", c.regs[1])),
+        }
+        cpu, mem = self._new_cpu(hooks=hooks)
+        cpu.call(self.syms["fn_boot_init"], stop_at={VA_STOCK_PRE_RTOS_INIT})
+        mem.write_u8(VA_RAM_THEME_BANK, 0)  # Daylight (peak marker = RGB565_SM_PEAK_DAY)
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_CFG_SMETER_DEC, 0)  # 1s fast decay (8 ticks)
+
+        rect_a = 0x00048100  # VFO A: y0=100 (<140), x0=40
+        rect_b = 0x00048110  # VFO B: y0=190 (>=140), x0=40
+        meter_a = 0x00048120
+        mem.map_data(rect_a, struct.pack(">4H", 40, 100, 180, 112))
+        mem.map_data(rect_b, struct.pack(">4H", 40, 190, 180, 202))
+
+        # 1. VFO A spikes to 12 segments -> peak_a = 12, curr_a = 12 (no separate marker yet)
+        cpu.regs[7] = rect_a
+        res = cpu.call(self.syms["fn_smeter_pro_draw"], args=(12,), max_steps=4096)
+        self.assertTrue(res.halted_by_rts)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SM_A_CURR), 12)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SM_A_PEAK), 12)
+        self.assertEqual(events[0], ("stock_smeter", 12, 6, rect_a))
+
+        # 2. VFO A drops to 5 segments -> peak marker drawn at idx=11 (x = 40 + 110 = 150, y = 100, h = 12)
+        res = cpu.call(self.syms["fn_smeter_pro_draw"], args=(5,), max_steps=4096)
+        self.assertTrue(res.halted_by_rts)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SM_A_PEAK), 12)
+        self.assertEqual(mem.read_u16_be(VA_FRAMEBUFFER + (105 * 320 + 153) * 2), RGB565_SM_PEAK_DAY)
+
+        # 3. VFO B independently spikes to 8 -> drops to 2 (idx=7, x = 40 + 70 = 110, y = 193, h = 9)
+        mem.write_u8(VA_RAM_THEME_BANK, 1)  # Night (peak marker = RGB565_SM_PEAK_NIGHT)
+        cpu.regs[7] = rect_b
+        cpu.call(self.syms["fn_smeter_pro_draw"], args=(8,), max_steps=4096)
+        cpu.call(self.syms["fn_smeter_pro_draw"], args=(2,), max_steps=4096)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SM_B_PEAK), 8)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SM_A_PEAK), 12)  # VFO A untouched!
+        self.assertEqual(mem.read_u16_be(VA_FRAMEBUFFER + (196 * 320 + 114) * 2), RGB565_SM_PEAK_NIGHT)
+
+        # 4. Carrier drop (fn_smeter_pro_clear with [R6]&0x06 == 0) decays VFO A peak after 8 ticks!
+        mem.write_u8(meter_a, 0x00)
+        cpu.regs[6] = meter_a
+        cpu.regs[7] = rect_a
+        for _ in range(9):
+            res = cpu.call(self.syms["fn_smeter_pro_clear"], args=(2, rect_a), max_steps=4096)
+            self.assertTrue(res.halted_by_rts)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SM_A_CURR), 0)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SM_A_PEAK), 11)  # stepped down 12 -> 11!
+
+        # 5. Hold mode (CFG_SMETER_DEC == 2): never decays!
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_CFG_SMETER_DEC, 2)
+        for _ in range(20):
+            res = cpu.call(self.syms["fn_smeter_pro_clear"], args=(2, rect_a), max_steps=4096)
+            self.assertTrue(res.halted_by_rts)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SM_A_PEAK), 11)
+
+        # 6. Safe Mode bypasses peak-hold cleanly
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_SAFE_MODE, 1)
+        cpu.regs[7] = rect_a
+        res = cpu.call(self.syms["fn_smeter_pro_draw"], args=(14,), max_steps=4096)
+        self.assertTrue(res.halted_by_rts)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SM_A_PEAK), 11)  # untouched in Safe Mode!
 
     def test_safety_gates_refuse_126_and_preserve_boot_block(self):
         with self.assertRaises(ValueError):

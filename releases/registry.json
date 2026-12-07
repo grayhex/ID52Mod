@@ -5,7 +5,7 @@
     "ID-52A",
     "ID-52E"
   ],
-  "current_release": "beta-4.9",
+  "current_release": "beta-5",
   "official_sources": {
     "1.26": {
       "dat_name": "52E126.dat",
@@ -26,6 +26,26 @@
   },
   "releases": [
     {
+      "id": "beta-5",
+      "label": "beta 5",
+      "base_release": "1.27",
+      "profile": "current",
+      "native_beta4": true,
+      "bank0_version": "1.87",
+      "bank1_version": "3.38",
+      "dat_filename": "52E12750.dat",
+      "patch_filename": "id52mod-beta5-1.27.id52patch",
+      "safe_mode_key": "SQL",
+      "hardware_status": "pending_hardware_test",
+      "modifications": [
+        "Interactive 2x2 Essentials Icon Submenu inside 11th Main Menu (ID52Mod / Мод) in Daylight/Night & EN/RU with live runtime controls",
+        "Battery Pro settings (Status Bar Voltage ON/OFF, Live/10 sec/1 min refresh cadence, Reset Min/Max) + live telemetry card",
+        "Native S-Meter Pro peak-hold marker for VFO A & VFO B with ON/OFF toggle, 1 sec/3 sec/Hold decay and peak reset",
+        "FM Radio Mode entry inversion (FM Radio ON stays 100% stock; FM Radio Mode opens redesigned retro UI), Light Daylight console, and live exact-Hz interactive RED moving tuning needle (88-108 & 76-108 MHz)",
+        "Scope & Display runtime toggles (Daylight Light Waterfall ON/OFF, Dual-Watch Edge-Frequency Pills ON/OFF) + [SQL] Safe Mode kill-switch"
+      ]
+    },
+    {
       "id": "beta-4.9",
       "label": "beta 4.9",
       "base_release": "1.27",
@@ -36,7 +56,7 @@
       "dat_filename": "52E12749.dat",
       "patch_filename": "id52mod-beta4.9-1.27.id52patch",
       "safe_mode_key": "SQL",
-      "hardware_status": "pending_hardware_test",
+      "hardware_status": "hardware_verified",
       "modifications": [
         "Working native Battery Pro (live factory-calibrated voltage in top status bar + live dashboard in 11th Main Menu)",
         "Redesigned retro analog FM Radio UI with fixed full-width frequency digits, live 88-108 MHz dial needle, 10-block amber signal meter and FM/ATT pill",

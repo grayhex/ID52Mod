@@ -2,7 +2,25 @@
 
 All notable changes to **ID52Mod** (targeting original Icom ID-52A and ID-52E) are documented in this file.
 
-## [Beta 4.9] - 2026-12-07 (Pending Hardware Test)
+## [Beta 5] - 2026-12-07 (Pending Hardware Test)
+### Added
+- **Interactive 2×2 Essentials Icon Submenu inside 11th Main Menu (`ID52Mod` / `Мод`, 2 themes × 2 languages):**
+  - Full arrow-key (`▲▼◄►`), `[ENT]`, and `[CLR]` navigation across 4 working native module pages (16-color Nibble-RLE4 blitter, 64-byte SRAM control block `0x0005F000..0x0005F03F` — zero EEPROM/`.icf` footprint).
+- **Battery Pro live controls:**
+  - Status-bar voltage `ON`/`OFF` toggle, refresh cadence (`LIVE` / `10 SEC` / `1 MIN`), live telemetry hero card (`V`, 10-segment bar, `Min/Max`, `LI-ION`/`CHARGE`/`EXT DC`), and `[ENT]` Reset Min/Max.
+- **Working Native S-Meter Pro (RXv2, `1.27`):**
+  - Independent VFO A & VFO B peak-hold marker hooked at `0xFFF1B718` (`BSR.A 0xFFF11CB9` clear) & `0xFFF1B738` (`BSR.A 0xFFF11CFA` draw), matching exact stock `0xFFE073E4` stepped segment geometry (`w=8`, `step=10`, `h=6/9/12`), with `ON`/`OFF` toggle, `1 SEC` / `3 SEC` / `HOLD` decay, and `[ENT]` Reset VFO Peaks.
+- **Scope & Display live toggles:**
+  - Live `ON`/`OFF` toggles for Daylight light waterfall backdrop and Dual-Watch edge-frequency pills.
+- **User-Facing Documentation:**
+  - Rewrote `README.md` (English) and added `README.ru.md` (Russian) with zero-proprietary showcase screenshots in `docs/media/`.
+
+### Fixed
+- **FM Radio Mode vs FM Radio ON entry logic:** Gated `fn_draw_fm_radio` on `*(uint8_t*)0x0003D92E & 0x04` (verified via leaf `0x9d` / `0xFFE98856(1)`), keeping `FM Radio ON` 100% stock while launching the redesigned retro analog UI exclusively in `FM Radio Mode`.
+- **Daylight FM Radio lower console:** Replaced the dark lower panel in Daylight theme with a cohesive light `#eef3f2` console, teal `FM RADIO` / `FM РАДИО` pill, teal 10-block meter, and light `FM`/`ATT` badge.
+- **Interactive RED FM dial needle:** Fixed `0x940[R7]` frequency unit (`1 Hz`, verified via `DIVU #0xF4240` at `0xFFF2DBA8`) using `DIVU #100000` (`0x186A0`) so the bright red needle smoothly tracks the tuned frequency across both `88–108 MHz` and `76–108 MHz` bands.
+
+## [Beta 4.9] - 2026-12-07 (Hardware Verified on ID-52E 1.27)
 ### Added
 - **Working Native Battery Pro (RXv2, `1.27`):**
   - Live factory-calibrated battery voltage readout (`8.2V` / `13.8V`) directly in the top status bar (slot `X=40..86`, Font 2, Ramp 3, automatically yielding whenever the USB-COM icon is active).

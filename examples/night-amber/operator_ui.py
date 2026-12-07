@@ -394,7 +394,7 @@ def chip(label, state, style, size, font):
     return image
 
 
-def splash_logo_edit(outdir, layout, font_path, beta_label="beta 4.9"):
+def splash_logo_edit(outdir, layout, font_path, beta_label="beta 5"):
     """Update the shared Opening Picture logo (img 414, 168x76) with the firmware version banner."""
     from io import BytesIO
     import os

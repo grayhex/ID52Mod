@@ -64,11 +64,11 @@ class TestReleaseEngineering(unittest.TestCase):
     def test_centralized_registry_schema_and_current_release(self):
         reg, current = get_release_entry()
         self.assertEqual(reg["schema"], 1)
-        self.assertEqual(current["id"], "beta-4.9")
+        self.assertEqual(current["id"], "beta-5")
         self.assertEqual(current["base_release"], "1.27")
         self.assertTrue(current["native_beta4"])
-        self.assertEqual(current["bank0_version"], "1.86")
-        self.assertEqual(current["bank1_version"], "3.37")
+        self.assertEqual(current["bank0_version"], "1.87")
+        self.assertEqual(current["bank1_version"], "3.38")
         self.assertEqual(current["safe_mode_key"], "SQL")
 
         # Negative test: reject native_beta4 on 1.26

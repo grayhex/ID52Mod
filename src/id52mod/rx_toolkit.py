@@ -590,7 +590,7 @@ class RxCpu:
                 return
             raise NotImplementedError(f"Unsupported 0xfb subop 0x{b1:02x} at 0x{self.pc:08x}")
 
-        # DIVU #imm8, Rd (fd 74 9d imm8)
+        # DIVU #imm8, Rd (fd 74 9d imm8) / DIVU #imm24, Rd (fd 7c 9d imm24_le)
         if b0 == 0xFD:
             b1 = self.mem.fetch_byte(self.pc + 1)
             b2 = self.mem.fetch_byte(self.pc + 2)
@@ -601,6 +601,15 @@ class RxCpu:
                     raise ZeroDivisionError(f"DIVU by zero at 0x{self.pc:08x}")
                 self.regs[rd] = (self.regs[rd] & 0xFFFFFFFF) // imm8
                 self.pc += 4
+                return
+            if b1 == 0x7C and (b2 & 0xF0) == 0x90:
+                rd = b2 & 0xF
+                d0, d1, d2 = self.mem.fetch_bytes(self.pc + 3, 3)
+                imm24 = d0 | (d1 << 8) | (d2 << 16)
+                if imm24 == 0:
+                    raise ZeroDivisionError(f"DIVU by zero at 0x{self.pc:08x}")
+                self.regs[rd] = (self.regs[rd] & 0xFFFFFFFF) // imm24
+                self.pc += 6
                 return
             raise NotImplementedError(f"Unsupported 0xfd subop 0x{b1:02x} 0x{b2:02x} at 0x{self.pc:08x}")
 
