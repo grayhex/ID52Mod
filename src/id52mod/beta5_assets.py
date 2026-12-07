@@ -53,11 +53,11 @@ MAIN_MENU_LIST_ITEMS = (
     ("id52mod", "ID52Mod", "ID52Mod"),
 )
 
-# 9-item scalable ID52Mod Essentials list
+# 9-item scalable ID52Mod Beta 6 list (Theme lives exclusively in [QUICK] menu!)
 ESSENTIALS_LIST_ITEMS = (
-    ("theme", "Theme", "Тема"),
+    ("scanner", "Scan Screen", "Экран сканера"),
+    ("rflog", "RF Discovery", "RF Лог"),
     ("menu_list", "Main Menu", "Главное меню"),
-    ("quick_theme", "Quick Theme", "Тема в QUICK"),
     ("battery", "Battery Pro", "Батарея Pro"),
     ("smeter", "S-Meter Pro", "S-Метр Pro"),
     ("fm", "FM Radio Pro", "FM-радио Pro"),
@@ -78,7 +78,20 @@ def _draw_hub_icon(kind: str, size: int, accent: str, fill_soft: str, ink: str) 
     im = Image.new("RGBA", (w, w), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
 
-    if kind == "theme":
+    if kind == "scanner":
+        # Radar / active scan sweep ring with target pip
+        d.ellipse((6 * s, 6 * s, 36 * s, 36 * s), fill=fill_soft, outline=accent, width=2 * s)
+        d.ellipse((13 * s, 13 * s, 29 * s, 29 * s), outline=ink, width=round(1.4 * s))
+        d.line((21 * s, 21 * s, 33 * s, 11 * s), fill=accent, width=2 * s)
+        d.ellipse((19 * s, 19 * s, 23 * s, 23 * s), fill=accent)
+        d.ellipse((28 * s, 12 * s, 32 * s, 16 * s), fill="#dc2626")
+    elif kind == "rflog":
+        # Signal discovery log card with live bars + entries
+        d.rounded_rectangle((6 * s, 5 * s, 36 * s, 37 * s), radius=5 * s, fill=fill_soft, outline=accent, width=2 * s)
+        for ry, bw in ((12, 18), (20, 14), (28, 20)):
+            d.rounded_rectangle((10 * s, (ry - 2) * s, (10 + bw) * s, (ry + 2) * s), radius=s, fill=accent if ry == 12 else ink)
+        d.ellipse((30 * s, 10 * s, 34 * s, 14 * s), fill="#dc2626")
+    elif kind == "theme":
         # Split sun/moon circle (Daylight / Night toggle)
         d.ellipse((6 * s, 6 * s, 36 * s, 36 * s), fill=fill_soft, outline=accent, width=2 * s)
         d.pieslice((6 * s, 6 * s, 36 * s, 36 * s), start=90, end=270, fill=accent)
@@ -258,9 +271,9 @@ def render_essentials_hub_and_pages(
             d.rectangle((309, 42, 316, 170), fill=pal["accent"])
             mm_list_previews.append(im)
 
-    # Realistic 1x 320x280 previews of the new Scrollable ID52Mod Essentials List (6 of 9 rows)
+    # Realistic 1x 320x280 previews of the Beta 6 Scrollable ID52Mod List (6 of 9 rows)
     ess_sample_vals = (
-        ("Daylight", "Светлая"), ("List", "Список"), ("ON", "ВКЛ"),
+        ("SCAN >", "СКАН >"), ("12 >", "12 >"), ("List", "Список"),
         ("8.0V >", "8.0V >"), ("ON >", "ВКЛ >"), ("Retro >", "Ретро >"),
     )
     hub_previews: list[Image.Image] = []
@@ -401,7 +414,9 @@ def render_essentials_hub_and_pages(
                 d.rounded_rectangle((12, 247, 307, 271), radius=6, fill=pal["pill_bg"], outline=pal["pill_edge"], width=1)
                 d.text((160, 259), cp["footer"], font=f_foot, fill=pal["pill_ink"], anchor="mm")
 
-                page_rles.append(rle_encode_fn(im))
+                # Beta 6 reclaims ~117 KiB of Flash by rendering all 4 module detail pages
+                # procedurally with native Font 3 (no static full-screen page RLEs!).
+                # Keep 1x previews for documentation & UI regression galleries.
 
                 # Realistic 1x preview with row 0 highlighted & sample runtime values
                 prev = im.copy()

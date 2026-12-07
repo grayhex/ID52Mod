@@ -12,13 +12,15 @@ ASCII_PRINTABLE = "".join(chr(code) for code in range(0x21, 0x7F))
 # Russian glyphs shrink their GLYPH_RECORD.width in-place (verified dynamic in 0xfff10802)
 # to true proportional Inter advances, eliminating stretched Cyrillic letter spacing.
 UI_FONT_SPECS = (
-    (0, 25.0, 28, ASCII_PRINTABLE, False),
-    (0, 25.0, 28, RUSSIAN, True),
+    (0, 24.0, 27, ASCII_PRINTABLE, False),
+    (0, 24.0, 27, RUSSIAN, True),
     (2, 14.0, 15, ASCII_PRINTABLE, False),
     (3, 16.5, 17, ASCII_PRINTABLE, False),
     (3, 16.5, 17, RUSSIAN, True),
-    (4, 20.5, 22, ASCII_PRINTABLE, False),
-    (4, 20.5, 22, RUSSIAN, True),
+    # Match Font 4 (stock submenus & dialogs) to the crisp compact visual scale of Font 3 (17.0 pt)
+    # vertically centered inside Font 4's native line height so submenus match the new Main Menu List.
+    (4, 17.0, 21, ASCII_PRINTABLE, False),
+    (4, 17.0, 21, RUSSIAN, True),
 )
 
 

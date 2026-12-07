@@ -16,7 +16,7 @@
 
   <p>
     <a href="releases/registry.json"><img src="https://img.shields.io/badge/target-Icom%20ID--52A%2FE%201.27-0c6d76" alt="Target: Icom ID-52A/E 1.27"></a>
-    <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/release-Beta%205-f5a623" alt="Release: Beta 5"></a>
+    <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/release-Beta%206-f5a623" alt="Release: Beta 6"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license"></a>
   </p>
 
@@ -27,14 +27,14 @@
 
 ## What you get
 
-- **Two cohesive visual themes + 1-tap `[QUICK]` switch.** Switch freely between **Daylight Teal** (crisp high-contrast daytime palette with light waterfall and light FM console) and **Night Amber** (low-glare night palette) directly from the operating screen's **`[QUICK]`** menu (`<<Theme: Daylight/Night>>`) or the top row of `ID52Mod`.
-- **Scrollable Main Menu List + scalable `ID52Mod` List.** All 11 Main Menu items render in a clean scrollable 6-row list with vector icons and a scrollbar (switchable back to the classic 3×3 Grid at any time), while the 11th item (**ID52Mod**) opens a scalable 9-item Essentials list.
-- **Native Battery Pro.** Displays factory-calibrated battery voltage (`8.0V` / `13.8V`) directly in the top status bar (automatically yielding to the USB-COM icon), with live **ON/OFF** toggle, **Live / 10 sec / 1 min** refresh cadence, live 10-segment bar, session **Min / Max**, and **LI-ION / CHARGE / EXT DC** telemetry.
-- **Native S-Meter Pro + RX Hits.** Independent **VFO A & VFO B peak-hold marker** drawn on top of the stock 14-segment S-meter, with **ON/OFF** toggle, **1 sec / 3 sec / Hold** decay rate, one-press peak reset, and a live session RX hit counter.
+- **Scanner Pro Alpha (Beta 6): Dedicated Scan Screen, RF Event Log / Discovery & Quick Save.** Track active RX carriers in a zero-heap static `128 × 32 B` SRAM ring (deduplicated by frequency with hit count, duration, peak S-meter, VFO A/B, mode, and known MR vs unknown VFO tags), inspect live signal/scan telemetry on the **Dedicated Scan Screen** (with stock Pause Timer **Hold/Resume**, stock **Temp Skip**, **Quick Save**, and **RF Discovery**), and jump straight into stock **Add Write** (`MW` next free slot) from **`[QUICK]`**, **Scan Screen**, or **RF Discovery**.
+- **Smart `[QUICK]` Menu + 1-tap Theme switch.** Top contextual actions (**`<<Scan Screen>>`**, **`<<RF Discovery>>`**, **`<<Quick Save Ch>>`**) plus **`<<Theme: Daylight/Night>>`** at the bottom of `[QUICK]` (100% hidden in Safe Mode) — keeping `ID52Mod` focused on features without redundant theme toggles.
+- **Scrollable Main Menu List (`RIGHT` enters item) & unified crisp submenu typography.** All 11 Main Menu items render in a scrollable 6-row list where **D-pad `RIGHT`** enters the highlighted item (just like `[ENT]`, while the Main Dial still scrolls and 3×3 Grid keeps arrow selection), and stock submenus + all procedural `ID52Mod` pages share the same crisp compact Inter typography (`16.5–17.0 pt`).
+- **Native Battery Pro & S-Meter Pro.** Factory-calibrated status-bar voltage (`8.0V`, Live/10s/1m cadence, Min/Max), dual-VFO S-Meter peak-hold (`1s/3s/Hold`), and carrier-accurate RX hit counting driven by real squelch-open transitions (`[R6] & 0x06`).
 - **Radio Profiles.** Four one-tap non-TX presets (**Daylight Field**, **Night Stealth**, **Bench Monitor**, **Classic Minimal**) applying theme, Battery Pro, S-Meter Pro, FM Radio, Scope, and Menu Style together.
-- **Retro Analog FM Radio Mode.** Opening **FM Radio Mode** launches a redesigned vintage tabletop FM tuner with a **theme-matched lower console** (light in Daylight, dark obsidian in Night), a **live red moving tuning needle** (`88–108 MHz` or `76–108 MHz`), 10-block signal meter, and `FM`/`ATT` badge — while **FM Radio ON** stays 100% stock.
-- **Unified Language, Full Russian Localization & Clean Channel Naming.** Single unified **Language (`Язык`)** setting in `SET -> Display` (no duplicate Display/System Language rows), over 1,300 translated strings including all `MR/MW` Memory Write prompts, and a clean **English `ABC / abc / 123 / !"#` Channel Name editor** with zero Japanese Kanji/Kana.
-- **Scope & Display controls + Hardware Safe Mode (`[SQL]`).** Toggle the Daylight light waterfall backdrop, Dual-Watch edge-frequency pills, Main Menu List/Grid, and Quick Menu Theme live without reflashing; hold **`[SQL]`** at power-on to bypass all native hooks cleanly.
+- **Retro Analog FM Radio Mode.** Light ivory/brushed-silver tabletop radio in **Daylight Teal** and dark ebony/amber console in **Night Amber**, with live red moving needle (`88–108` / `76–108 MHz`), 10-block meter, and `FM`/`ATT` badge — while **FM Radio ON** stays 100% stock.
+- **Unified Language, Clean Channel Naming & Unclipped Russian Dialogs.** Single **Language (`Язык`)** setting, clean English `ABC` Channel Name editor, 17 `MR/MW` Russian fixes, and tightened Firmware Update / SD Card Russian dialogs.
+- **Resource Budget Guard & Hardware Safe Mode (`[SQL]`).** Dedicated Flash/SRAM/Stack/Redraw budget tracking ([Resource Budget](docs/reverse-engineering/resource-budget.md), `162.4 KiB` free native Flash, `63.9 KiB` free static SRAM); hold **`[SQL]`** at power-on to bypass all native hooks cleanly.
 
 ## Screenshots
 

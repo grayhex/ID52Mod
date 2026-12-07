@@ -5,7 +5,7 @@
     "ID-52A",
     "ID-52E"
   ],
-  "current_release": "beta-5",
+  "current_release": "beta-6",
   "official_sources": {
     "1.26": {
       "dat_name": "52E126.dat",
@@ -26,6 +26,26 @@
   },
   "releases": [
     {
+      "id": "beta-6",
+      "label": "beta 6",
+      "base_release": "1.27",
+      "profile": "current",
+      "native_beta4": true,
+      "bank0_version": "1.90",
+      "bank1_version": "3.41",
+      "dat_filename": "52E12760.dat",
+      "patch_filename": "id52mod-beta6-1.27.id52patch",
+      "safe_mode_key": "SQL",
+      "hardware_status": "pending_hardware_test",
+      "modifications": [
+        "Scanner Pro Alpha (SC-02): native static 128x32B RF Event Log ring in verified free SRAM (0x0005F100..0x000600FF, 0 heap, 0 blocking SD I/O) driven by true per-VFO [R6]&0x06 squelch-open edges (also fixes Codex PR #56 P2 RX-hit flutter bug)",
+        "UX-01 Dedicated Scan Screen (live VFO A/B, frequency, mode/opmode, SCAN/PAUSE/HOLD/RX state, 14-seg S-meter + Peak Hold + RX Hits, stock Pause Timer Hold/Resume, stock Temp Skip, stock Quick Save & RF Log shortcut)",
+        "UX-02 Quick Save Channel & UX-03 Smart Quick Menu (top: Scan Screen, RF Discovery, Quick Save -> stock Add Write 0x105; bottom: always-on Theme switch; 100% hidden in Safe Mode) + UX-04 RF Discovery viewer (Recent/Top Hits sort & 2-step Clear)",
+        "Dedicated Flash/RAM/Stack/Redraw resource budget guard + 160.2 KiB Flash reclaimed (procedural native Font 3 sub-pages & RLE Tile 11, leaving 162.4 KiB free Flash & 63.9 KiB free SRAM)",
+        "Beta 5 hardware follow-ups: unified crisp 17pt Font 4 submenus, Main Menu List RIGHT-to-enter (Dial & Grid preserved), light ivory Daylight Retro FM Radio cabinet, Theme removed from ID52Mod list, and 53 tightened Firmware Update & SD Card Russian strings"
+      ]
+    },
+    {
       "id": "beta-5",
       "label": "beta 5",
       "base_release": "1.27",
@@ -36,7 +56,7 @@
       "dat_filename": "52E12750.dat",
       "patch_filename": "id52mod-beta5-1.27.id52patch",
       "safe_mode_key": "SQL",
-      "hardware_status": "pending_hardware_test",
+      "hardware_status": "hardware_verified",
       "modifications": [
         "Scrollable 11-item Main Menu List (6 visible rows + scrollbar, toggleable List/Grid) & scalable 9-item ID52Mod Essentials List in Daylight/Night & EN/RU",
         "1-tap [QUICK] Menu Daylight/Night Theme Switch (VFO/MR & DR) + inline Theme toggle in ID52Mod",

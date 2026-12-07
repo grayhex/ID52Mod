@@ -65,14 +65,14 @@ class TestReleaseEngineering(unittest.TestCase):
     def test_centralized_registry_schema_and_current_release(self):
         reg, current = get_release_entry()
         self.assertEqual(reg["schema"], 1)
-        self.assertEqual(current["id"], "beta-5")
+        self.assertEqual(current["id"], "beta-6")
         self.assertEqual(current["base_release"], "1.27")
         self.assertTrue(current["native_beta4"])
-        self.assertEqual(current["bank0_version"], "1.89")
-        self.assertEqual(current["bank1_version"], "3.40")
+        self.assertEqual(current["bank0_version"], "1.90")
+        self.assertEqual(current["bank1_version"], "3.41")
         self.assertEqual(current["safe_mode_key"], "SQL")
 
-        # Negative test: historical native release IDs cannot be rebuilt from current Beta 5 overlay
+        # Negative test: historical native release IDs cannot be rebuilt from current Beta 6 overlay
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaisesRegex(ValueError, "Historical native release"):
                 build_release_bundle(
