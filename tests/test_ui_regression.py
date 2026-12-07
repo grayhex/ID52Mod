@@ -423,6 +423,39 @@ class UIRegressionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "SPEECH Language"):
             layout.resolve({"kind": "string-pointer", "offset": ptr_off, "expected_target": 0x55B18})
 
+        # 4. Over-wide relocated string-pointer label (> 240 px in Font 3) fails clipping_and_labels (PR #51 Codex P2).
+        c1_wide = bytearray(STRING_POOL_OFFSET + 128)
+        c1_wide[STRING_POOL_OFFSET:] = b"\xff" * 128
+        struct.pack_into(">I", c1_wide, ptr_off, 0xFFE00000 + stock_target)
+        wide_base = {"component1": bytes(c1_wide), "component4": self.base["component4"]}
+        wide_entry = encode_prefixed_ui_string("А" * 30, "wide-test", prefix=0x04)
+        wide_pool = wide_entry.ljust(96, b"\xff")
+
+        class _FakeGlyph:
+            advance = 10
+
+        class _FakeFont:
+            def glyph(self, _data, ch):
+                return _FakeGlyph()
+
+        wide_patch = create_patch(Layout(wide_base), [
+            ({"kind": "string-pool", "id": "ru-ui-strings", "size": len(wide_pool)}, wide_pool),
+            ({"kind": "string-pointer", "offset": ptr_off, "expected_target": stock_target},
+             struct.pack(">I", STRING_POOL_VA)),
+        ])
+        with patch("id52mod.ui_patch.read_fonts", return_value=("1.27", [_FakeFont()] * 5)):
+            wide_report = audit_patch(wide_base, wide_patch, strict=False)
+            self.assertFalse(wide_report["passed"])
+            self.assertFalse(wide_report["checks"]["clipping_and_labels"])
+            self.assertEqual(wide_report["summary"]["labels_audited"], 1)
+            self.assertEqual(wide_report["summary"]["max_label_advance_px_font3"], 300)
+            self.assertTrue(any("width 300 px > 240 px" in msg for msg in wide_report["failures"]))
+            # Short string passes and records advance measurement.
+            ok_report = audit_patch(base, patch_data, strict=True)
+            self.assertTrue(ok_report["passed"])
+            self.assertEqual(ok_report["summary"]["labels_audited"], 1)
+            self.assertEqual(ok_report["summary"]["max_label_advance_px_font3"], 90)
+
 
 if __name__ == "__main__":
     unittest.main()

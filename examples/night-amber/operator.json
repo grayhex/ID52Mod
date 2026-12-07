@@ -1,10 +1,10 @@
 {
   "scope_palettes": [
     {
-      "scope.grid": "#8fa6a8",
-      "scope.center": "#1b2a31",
-      "scope.signal": "#0b5e65",
-      "scope.sweep": "#df6442",
+      "scope.grid": "#96abae",
+      "scope.center": "#142024",
+      "scope.signal": "#0a3e46",
+      "scope.sweep": "#d94e2a",
       "scope.border": "#0b5e65",
       "operator.meter-idle": "#c8d6d4",
       "operator.meter-active": "#0e7573"
@@ -32,14 +32,14 @@
     ],
     [
       [0, "#f4f7f5"],
-      [34, "#ddeceb"],
-      [76, "#b0dad8"],
-      [124, "#5faead"],
-      [168, "#156d72"],
-      [196, "#0d575e"],
-      [220, "#e69f44"],
-      [240, "#e46d3d"],
-      [255, "#dc4932"]
+      [34, "#e4eeec"],
+      [76, "#b7d4d2"],
+      [120, "#4c8b8e"],
+      [164, "#18565d"],
+      [196, "#0c353d"],
+      [224, "#0d1f29"],
+      [242, "#8f321e"],
+      [255, "#b8281c"]
     ]
   ]
 }

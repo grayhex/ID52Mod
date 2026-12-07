@@ -349,29 +349,50 @@ class StringPoolTarget:
 
 @dataclass(frozen=True)
 class StringPointerTarget:
-    """Single 4-byte aligned big-endian string pointer redirected into the 0x190000 pool."""
+    """Single 4-byte aligned big-endian string pointer (plus optional adjacent u8 length byte)."""
 
     offset: int
     expected_target: int
     label: str
-    size: int = 4
+    expected_length: int | None = None
     component: str = "component1"
+
+    @property
+    def size(self):
+        return 5 if self.expected_length is not None else 4
 
     def audit(self):
         return {"component": self.component, "offset": self.offset, "size": self.size}
 
-    def encode(self, va):
+    def encode(self, va, length=None):
         if not (isinstance(va, int) and STRING_POOL_VA <= va < STRING_POOL_VA + STRING_POOL_MAX_SIZE):
             raise ValueError(f"{self.label}: target VA 0x{va:08x} outside string pool")
+        if self.expected_length is not None:
+            if type(length) is not int or not (1 <= length <= 200):
+                raise ValueError(f"{self.label}: string descriptor length must be 1..200")
+            return struct.pack(">IB", va, length)
+        if length is not None:
+            raise ValueError(f"{self.label}: unexpected length field on 4-byte string pointer")
         return struct.pack(">I", va)
 
     def validate_bytes(self, before, after):
-        expected_before = struct.pack(">I", BASE + self.expected_target)
-        if before != expected_before:
-            raise ValueError(
-                f"{self.label}: expected stock pointer 0x{BASE + self.expected_target:08x}"
-            )
-        after_va, = struct.unpack(">I", after)
+        if self.expected_length is not None:
+            expected_before = struct.pack(">IB", BASE + self.expected_target, self.expected_length)
+            if before != expected_before:
+                raise ValueError(
+                    f"{self.label}: expected stock pointer+len "
+                    f"(0x{BASE + self.expected_target:08x}, {self.expected_length})"
+                )
+            after_va, after_len = struct.unpack(">IB", after)
+            if not (1 <= after_len <= 200):
+                raise ValueError(f"{self.label}: relocated descriptor length {after_len} out of range")
+        else:
+            expected_before = struct.pack(">I", BASE + self.expected_target)
+            if before != expected_before:
+                raise ValueError(
+                    f"{self.label}: expected stock pointer 0x{BASE + self.expected_target:08x}"
+                )
+            after_va, = struct.unpack(">I", after)
         if not (STRING_POOL_VA <= after_va < STRING_POOL_VA + STRING_POOL_MAX_SIZE):
             raise ValueError(
                 f"{self.label}: relocated pointer 0x{after_va:08x} outside verified string pool"
@@ -388,7 +409,7 @@ def resolve_string_pool(data, pool_id, size):
     return StringPoolTarget(size=size)
 
 
-def resolve_string_pointer(data, offset, expected_target):
+def resolve_string_pointer(data, offset, expected_target, expected_length=None):
     if type(offset) is not int or offset < 0 or offset % 4 != 0 or offset + 4 > 0x80000 or offset + 4 > len(data):
         raise ValueError(f"String pointer offset 0x{offset:x} must be 4-byte aligned in data space (<0x80000)")
     if offset in PROTECTED_STRING_POINTERS:
@@ -397,7 +418,12 @@ def resolve_string_pointer(data, offset, expected_target):
         raise ValueError(f"Expected stock string target 0x{expected_target:x} outside UI string section")
     if expected_target in (0x55B18, 0x55B1D):
         raise ValueError("Cannot redirect SPEECH Language shared option strings")
-    return StringPointerTarget(offset, expected_target, f"UI string pointer 0x{offset:05x}")
+    if expected_length is not None:
+        if type(expected_length) is not int or not (1 <= expected_length <= 200):
+            raise ValueError(f"Expected string descriptor length {expected_length!r} must be 1..200")
+        if offset + 8 > len(data) or data[offset + 5:offset + 8] != b"\x00\x00\x00":
+            raise ValueError(f"String pointer 0x{offset:x} is not a verified {{ptr, u8_len, 0, 0, 0}} descriptor")
+    return StringPointerTarget(offset, expected_target, f"UI string pointer 0x{offset:05x}", expected_length)
 
 
 def resolve_label(data, label):

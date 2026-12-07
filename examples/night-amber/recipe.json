@@ -102,6 +102,15 @@
     {
       "selector": {
         "kind": "ramp",
+        "theme": 0,
+        "ramp": 33
+      },
+      "ink": "#142024",
+      "paper": "#f4f7f5"
+    },
+    {
+      "selector": {
+        "kind": "ramp",
         "theme": 1,
         "ramp": 0
       },

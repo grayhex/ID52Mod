@@ -6,12 +6,19 @@ from id52mod.localization import RUSSIAN
 
 
 ASCII_PRINTABLE = "".join(chr(code) for code in range(0x21, 0x7F))
-# Baseline-locked Inter-SemiBold sizes matched to each stock 4-bpp UI font's
+# Baseline-locked Inter-SemiBold sizes matched to each stock UI font's
 # cap-height, x-height and descender metrics (verified on ID-52 1.26 and 1.27).
+# Font 0 (34 px gray2) covers Power OFF, Charging, FM/DR headings & large dialogs;
+# Cyrillic cells in stock Fonts 0/3/4 are ~28% wider than ASCII, so RUSSIAN uses a
+# sleeker point size (22.0 pt in Font 0, 14.5 pt in Font 3, 18.5 pt in Font 4).
 UI_FONT_SPECS = (
+    (0, 26.0, 28, ASCII_PRINTABLE),
+    (0, 22.0, 28, RUSSIAN),
     (2, 14.0, 15, ASCII_PRINTABLE),
-    (3, 18.0, 18, ASCII_PRINTABLE + RUSSIAN),
-    (4, 22.0, 23, ASCII_PRINTABLE + RUSSIAN),
+    (3, 18.0, 18, ASCII_PRINTABLE),
+    (3, 14.5, 17, RUSSIAN),
+    (4, 22.0, 23, ASCII_PRINTABLE),
+    (4, 18.5, 22, RUSSIAN),
 )
 
 

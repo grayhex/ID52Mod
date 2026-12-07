@@ -299,19 +299,36 @@ def audit_patch(originals, patch, *, strict=True, allowed_collapsed_pairs=()):
                 continue
             va, = struct.unpack_from(">I", c1_mod, target.offset)
             _, text = decode_relocated_string(c1_mod, va)
+            advance_px = None
+            missing_fonts = []
             if len(layout.fonts) >= 5:
                 for line in text.split("\n"):
                     if not line:
                         continue
-                    missing_fonts = []
                     for font_id in (3, 4):
-                        glyphs, _ = measure(layout.fonts[font_id], c4_mod, line)
-                        if None in glyphs:
+                        glyphs, metrics = measure(layout.fonts[font_id], c4_mod, line)
+                        if None in glyphs and font_id not in missing_fonts:
                             missing_fonts.append(font_id)
-                    if missing_fonts:
-                        failures.append(
-                            f"Relocated string 0x{target.offset:05x} ({text!r}) has missing glyphs in fonts {missing_fonts}"
-                        )
+                        if font_id == 3:
+                            line_px = metrics["advance_px"]
+                            advance_px = line_px if advance_px is None else max(advance_px, line_px)
+                            max_label_px = max(max_label_px, line_px)
+            ok = not missing_fonts and (advance_px is None or advance_px <= MAX_LABEL_ADVANCE_PX)
+            label_results.append({
+                "id": f"ptr:0x{target.offset:05x}",
+                "text": text,
+                "advance_px_font3": advance_px,
+                "missing_fonts": missing_fonts,
+                "passed": ok,
+            })
+            if missing_fonts:
+                failures.append(
+                    f"Relocated string 0x{target.offset:05x} ({text!r}) has missing glyphs in fonts {missing_fonts}"
+                )
+            if advance_px is not None and advance_px > MAX_LABEL_ADVANCE_PX:
+                failures.append(
+                    f"Relocated string 0x{target.offset:05x} ({text!r}) width {advance_px} px > {MAX_LABEL_ADVANCE_PX} px"
+                )
 
         elif kind in ("glyph", "frequency-glyph"):
             glyph_count += 1

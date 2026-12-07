@@ -539,12 +539,29 @@ def _allowed_diff_check(original: bytes, modified: bytes, allowed_spans: list[tu
         raise ValueError(f"{name}: unexpected modified byte in unapproved tail 0x{cursor:x}..0x{len(original):x}")
 
 
+def _merge_spans(spans: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    if not spans:
+        return []
+    ordered = sorted(spans)
+    merged = [ordered[0]]
+    for start, end in ordered[1:]:
+        prev_s, prev_e = merged[-1]
+        if start <= prev_e:
+            merged[-1] = (prev_s, max(prev_e, end))
+        else:
+            merged.append((start, end))
+    return merged
+
+
 def build_beta_dat(
     source_path: Path | str,
     patch: dict,
     *,
     bank0_version: str = "1.81",
     bank1_version: str = "3.32",
+    native_beta4: bool = False,
+    font_path: Path | str | None = None,
+    beta_label: str = "beta 4",
 ) -> tuple[bytes, dict]:
     """Build and fully verify an experimental UI-only beta DAT from an official release + UI patch.
 
@@ -667,7 +684,7 @@ def build_beta_dat(
     c1_beta_bytes = bytes(c1_beta)
     c4_beta_bytes = bytes(c4_beta)
 
-    # Hard byte-level diff audit across every byte of component1 & component4.
+    # Hard byte-level diff audit across every byte of component1 & component4 (UI + markers).
     _allowed_diff_check(
         stock_images["component1.bin"],
         c1_beta_bytes,
@@ -680,6 +697,43 @@ def build_beta_dat(
         [*c4_ui_spans, *c4_marker_spans],
         "component4.bin",
     )
+
+    native_audit = None
+    if native_beta4:
+        if release != "1.27":
+            raise ValueError(
+                f"--native-beta4 is strictly supported on official release 1.27 only (got {release!r})"
+            )
+        if font_path is None:
+            raise ValueError("--native-beta4 requires font_path to render Menu-11 & Native Stub assets")
+        from .native_rx import (
+            BETA4_HOOK_SITES,
+            NATIVE_FLASH_OFFSET,
+            RX_FLASH_BASE,
+            build_beta4_native_overlay,
+        )
+        c1_beta_bytes, native_audit, _ = build_beta4_native_overlay(
+            stock_images["component1.bin"],
+            c1_beta_bytes,
+            Path(font_path),
+            release=release,
+            beta_label=beta_label,
+        )
+        # Every modified byte in component1 must lie within UI spans, Bank markers,
+        # the 4-byte-aligned RX fetch words of the 15 verified hook sites, or the
+        # 0x1A0000..flash_total_end native slab.
+        native_spans = [(NATIVE_FLASH_OFFSET, int(native_audit["flash_total_end"], 16))]
+        for site in BETA4_HOOK_SITES:
+            off = site.va - RX_FLASH_BASE
+            w_start = off & ~3
+            w_end = ((off + len(site.expected_logical) + 3) & ~3)
+            native_spans.append((w_start, w_end))
+        _allowed_diff_check(
+            stock_images["component1.bin"],
+            c1_beta_bytes,
+            _merge_spans([*c1_ui_spans, *c1_marker_spans, *native_spans]),
+            "component1.bin (with native_beta4)",
+        )
 
     if c1_beta_bytes[COMP1_BOOT_BLOCK_OFFSET:] != stock_images["component1.bin"][COMP1_BOOT_BLOCK_OFFSET:]:
         raise ValueError("Resident 8 KiB boot block was unexpectedly modified")
@@ -724,7 +778,11 @@ def build_beta_dat(
 
     report = {
         "schema": 1,
-        "status": "EXPERIMENTAL UI-ONLY BETA — OWNER HARDWARE TEST",
+        "status": (
+            "EXPERIMENTAL UI + NATIVE RX BETA 4 — OWNER HARDWARE TEST"
+            if native_beta4
+            else "EXPERIMENTAL UI-ONLY BETA — OWNER HARDWARE TEST"
+        ),
         "release": release,
         "stock_dat_sha256": stock_manifest["input_sha256"],
         "beta_dat_sha256": beta_manifest["input_sha256"],
@@ -739,6 +797,7 @@ def build_beta_dat(
         "ui_regression_passed": regression["passed"],
         "ui_regression_checks": regression["checks"],
         "components_2_3_stored_blocks_verbatim": True,
+        "native_beta4": native_audit,
         "beta_manifest": beta_manifest,
         "forward_install_simulation": forward_sim,
         "stock_rollback_simulation": rollback_sim,

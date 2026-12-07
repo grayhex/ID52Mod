@@ -46,7 +46,7 @@ def _read_stock_jp_string(c1, target_off):
         text = body.decode("shift_jis")
     except UnicodeDecodeError:
         return None
-    return prefix, text
+    return prefix, text, len(raw)
 
 
 def ru_string_pool_edits(outdir, layout, font_path=None):
@@ -70,11 +70,18 @@ def ru_string_pool_edits(outdir, layout, font_path=None):
         parsed = _read_stock_jp_string(c1, target_off)
         if parsed is None:
             continue
-        prefix, jp_text = parsed
+        prefix, jp_text, stock_len = parsed
         ru_text = translations.get(jp_text)
         if ru_text is None:
             continue
-        pointer_records.append((ptr_off, target_off, prefix, jp_text, ru_text))
+        # Detect verified {ptr, u8_len, 0, 0, 0} descriptors (e.g. 0xffe3xxxx status/dialog/FM tables)
+        # so the explicit byte_len passed to 0xfff121d7 is updated alongside the relocated pointer.
+        has_len_field = (
+            ptr_off + 8 <= len(c1)
+            and c1[ptr_off + 4] == stock_len
+            and c1[ptr_off + 5:ptr_off + 8] == b"\x00\x00\x00"
+        )
+        pointer_records.append((ptr_off, target_off, prefix, jp_text, ru_text, stock_len if has_len_field else None))
 
     if not pointer_records:
         raise ValueError("No Japanese UI string pointers matched ru_strings.json")
@@ -84,12 +91,12 @@ def ru_string_pool_edits(outdir, layout, font_path=None):
     intern = {}
     pointer_edits = []
     validated_texts = set()
-    for ptr_off, target_off, prefix, _, ru_text in pointer_records:
+    for ptr_off, target_off, prefix, _, ru_text, stock_len in pointer_records:
         if ru_text not in validated_texts:
             for line in ru_text.split("\n"):
                 if not line:
                     continue
-                for font_id in (3, 4):
+                for font_id in (0, 3, 4):
                     glyphs, _ = measure(layout.fonts[font_id], c4, line)
                     if None in glyphs:
                         raise ValueError(f"Font {font_id} missing glyph in Russian string {ru_text!r}")
@@ -98,10 +105,14 @@ def ru_string_pool_edits(outdir, layout, font_path=None):
         if raw not in intern:
             intern[raw] = STRING_POOL_VA + len(pool)
             pool.extend(raw)
-        pointer_edits.append({
-            "selector": {"kind": "string-pointer", "offset": ptr_off, "expected_target": target_off},
-            "va": intern[raw],
-        })
+        selector = {"kind": "string-pointer", "offset": ptr_off, "expected_target": target_off}
+        edit = {"selector": selector, "va": intern[raw]}
+        if stock_len is not None:
+            new_len = len(raw) - 1  # raw ends with NUL terminator
+            if new_len != stock_len:
+                selector["expected_length"] = stock_len
+                edit["length"] = new_len
+        pointer_edits.append(edit)
 
     # Pad pool length to a clean 16-byte boundary with 0xFF.
     padded_size = (len(pool) + 15) & ~15

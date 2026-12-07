@@ -2,7 +2,7 @@
 
 Custom firmware and companion tools for the **original Icom ID-52A / ID-52E** (not PLUS), based on official firmware 1.26 and 1.27.
 
-**Current milestone: Beta 3 — Modern UI.** Baseline: [main / PR #51](https://github.com/grayhex/ID52Mod/pull/51), 2026-12-06. Beta 1 and Beta 2 hardware boot success and the Beta 2 language/selection fixes are recorded in the existing roadmap; Beta 3 hardware acceptance remains pending. Beta 3 is a UI-data build, not a native functional extension.
+**Current milestone: Beta 4.5 — Native RX Foundation, `[SQL]` Safe Mode, FM Radio UI Redesign & Russian Font/String Polish (1.27).** Baseline: **Beta 3** ([PR #51](https://github.com/grayhex/ID52Mod/pull/51)) was accepted on physical ID-52A/E hardware on 2026-12-07, and **Beta 4** (`52E127B4.dat`) booted cleanly and executed native RXv2 code (`ID52Mod` / `Мод` 11th tile + Native Apps Hub) on physical hardware on 2026-12-07. **Beta 4.5** (`52E12745.dat`, Bank `1.85`/`3.36`) switches Safe Mode to physical side `[SQL]`, fixes Band Scope edge-frequency overlap, delivers a redesigned full-canvas vintage FM Radio UI, patches Font 0 (`34 px` gray2) with Inter Cyrillic, and fixes all 145 truncated `{ptr, u8_len}` Russian descriptors. UI-only builds retain `1.26` and `1.27` compatibility.
 
 ## Delivered work
 
@@ -30,7 +30,9 @@ Detailed evidence, offsets, commands and test results belong in the [research lo
 |---|---|---|
 | Beta 1 ([#47](https://github.com/grayhex/ID52Mod/pull/47)) | First installable experimental UI-only build, two themes, resource patching | Owner reported successful boot; language and selected-row defects reported in [#48](https://github.com/grayhex/ID52Mod/issues/48) |
 | Beta 2 ([#49](https://github.com/grayhex/ID52Mod/pull/49)) | English/Russian selectors and coherent full-height list selection | Existing roadmap records owner boot and UI fixes; full acceptance remains open |
-| Beta 3 ([#51](https://github.com/grayhex/ID52Mod/pull/51)) | Redesigned main menu, operator badges, scope palettes, splash version banner and Russian string pool | Offline verified; physical retest pending [#50](https://github.com/grayhex/ID52Mod/issues/50) |
+| Beta 3 ([#51](https://github.com/grayhex/ID52Mod/pull/51)) | Redesigned main menu, operator badges, scope palettes, splash version banner and Russian string pool | **Hardware accepted by owner (2026-12-07)** on original ID-52A/E (`52E127B3.dat`, Bank `1.83`/`3.34`); closes [#48](https://github.com/grayhex/ID52Mod/issues/48) & [#50](https://github.com/grayhex/ID52Mod/issues/50) |
+| Beta 4 ([PR #53](https://github.com/grayhex/ID52Mod/pull/53)) | Smaller Russian Font 3/4, Daylight light Band Scope backdrop, Safe Mode kill-switch, and 11th Main Menu `ID52Mod` / `Мод` tile + Native Stub Screen (`1.27` native RXv2) | **Boot & native RX execution confirmed on physical ID-52A/E hardware (2026-12-07)** (`52E127B4.dat`); owner logged 4 follow-up items addressed in Beta 4.5 |
+| Beta 4.5 ([PR #53](https://github.com/grayhex/ID52Mod/pull/53)) | Boot `[SQL]` Safe Mode (`0x0004BE1E` bit 0 + `key_code 0x01`), Band Scope opaque edge-frequency fix, redesigned full-canvas vintage FM Radio UI (`0xFFF14B34`), Font 0 (`34 px`) Inter Cyrillic, and 145 `{ptr, u8_len}` Russian descriptor length fixes (`52E12745.dat`, Bank `1.85`/`3.36`) | Offline verified (`RxCpu` 10/10, headless Ghidra 11.3.2 664 insns / 19 hooks, `Beta 4 -> Beta 4.5` & stock rollback simulation); **physical hardware test pending** |
 
 Beta 3 baseline: **507/842 rasters (60.2%)**, 414 Inter UI glyphs, 77 frequency masks, 23 text ramps, 14 meter/scope colors, two waterfall palettes, 1,305 translated strings and 3,677 reversible edits. PR #51 reports 10/10 UI gates and 164 tests + 43 subtests passing on the offline toolchain. The compact card layout remains a design study where native geometry is not established. Coverage is not a target to redraw every asset.
 
@@ -49,20 +51,21 @@ Each beta inherits previously accepted features. The numbers below are planned m
 | v1.0 | First stable Modern UI + Essentials + validated Scanner Pro release |
 | v1.1+ | Advanced features and research-led extensions |
 
-### Beta 3 — Modern UI acceptance (P0, current)
+### Beta 3 — Modern UI acceptance (P0, accepted 2026-12-07)
 
-- [ ] Owner retests both themes, selected rows, English/Russian switching, long Russian strings, main menu, splash, operating layouts, scope, recordings and persistence. Record exact build hash, model and base release; close #48/#50 only for verified outcomes.
+- [x] Owner tested both themes, selected rows, English/Russian switching, long Russian strings, main menu, splash, operating layouts, scope, recordings and persistence on original ID-52A/E (`52E127B3.dat`, SHA-256 `f9de9626062162d9e15377d68498c12a3fd45d2cef46b50f166c126d463bd729`, base `1.27`) and confirmed Beta 3 acceptance; logged two follow-up visual refinements (smaller Russian Settings font and light Daylight Band Scope backdrop), both delivered in Beta 4.
 - [ ] Complete the clean Windows 11 official-input Builder smoke test; verify packaging, dependencies, reports and recovery documentation. Standalone executable is optional until clean-host validation.
-- [ ] Record a known-good UI baseline, with owner-approved recovery/rollback evidence. Keep the stock backup and record actual versus simulated results.
+- [x] Recorded known-good UI baseline (Beta 3 accepted; stock `52E127.dat` backup preserved and verified bit-for-bit rollback simulated).
 
-### Beta 4 — First Native Feature (P0, next)
+### Beta 4 / 4.5 — Native RX Foundation, FM Radio UI & Polish (P0, current)
 
-Target: a live battery-voltage readout on the operating screen, without adding unrelated behavior.
+Target: prove safe native RXv2 code execution on official `1.27` with a Boot `[SQL]` Safe Mode kill-switch, deliver all Beta 3/4 hardware visual refinements (Daylight Band Scope backdrop + opaque edge frequencies, redesigned vintage FM Radio screen, Font 0 Inter Cyrillic, 145 unclipped Russian descriptors), and add the 11th Main Menu tile (`ID52Mod` / `Мод`) opening the Native Apps Hub before integrating Battery Pro & Essentials.
 
-- [ ] Establish native-code prerequisites (R-01): RTOS task/stack ownership, RAM and flash reference/ownership audit, RX ABI, register liveness, real cross-compiler and isolated instruction tests. Candidate erased space is not proof of availability; account for Beta 3 string tables.
-- [ ] Trace the live voltage telemetry source and refresh cadence outside the stock Voltage screen; validate invalid/charging/low-battery states and both themes.
-- [ ] Develop and independently verify the smallest isolated Battery Pro implementation, with no new persistent settings, no percentage estimate, no RF or calibration changes. Native hardware build requires separate owner-approved scope and recovery assessment.
-- [ ] Update native-feature manifest, diagnostics and test guide; owner confirms actual readout and unchanged normal operation. Do not progress to a native feature bundle on an unvalidated foundation.
+- [x] Establish native-code prerequisites (R-01) on `1.27`: `_INITSCT` linker-proven free SRAM block (`0x0005F000..0x0005F01F`, 0 literal refs), erased flash slab (`0x1A0000..0x1E6777`, limit `0x1F0000`), deterministic RXv2 Big-Endian assembler (`src/id52mod/native_rx.py`), exhaustive `RxCpu` execution tests (`tests/test_native_beta4.py`), and independent headless Ghidra 11.3.2 (`RX:BE:32:RXv2`) disassembly of all 19 hook sites and 664 instructions. [Native Beta 4/4.5 report](docs/reverse-engineering/native-beta4-foundation.md)
+- [x] **Physical hardware milestone (2026-12-07):** Beta 4 (`52E127B4.dat`) booted cleanly on original ID-52A/E and executed native RXv2 code (`ID52Mod` / `Мод` 11th Main Menu tile & Native Apps Hub stub screen).
+- [x] Build & verify **Beta 4.5** (`52E12745.dat`, Bank `1.85`/`3.36`): Boot `[SQL]` Safe Mode kill-switch (boot-held + first-key), Band Scope opaque edge-frequency pill fix (`0xFFF0B718`/`0xFFF0B770`), redesigned full-canvas FM Radio screen (`0xFFF14B34`, vintage radio artwork + `FM РАДИО` pill + compact `101.2 MHz` + live 12-bar stepped signal meter + volume bar yield), Font 0 (`34 px`) Inter Cyrillic, and 145 `{ptr, u8_len}` Russian descriptor length fixes.
+- [ ] **Owner hardware validation of Beta 4.5:** confirm `[SQL]` Safe Mode boot bypass, No-Waterfall Band Scope edge-freq fix, redesigned FM Radio screen (Day/Night, ATT, Volume), and unclipped `Выключение...` / `Зарядка` with Inter Font 0 `ч` on physical ID-52A/E.
+- [ ] **Next (Beta 5 prep — First Native Feature: Battery Pro):** once Beta 4.5 passes hardware acceptance, trace live voltage telemetry refresh cadence outside the stock Voltage screen and render live voltage readout inside the operating screen / `ID52Mod` hub.
 
 ### Beta 5 — Essentials (P0/P1)
 
@@ -114,7 +117,7 @@ Target: a live battery-voltage readout on the operating screen, without adding u
 
 ## Release gates and agent execution
 
-Follow [AGENTS.md](AGENTS.md) and [hardware acceptance](docs/hardware-acceptance.md). The current authorization covers local experimental **UI-only** DATs; native executable changes and physical CI-V require separate approved scope. No changes to RF/TX, calibration, update authenticity, boot block or safety mechanisms. No proprietary firmware in Git or releases.
+Follow [AGENTS.md](AGENTS.md) and [hardware acceptance](docs/hardware-acceptance.md). Owner authorization covers local experimental UI-only DATs (`1.26` and `1.27`) and, on official `1.27` (Beta 4+), strictly non-RF/non-TX/non-calibration/non-boot-block native RXv2 patches gated by the Boot `[BACK]` Safe Mode kill-switch, isolated RX execution tests, headless Ghidra disassembly, and forward/rollback simulation. Physical CI-V still requires separate approved scope. No changes to RF/TX, calibration, update authenticity, boot block or safety mechanisms. No proprietary firmware in Git or releases.
 
 One agent should work sequentially: finish Beta 3 acceptance preparations, then Beta 4 native foundation and first feature, then Beta 5–8 in order. Independent host-side tasks or read-only research can proceed when blocked on owner validation. Reuse existing models as test oracles rather than creating more standalone demos.
 

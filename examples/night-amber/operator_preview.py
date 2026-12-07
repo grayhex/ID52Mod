@@ -119,6 +119,7 @@ def plot(canvas, layout, data, bank, ids, spec, *, waterfall=True, bins=31):
             draw.rectangle((x, bar_y1 + 1 - height, x + bar_w - 1, bar_y1), fill=signal)
 
     if waterfall:
+        draw.rectangle((span_left, 197, span_right, 276), fill=colors[2])
         palette_bank = 1 - bank
         palette = WATERFALL_BASE + palette_bank * 2 * WATERFALL_COLORS
         heat = rgb_row(c1[palette:palette + WATERFALL_COLORS * 2], "rgb565be")
