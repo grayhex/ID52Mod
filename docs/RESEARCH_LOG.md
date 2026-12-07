@@ -409,3 +409,26 @@ All 68 synthetic tests (`python -m unittest discover -s tests -v` and `pytest te
   - Verified on official original ID-52E `1.25` / `1.26` / `1.27` (`52E125.dat`, `52E126.dat` `34be0c4e…`, `52E127.dat` `e89a917d…`) that `52E*.dat` (`3.02-E00`) is a single shared international firmware serving both ID-52A (USA) and ID-52E (EUR), containing multi-region 32-bit BE Hz band-edge constants (`144/146/148`, `430/440/450` MHz) alongside diagnostic readout strings `Adj:` (`0x05b89a`) and `Mat:` (`0x05b89f`, hardware diode matrix).
   - Confirmed Sub CPU `component2.bin` (`32 KiB`, identical across 1.23–1.27) contains zero band-plan tables and serves low-power GPIO/ADC/SPI1 housekeeping, while Main CPU `component1.bin` enforces regional capability. Exact board diode-to-MCU pin routing remains an open unknown without full schematic or hardware probing.
   - **Verdict:** Manufacturer-supported software regional switching is **unsupported**; unofficial software-only TX-limit modification is architecturally plausible in principle but unverified and strictly **out of scope / blocked** by unrecoverable boot-block bricking risk, RF calibration/harmonic limits (`Adj:`), regulatory compliance, and `AGENTS.md`. Zero TX/RF modifications implemented.
+
+
+### 2026-12-07 — Beta 6 (`52E12760.dat`, Bank `1.90`/`3.41`): Scanner Pro Alpha (SC-02 + UX-01..UX-04), Resource Budget & Beta 5 Hardware Refinements
+
+- **Verified official input:** Original ID-52E `1.27` (`52E127.dat`, `8,875,891 B`, SHA-256 `e89a917dc934fcb975f1021babf449006901f464fd0816d8a2c564403b67c9ce`); previous hardware-verified Beta 5 Final (`52E12750.dat`, Bank `1.89`/`3.40`, SHA-256 `353fbbc4223006ddafc6a697f14f6f75e6581b4d72f1656f3952c758eb4d005e`).
+- **Beta 6 local build artifacts (`work/release_b6/`, never committed):**
+  - Output DAT `52E12760.dat`: `9,595,457 B`, SHA-256 `bc596dd11811d6698a714ea7b809e09cc29b2f34d17d55099218ab76bfaeb52a`, MD5 `2056bbebbdc6ea763c640a2d2448139c`, Header `["4.01","3.02-E00","3.61-000","1.90","3.41","1.00","1.00"]`.
+  - Zero-proprietary BYOF patch `id52mod-beta6-1.27.id52patch`: `480,054 B`, SHA-256 `61a0c555f4d4ff2f70a1f24fc721d31b7b8de1daec6f4f96ec5c44ff13c2f807`.
+- **Traced 1.27 Ghidra primitives used (all read-only or verified stock UI/settings handlers, zero RF/TX/boot-block changes):**
+  - `VA_MM_RIGHT_HOOK = 0xFFE7568E` (`BSR.A 0xFFE9F713` inside D-pad RIGHT handler `0xFFE7566E`; Main Dial `0xFFEB281A` stays unhooked!) -> calls stock Main Menu `[ENT]` `VA_MM_ENT_HANDLER = 0xFFE9F661(1)` when `CFG_MM_LIST == 1 && STUB_OPEN == 0 && SAFE_MODE == 0`.
+  - Live VFO/Scan getters: `VA_GET_ACTIVE_BAND = 0xFFEAF503()`, `VA_GET_BAND_FREQ = 0xFFE98A2B(band)` (`[0x0004B524 + band*0x39 + 0x2FE]`), `VA_GET_BAND_MODE = 0xFFE98BF1(band)`, `VA_GET_BAND_OPMODE = 0xFFE98693(band)`, `VA_IS_SCANNING = 0xFFE70B53(band)`, `VA_IS_SCAN_ACTIVE_RUN = 0xFFE70B76(band)`.
+  - Stock Scanner & Quick-Save actions: `VA_RAM_PAUSE_TIMER = 0x0003D66B` (`0..9` = `2..20s`, `10` = `HOLD`), `VA_TEMP_SKIP_SET = 0xFFE72333(band)`, `VA_PUSH_SCREEN = 0xFFEC6CD2(0x105)` (stock `Add Write` next-free-slot Memory Write, identical to `0xFFE941AC`).
+- **Codex PR #56 P2 fix & SC-02 RF Event Log:** Replaced segment-sum RX hit counting in `fn_smeter_update_peak` with unified `fn_rflog_on_rx` invoked from `fn_smeter_pro_clear` (`0xFFF1B718`) on true per-VFO squelch/carrier active transitions (`([R6] & 0x06) != 0`). Verified in `RxCpu` that weak fluttering `1,0,1,0,1` while active counts exactly `1` hit, open-squelch `0`-segment carrier counts `1` hit, and re-opens merge by `freq_hz` into the `128 × 32 B` static SRAM ring (`0x0005F100..0x000600FF`).
+- **Dedicated Resource Budget ([resource-budget.md](reverse-engineering/resource-budget.md)):**
+  - **Flash (`0x1A0000..0x1EFFFF`, 320 KiB):** `.text = 10,396 B` (16 KiB slot), `.rodata = 144,960 B` (`page_rles = 0 B`, RLE Tile 11 = `33,940 B`), total `161,344 B` -> **`166,336 B` (`162.4 KiB`) free** (**+164,024 B / +160.2 KiB reclaimed vs Beta 5 Final**).
+  - **SRAM (`0x0005F000..0x0006FFFF`, 68 KiB):** `128 B` control + `4,096 B` SC-02 ring = `4,224 B` used, **`65,408 B` (`63.9 KiB`) free**, `0 B` heap.
+  - **Stack & Redraw:** worst-case native frame `76 B` (`<= 128 B` ceiling); idle tick redraw = `0 px` on Status Bar, S-Meter, Scan Screen, Main Menu List, and FM Radio; `blocking_sd_io_during_rx = False`.
+- **Verification (all offline gates green; physical hardware validation pending):**
+  - `python -m unittest discover -s tests -v`: **183/183 OK** (including `RxCpu` **16/16**).
+  - `python tools/id52_release.py verify-registry`: `status: ok` (`current_release: beta-6`).
+  - Independent headless Ghidra 11.3.2 (`RX:BE:32:RXv2`) on unpacked `52E12760.dat` `component1.bin`: **`GHIDRA_VERIFY_OK: hooks=30/30 text_size=10396 insns=3814 bad_bytes=0`**.
+  - Node.js JS BYOF (`web/byof-poc/id52_patcher.js`): **`NODE_BYOF_PARITY_BIT_EXACT: OK`** (`bc596dd11811d6698a714ea7b809e09cc29b2f34d17d55099218ab76bfaeb52a`).
+  - Radio-exact simulations: direct `1.89/3.40 -> 1.90/3.41` upgrade (`dirty_flags = [1,0,0,1,1,0,0]`, `post_boot_version_audit_passed = true`, `bit_exact_final_flash = true`) and stock `1.27` bit-exact rollback (`boot_block_untouched = true`, `components_2_3_verbatim = true`).

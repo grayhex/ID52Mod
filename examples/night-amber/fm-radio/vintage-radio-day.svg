@@ -1,31 +1,31 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 196 92" width="196" height="92">
-  <!-- Daylight Warm Gold & Ebony Vintage Tabletop Radio (ID52Mod Beta 4.9) -->
+  <!-- Daylight Ivory & Brushed Silver Retro Tabletop Radio (ID52Mod Beta 6) -->
   <rect width="196" height="92" fill="#ffffff"/>
 
-  <!-- Left & right tapered feet -->
-  <path d="M23,80 L38,80 L36,88 Q35,90 33,90 L28,90 Q26,90 25,88 Z" fill="#181510"/>
-  <path d="M26,81.5 L35,81.5 L33.5,87 L27.5,87 Z" fill="#e8ab3a"/>
-  <path d="M158,80 L173,80 L171,88 Q170,90 168,90 L163,90 Q161,90 160,88 Z" fill="#181510"/>
-  <path d="M161,81.5 L170,81.5 L168.5,87 L162.5,87 Z" fill="#e8ab3a"/>
+  <!-- Left & right tapered brushed-metal feet -->
+  <path d="M23,80 L38,80 L36,88 Q35,90 33,90 L28,90 Q26,90 25,88 Z" fill="#6f8a8c"/>
+  <path d="M26,81.5 L35,81.5 L33.5,87 L27.5,87 Z" fill="#d9e7e6"/>
+  <path d="M158,80 L173,80 L171,88 Q170,90 168,90 L163,90 Q161,90 160,88 Z" fill="#6f8a8c"/>
+  <path d="M161,81.5 L170,81.5 L168.5,87 L162.5,87 Z" fill="#d9e7e6"/>
 
-  <!-- Outer rounded dark ebony cabinet silhouette -->
+  <!-- Outer rounded brushed-silver cabinet rim -->
   <path d="M28,5 Q98,1 168,5 Q184,7 186,22 L189,67 Q190,81 174,82 L22,82 Q6,81 7,67 L10,22 Q12,7 28,5 Z"
-        fill="#181510"/>
+        fill="#7f9c9e"/>
 
-  <!-- Warm brushed brass bezel rim -->
-  <path d="M30,8.5 Q98,4.8 166,8.5 Q180,10 182,23 L185,66 Q186,77.5 172,78.5 L24,78.5 Q10,77.5 11,66 L14,23 Q16,10 30,8.5 Z"
-        fill="#f2ba49"/>
+  <!-- Warm pearl-ivory cabinet body -->
+  <path d="M30,8.2 Q98,4.6 166,8.2 Q180,9.8 182,23 L185,66 Q186,77.5 172,78.5 L24,78.5 Q10,77.5 11,66 L14,23 Q16,9.8 30,8.2 Z"
+        fill="#f2f7f6"/>
 
-  <!-- Inner cabinet trim frame -->
+  <!-- Inner soft satin bezel frame -->
   <path d="M31,11.5 Q98,8 165,11.5 Q177,13 179,24 L181.5,65 Q182.5,74.5 170,75.5 L26,75.5 Q13.5,74.5 14.5,65 L17,24 Q19,13 31,11.5 Z"
-        fill="#1e1a14" stroke="#181510" stroke-width="1.4"/>
+        fill="#dce8e7" stroke="#9db6b8" stroke-width="1.2"/>
 
-  <!-- Speaker grille illuminated golden backdrop -->
+  <!-- Speaker grille light acoustic cloth backdrop -->
   <path d="M31,15 Q98,12 165,15 Q173,16 175,24 L177,46 L19,46 L21,24 Q23,16 31,15 Z"
-        fill="#f6ca65" stroke="#181510" stroke-width="1.2"/>
+        fill="#ffffff" stroke="#a6bec0" stroke-width="1.1"/>
 
-  <!-- Horizontal slatted speaker grille bars -->
-  <g stroke="#1b1711" stroke-width="2.1" stroke-linecap="round">
+  <!-- Horizontal slatted speaker grille bars (crisp teal-slate) -->
+  <g stroke="#5e7f83" stroke-width="2.0" stroke-linecap="round">
     <line x1="26" y1="19.5" x2="170" y2="19.5"/>
     <line x1="23" y1="24" x2="136" y2="24"/>
     <line x1="164" y1="24" x2="173" y2="24"/>
@@ -36,31 +36,31 @@
     <line x1="21" y1="42" x2="175" y2="42"/>
   </g>
 
-  <!-- Recessed vintage emblem badge in upper-right of grille -->
-  <rect x="139" y="21.5" width="22" height="9.5" rx="2" fill="#181510"/>
-  <rect x="141.5" y="23.8" width="17" height="4.8" rx="1" fill="#f7cf72"/>
-  <line x1="144" y1="26.2" x2="156" y2="26.2" stroke="#181510" stroke-width="1.3" stroke-linecap="round"/>
+  <!-- Recessed Daylight Teal emblem badge in upper-right of grille -->
+  <rect x="139" y="21.5" width="22" height="9.5" rx="2" fill="#0c6d76"/>
+  <rect x="141.5" y="23.8" width="17" height="4.8" rx="1" fill="#e9f4f3"/>
+  <line x1="144" y1="26.2" x2="156" y2="26.2" stroke="#0c6d76" stroke-width="1.3" stroke-linecap="round"/>
 
-  <!-- Lower dark instrument fascia -->
+  <!-- Lower brushed-ivory instrument fascia -->
   <path d="M19,48.5 L177,48.5 L178.5,65 Q179,73 169,73.5 L27,73.5 Q17,73 17.5,65 Z"
-        fill="#1a1712"/>
+        fill="#e6f0ef" stroke="#b4c9ca" stroke-width="0.9"/>
 
-  <!-- Left illuminated brass rotary knob -->
-  <circle cx="42" cy="60.5" r="10.2" fill="#f4be4c"/>
-  <circle cx="42" cy="60.5" r="8.0" fill="#1b1711"/>
-  <circle cx="42" cy="60.5" r="6.2" fill="#f7cd6d"/>
-  <circle cx="40.2" cy="58.6" r="1.4" fill="#fff2c6"/>
+  <!-- Left brushed-chrome & teal rotary knob -->
+  <circle cx="42" cy="60.5" r="10.2" fill="#0c6d76"/>
+  <circle cx="42" cy="60.5" r="8.2" fill="#c7dbda"/>
+  <circle cx="42" cy="60.5" r="6.2" fill="#ffffff"/>
+  <circle cx="40.2" cy="58.6" r="1.5" fill="#0c6d76"/>
 
-  <!-- Right illuminated brass rotary knob -->
-  <circle cx="154" cy="60.5" r="10.2" fill="#f4be4c"/>
-  <circle cx="154" cy="60.5" r="8.0" fill="#1b1711"/>
-  <circle cx="154" cy="60.5" r="6.2" fill="#f7cd6d"/>
-  <circle cx="152.2" cy="58.6" r="1.4" fill="#fff2c6"/>
+  <!-- Right brushed-chrome & teal rotary knob -->
+  <circle cx="154" cy="60.5" r="10.2" fill="#0c6d76"/>
+  <circle cx="154" cy="60.5" r="8.2" fill="#c7dbda"/>
+  <circle cx="154" cy="60.5" r="6.2" fill="#ffffff"/>
+  <circle cx="152.2" cy="58.6" r="1.5" fill="#0c6d76"/>
 
-  <!-- Mini illuminated tuning dial inside radio fascia -->
-  <rect x="59" y="51.5" width="78" height="14.5" rx="2" fill="#262016" stroke="#c8922d" stroke-width="0.9"/>
-  <line x1="63" y1="62" x2="133" y2="62" stroke="#f5b841" stroke-width="2" stroke-linecap="round"/>
-  <g stroke="#e8b654" stroke-linecap="round" stroke-width="1">
+  <!-- Mini illuminated white glass tuning dial inside fascia -->
+  <rect x="59" y="51.5" width="78" height="14.5" rx="2" fill="#ffffff" stroke="#7ea0a3" stroke-width="1.0"/>
+  <line x1="63" y1="62" x2="133" y2="62" stroke="#0c6d76" stroke-width="2" stroke-linecap="round"/>
+  <g stroke="#4b7b80" stroke-linecap="round" stroke-width="1">
     <line x1="68" y1="54.5" x2="68" y2="60"/>
     <line x1="77" y1="56.5" x2="77" y2="60"/>
     <line x1="86" y1="54.5" x2="86" y2="60"/>
@@ -70,10 +70,10 @@
     <line x1="122" y1="54.5" x2="122" y2="60"/>
     <line x1="130" y1="56.5" x2="130" y2="60"/>
   </g>
-  <rect x="103" y="53" width="2.4" height="10.5" rx="0.8" fill="#ff7c24"/>
+  <rect x="103" y="53" width="2.4" height="10.5" rx="0.8" fill="#dc2626"/>
 
-  <!-- 5 warm ivory/gold piano preset keys along bottom -->
-  <g fill="#f5c65d" stroke="#181510" stroke-width="0.9">
+  <!-- 5 crisp white ivory piano preset keys along bottom -->
+  <g fill="#ffffff" stroke="#6f8f92" stroke-width="0.9">
     <rect x="61" y="68" width="13" height="4.2" rx="1.2"/>
     <rect x="76" y="68" width="13" height="4.2" rx="1.2"/>
     <rect x="91" y="68" width="13" height="4.2" rx="1.2"/>
