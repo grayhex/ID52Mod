@@ -9,10 +9,19 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def _is_forbidden_artifact(name: str) -> bool:
+    suffix = Path(name).suffix.lower()
+    if suffix in (".dat", ".bin", ".zip", ".pdf", ".id52patch"):
+        return True
+    if suffix == ".png" and not name.startswith("docs/media/"):
+        return True
+    return False
+
+
 def package(output):
     names = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT).decode().split("\0")
     files = sorted(name for name in names if name)
-    if any(Path(name).suffix.lower() in (".dat", ".bin", ".zip", ".pdf", ".png") for name in files):
+    if any(_is_forbidden_artifact(name) for name in files):
         raise ValueError("Source distribution contains a binary/research artifact; review tracked files")
     Path(output).parent.mkdir(parents=True, exist_ok=True)
     stream = Path(output).open("xb")
