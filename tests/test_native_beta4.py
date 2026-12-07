@@ -74,8 +74,11 @@ from id52mod.native_rx import (
     MOD_OFF_PROFILE_IDX,
     MOD_OFF_QM_LAUNCH,
     MOD_OFF_REDRAW_MM,
+    MOD_OFF_RETURN_TO_SCAN,
     MOD_OFF_SAFE_MODE,
+    MOD_OFF_SCAN_ACT_SIG,
     MOD_OFF_SCAN_HOLD,
+    MOD_OFF_SCAN_PROG_IDX,
     MOD_OFF_SCAN_SAVED_PAUSE,
     MOD_OFF_SCAN_SIG,
     MOD_OFF_SCAN_SIG2,
@@ -131,12 +134,17 @@ from id52mod.native_rx import (
     VA_GET_BAND_MODE,
     VA_GET_BAND_OPMODE,
     VA_GET_BATT_ADC,
+    VA_GET_MR_SCAN_TYPE,
+    VA_GET_PAUSE_TIMER_CONT,
     VA_GET_POWER_SRC,
+    VA_GET_RESUME_TIMER_CONT,
     VA_GET_SYS_LANG,
+    VA_GET_VFO_SCAN_TYPE,
     VA_IS_CHARGING,
     VA_IS_DUALWATCH,
     VA_IS_SCANNING,
     VA_IS_SCAN_ACTIVE_RUN,
+    VA_IS_SQUELCH_OPEN,
     VA_LANG_EFF_CONT,
     VA_LANG_HIDE_CONT,
     VA_LANG_HIDE_NOT_D1,
@@ -159,23 +167,33 @@ from id52mod.native_rx import (
     VA_MW_SYNC_DISPLAY,
     VA_PUSH_SCREEN,
     VA_RAM_BAND_CTRL,
+    VA_RAM_LIVE_SMETER_BASE,
     VA_RAM_MW_STAGING,
     VA_RAM_PAUSE_TIMER,
     VA_RAM_SUBMUTE_CFG,
     VA_RAM_SUBMUTE_STAT,
+    VA_RAM_TOP_SCREEN_ID,
     VA_RXPIC_ZERO1_DONE,
     VA_RXPIC_ZERO1_STOCK,
     VA_RXPIC_ZERO2_DONE,
     VA_RXPIC_ZERO2_STOCK,
     VA_RXPIC_ZERO3_DONE,
     VA_RXPIC_ZERO3_STOCK,
+    VA_SCAN_CHECK_PEDGE,
+    VA_SCAN_RESUME,
+    VA_SCAN_START_UI,
+    VA_SCAN_STOP,
+    VA_SET_MR_SCAN_TYPE,
+    VA_SET_VFO_SCAN_TYPE,
     VA_STOCK_ZERO_512,
     VA_SUBMUTE_HELPER1,
     VA_SUBMUTE_HELPER2,
     VA_SUB_MUTE_MUTE_TAIL,
     VA_SUB_MUTE_STOCK_CONT,
     VA_SUB_MUTE_UNMUTE_TAIL,
-    VA_TEMP_SKIP_SET,
+    VA_SWITCH_OPMODE,
+    VA_TEMP_SKIP_CAN,
+    VA_TEMP_SKIP_EXEC,
     VA_MM_SAVE_SEL,
     VA_MM_TOP_RAM,
     VA_POS_TABLE,
@@ -218,6 +236,22 @@ from id52mod.native_rx import (
     rgb565_bytes,
 )
 from id52mod.rx_toolkit import RxCpu, RxMemory, extract_logical_code_slice, word_swap_rx_be, word_unswap_rx_be
+
+
+def _stock_fmt_freq_hz(c) -> None:
+    """Hardware-exact mock of stock 1.27 VA_FMT_FREQ_HZ (0xFFF2DB76 -> 0xFFF2DB2E).
+
+    Writes 9 bytes using RAW DIGIT INDICES 0x00..0x09 (NOT ASCII '0'..'9'!),
+    0x20 for leading space, and 0x2E for '.'. Designed strictly for VA_DRAW_FREQ_DIGITS
+    (0xFFF127B8); any code passing these raw bytes directly to VA_DRAW_TEXT is a bug!
+    """
+    hz, dst = c.regs[1], c.regs[2]
+    mhz = hz // 1_000_000
+    rem = (hz % 1_000_000) // 10
+    txt = f"{mhz:3d}.{rem:05d}"
+    for idx_b, ch in enumerate(txt):
+        val = (ord(ch) - 0x30) if ("0" <= ch <= "9") else ord(ch)
+        c.mem.write_u8(dst + idx_b, val)
 
 
 def _find_test_font() -> Path:
@@ -1326,7 +1360,9 @@ class TestNativeBeta4(unittest.TestCase):
         mem.write_u16_be(rect_a + 2, 100)
         cpu.hooks[VA_GET_BAND_FREQ] = lambda c: setattr(c, "regs", [145500000 if i == 1 else v for i, v in enumerate(c.regs)])
         cpu.hooks[VA_GET_BAND_MODE] = lambda c: setattr(c, "regs", [0 if i == 1 else v for i, v in enumerate(c.regs)])
-        cpu.hooks[VA_GET_BAND_OPMODE] = lambda c: setattr(c, "regs", [0 if i == 1 else v for i, v in enumerate(c.regs)])
+        cpu.hooks[VA_GET_BAND_OPMODE] = lambda c: setattr(c, "regs", [1 if i == 1 else v for i, v in enumerate(c.regs)])
+        cpu.hooks[VA_IS_SCANNING] = lambda c: setattr(c, "regs", [0 if i == 1 else v for i, v in enumerate(c.regs)])
+        cpu.hooks[VA_IS_SCAN_ACTIVE_RUN] = lambda c: setattr(c, "regs", [0 if i == 1 else v for i, v in enumerate(c.regs)])
         cpu.regs[6] = 0x00018120
         cpu.regs[7] = rect_a
         mem.write_u8(0x00018120, 0x82)  # seg=8, active=1 ([R6]&0x06 != 0)
@@ -1354,13 +1390,15 @@ class TestNativeBeta4(unittest.TestCase):
 
     def test_beta6_codex_p2_smeter_rx_hits_and_rflog_ring(self):
         """Codex PR #56 P2 regression + SC-02 RF Event Log 128x32B ring verification."""
-        state = {"freq_a": 145500000, "freq_b": 433500000, "mode": 0, "opmode": 0}
+        state = {"freq_a": 145500000, "freq_b": 433500000, "mode": 0, "opmode": 1}
         hooks = {
             VA_FILL_RECT_THEME: lambda c: None,
             VA_DIRTY_RECT_MARK: lambda c: None,
             VA_GET_BAND_FREQ: lambda c: c.regs.__setitem__(1, state["freq_a"] if c.regs[1] == 0 else state["freq_b"]),
             VA_GET_BAND_MODE: lambda c: c.regs.__setitem__(1, state["mode"]),
             VA_GET_BAND_OPMODE: lambda c: c.regs.__setitem__(1, state["opmode"]),
+            VA_IS_SCANNING: lambda c: c.regs.__setitem__(1, 0),
+            VA_IS_SCAN_ACTIVE_RUN: lambda c: c.regs.__setitem__(1, 0),
         }
         cpu, mem = self._new_cpu(hooks=hooks)
         cpu.call(self.syms["fn_boot_init"], stop_at={VA_STOCK_PRE_RTOS_INIT})
@@ -1396,9 +1434,9 @@ class TestNativeBeta4(unittest.TestCase):
         self.assertEqual(mem.read_u16_be(MOD_RAM_BASE + MOD_OFF_LOG_COUNT), 1)  # merged into same freq slot!
         self.assertEqual(mem.read_u16_be(MOD_RFLOG_BASE + 0x08), 2)             # hit_count = 2
 
-        # 3) Independent VFO B hit on 433.500 MHz MR (opmode=1, DV mode=5, seg=9) -> allocates slot 1!
+        # 3) Independent VFO B hit on 433.500 MHz MR (verified opmode=2, DV mode=5, seg=9) -> allocates slot 1!
         state["mode"] = 5
-        state["opmode"] = 1
+        state["opmode"] = 2
         cpu.regs[7] = rect_b
         mem.write_u8(st_ptr, 0x94)  # seg=9, bit2 active!
         cpu.call(self.syms["fn_smeter_pro_clear"], args=(2, rect_b), max_steps=8192)
@@ -1408,7 +1446,7 @@ class TestNativeBeta4(unittest.TestCase):
         rec1 = MOD_RFLOG_BASE + MOD_RFLOG_STRIDE
         self.assertEqual(mem.read_u32_be(rec1 + 0x00), 433500000)
         self.assertEqual(mem.read_u8(rec1 + 0x0A), 9)
-        self.assertEqual(mem.read_u8(rec1 + 0x0B), (5 << 4) | (1 << 1) | 1)
+        self.assertEqual(mem.read_u8(rec1 + 0x0B), (5 << 4) | (2 << 1) | 1)
 
     def test_beta6_mm_right_key_list_vs_grid_and_dial_unchanged(self):
         """Main Menu List RIGHT enters item via stock 0xFFE9F661(1); Grid/Sub/Safe Mode call fn_mm_nav(3); Dial untouched."""
@@ -1450,25 +1488,38 @@ class TestNativeBeta4(unittest.TestCase):
 
         def _hook_draw_text(c):
             s = c.mem.read_bytes(c.regs[1], c.regs[2])
+            # Guard against the Beta 6 raw-digit bug: VA_DRAW_TEXT must NEVER receive raw 0x00..0x09 bytes!
+            if c.regs[1] != VA_STR_MHZ:
+                self.assertFalse(any(b < 0x20 for b in s), f"Raw control/digit bytes passed to VA_DRAW_TEXT: {s!r}")
             events.append(("draw_text", s, c.regs[3]))
 
-        def _hook_fmt_freq(c):
-            hz, dst = c.regs[1], c.regs[2]
-            mhz = hz // 1_000_000
-            rem = (hz % 1_000_000) // 10
-            txt = f"{mhz:3d}.{rem:05d}".encode("ascii")
-            for idx_b, b_val in enumerate(txt):
-                c.mem.write_u8(dst + idx_b, b_val)
+        def _hook_draw_freq(c):
+            raw = c.mem.read_bytes(c.regs[1], c.regs[2])
+            decoded = "".join(chr(b + 0x30) if b <= 9 else chr(b) for b in raw)
+            events.append(("draw_freq", decoded, c.regs[4]))
 
-        radio = {"band": 0, "freq": 145500000, "mode": 0, "opmode": 0, "scan": 1, "run": 1}
+        radio = {
+            "band": 0, "freq": 145500000, "mode": 0, "opmode": 1,
+            "scan": 1, "run": 1, "vfo_type": 0, "mr_type": 0, "sql": 0, "skip_can": 1,
+        }
         hooks = {
             VA_DRAW_TEXT: _hook_draw_text,
-            VA_FMT_FREQ_HZ: _hook_fmt_freq,
+            VA_DRAW_FREQ_DIGITS: _hook_draw_freq,
+            VA_FMT_FREQ_HZ: _stock_fmt_freq_hz,
             VA_DIRTY_RECT_MARK: lambda c: events.append(("dirty",)),
             VA_QM_CLOSE: lambda c: events.append(("qm_close",)),
             VA_REQ_REDRAW: lambda c: events.append(("req_redraw",)),
             VA_PUSH_SCREEN: lambda c: events.append(("push_screen", c.regs[1])),
-            VA_TEMP_SKIP_SET: lambda c: events.append(("temp_skip", c.regs[1])),
+            VA_SCAN_START_UI: lambda c: (radio.__setitem__("scan", 1), radio.__setitem__("run", 1), events.append(("scan_start", c.regs[1]))),
+            VA_SCAN_STOP: lambda c: (radio.__setitem__("scan", 0), radio.__setitem__("run", 0), events.append(("scan_stop", c.regs[1]))),
+            VA_SCAN_RESUME: lambda c: (radio.__setitem__("run", 1), events.append(("scan_resume", c.regs[1]))),
+            VA_TEMP_SKIP_CAN: lambda c: c.regs.__setitem__(1, radio["skip_can"]),
+            VA_TEMP_SKIP_EXEC: lambda c: events.append(("temp_skip_exec", c.regs[1])),
+            VA_GET_VFO_SCAN_TYPE: lambda c: c.regs.__setitem__(1, radio["vfo_type"]),
+            VA_SET_VFO_SCAN_TYPE: lambda c: radio.__setitem__("vfo_type", c.regs[1]),
+            VA_GET_MR_SCAN_TYPE: lambda c: c.regs.__setitem__(1, radio["mr_type"]),
+            VA_SET_MR_SCAN_TYPE: lambda c: radio.__setitem__("mr_type", c.regs[1]),
+            VA_IS_SQUELCH_OPEN: lambda c: c.regs.__setitem__(1, radio["sql"]),
             VA_GET_ACTIVE_BAND: lambda c: c.regs.__setitem__(1, radio["band"]),
             VA_GET_BAND_FREQ: lambda c: c.regs.__setitem__(1, radio["freq"]),
             VA_GET_BAND_MODE: lambda c: c.regs.__setitem__(1, radio["mode"]),
@@ -1524,7 +1575,7 @@ class TestNativeBeta4(unittest.TestCase):
         self.assertEqual(mem.read_u16_be(VA_MM_CURSOR_RAM), 12)
         self.assertIn(("push_screen", 1), events)
 
-        # 2) Paint UX-01 Dedicated Scan Screen + verify live freq "145.500 MHz", "SCANNING", & idle-tick skip!
+        # 2) Paint UX-01 Dedicated Scan Screen + verify big stock 24x31 freq digits "145.5000", "SCANNING", & idle-tick skip!
         events.clear()
         mem.write_u8(VA_RAM_THEME_BANK, 0)
         mem.write_u8(VA_RAM_LANG, 0)
@@ -1532,30 +1583,33 @@ class TestNativeBeta4(unittest.TestCase):
         self.assertEqual(res.pc, VA_DRAW_MM_EPILOGUE)
         self.assertTrue(any(e[0] == "draw_text" and e[1] == b"Scan Screen" for e in events))
         self.assertTrue(any(e[0] == "draw_text" and e[1] == b"SCANNING" for e in events))
-        self.assertTrue(any(e[0] == "draw_text" and e[1] == b"145.500 MHz" for e in events))
-        # Idle tick -> 0 draw_text calls!
+        self.assertTrue(any(e == ("draw_freq", "145.5000", 3) for e in events))
+        # Idle tick -> 0 draw_text / draw_freq calls!
         events.clear()
         res = cpu.call(self.syms["fn_draw_stub_check"], args=(0,), max_steps=4096, stop_at={VA_DRAW_MM_EPILOGUE})
         self.assertEqual(res.pc, VA_DRAW_MM_EPILOGUE)
         self.assertEqual(events, [])
 
-        # Action 0 (Hold / Resume) toggles VA_RAM_PAUSE_TIMER (4 -> 10 HOLD -> 4)!
+        # Action 2 (Hold / Resume) uses virtual HOLD WITHOUT EVER mutating user's 0x3D66B/0x3D669 settings!
         mem.write_u8(VA_RAM_PAUSE_TIMER, 4)
-        cpu.call(self.syms["fn_scan_exec_action"], args=(0,))
+        events.clear()
+        cpu.call(self.syms["fn_scan_exec_action"], args=(2,))
         self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SCAN_HOLD), 1)
-        self.assertEqual(mem.read_u8(VA_RAM_PAUSE_TIMER), 10)
-        cpu.call(self.syms["fn_scan_exec_action"], args=(0,))
+        self.assertEqual(mem.read_u8(VA_RAM_PAUSE_TIMER), 4)  # ZERO mutation of user setting!
+        cpu.call(self.syms["fn_scan_exec_action"], args=(2,))
         self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SCAN_HOLD), 0)
         self.assertEqual(mem.read_u8(VA_RAM_PAUSE_TIMER), 4)
-        # Action 1 (Temp Skip) calls stock VA_TEMP_SKIP_SET(0)!
+        self.assertEqual(events, [("scan_resume", 0)])
+        # Action 3 (Temp Skip) calls real stock VA_TEMP_SKIP_EXEC (0xFFE722FE) when VA_TEMP_SKIP_CAN != 0!
         events.clear()
-        cpu.call(self.syms["fn_scan_exec_action"], args=(1,))
-        self.assertEqual(events, [("temp_skip", 0)])
-        # [CLR] when QM_LAUNCH==1 pops straight back to operating screen (VA_SCREEN_POP_CONT)!
+        cpu.call(self.syms["fn_scan_exec_action"], args=(3,))
+        self.assertEqual(events, [("temp_skip_exec", 0)])
+        # [CLR] when QM_LAUNCH==1 pops straight back to operating screen & clears virtual HOLD!
         res = cpu.call(self.syms["fn_mm_back"], stop_at={VA_SCREEN_POP_CONT})
         self.assertEqual(res.pc, VA_SCREEN_POP_CONT)
         self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_STUB_OPEN), 0)
         self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_QM_LAUNCH), 0)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SCAN_HOLD), 0)
 
         # 3) UX-04 RF Discovery Viewer: empty state + populated 3-entry Recent vs Top Hits sort + 2-step Clear!
         events.clear()
@@ -1566,12 +1620,13 @@ class TestNativeBeta4(unittest.TestCase):
         self.assertTrue(any(e[0] == "draw_text" and e[1] == b"No RX signals yet" for e in events))
 
         # Populate 3 ring entries: idx 0 (hits=2, 145.500), idx 1 (hits=9, 433.500), idx 2 (hits=5, 144.800)
+        # Verified 0xFFE98693 opmode enum: 0=DR, 1=VFO, 2=MR, 3=CALL, 4=WX!
         mem.write_u16_be(MOD_RAM_BASE + MOD_OFF_LOG_COUNT, 3)
         mem.write_u16_be(MOD_RAM_BASE + MOD_OFF_LOG_HEAD, 3)
         for idx, (fhz, dur, hits, pk, flg) in enumerate((
-            (145500000, 16, 2, 7, 0x00),
-            (433500000, 48, 9, 12, 0x53),  # DV, MR, B
-            (144800000, 24, 5, 10, 0x20),  # AM, VFO, A
+            (145500000, 16, 2, 7, (0 << 4) | (1 << 1) | 0),   # FM, VFO, A
+            (433500000, 48, 9, 12, (5 << 4) | (2 << 1) | 1),  # DV, MR, B
+            (144800000, 24, 5, 10, (2 << 4) | (1 << 1) | 0),  # AM, VFO, A
         )):
             base = MOD_RFLOG_BASE + idx * MOD_RFLOG_STRIDE
             mem.write_u32_be(base + 0x00, fhz)
@@ -1676,6 +1731,8 @@ class TestNativeBeta4(unittest.TestCase):
             VA_GET_BAND_FREQ: lambda c: c.regs.__setitem__(1, state["freq_a"] if c.regs[1] == 0 else state["freq_b"]),
             VA_GET_BAND_MODE: lambda c: c.regs.__setitem__(1, 0),
             VA_GET_BAND_OPMODE: lambda c: c.regs.__setitem__(1, 1),
+            VA_IS_SCANNING: lambda c: c.regs.__setitem__(1, 0),
+            VA_IS_SCAN_ACTIVE_RUN: lambda c: c.regs.__setitem__(1, 0),
         }
         cpu, mem = self._new_cpu(hooks=hooks)
         cpu.call(self.syms["fn_boot_init"], stop_at={VA_STOCK_PRE_RTOS_INIT})
@@ -1707,17 +1764,25 @@ class TestNativeBeta4(unittest.TestCase):
         self.assertEqual(mem.read_u16_be(MOD_RFLOG_BASE + 0x06), 1)
 
     def test_beta65_codex3_scan_live_signature_carrier_drop_mode_and_opmode(self):
-        """Codex PR #59 #3: Scan Screen redraws on 0-seg RX LIVE->IDLE, mod_mode change, and opmode change."""
+        """Codex PR #59 #3: Scan Screen redraws on 0-seg RX LIVE->IDLE, mod_mode change, and verified opmode change."""
         events = []
-        radio = {"band": 0, "freq": 145500000, "mode": 0, "opmode": 0, "scan": 0, "run": 0}
+        radio = {
+            "band": 0, "freq": 145500000, "mode": 0, "opmode": 1,
+            "scan": 0, "run": 0, "sql": 1, "vfo_type": 0, "mr_type": 0,
+        }
         hooks = {
             VA_DRAW_TEXT: lambda c: events.append(c.mem.read_bytes(c.regs[1], c.regs[2])),
-            VA_FMT_FREQ_HZ: lambda c: [c.mem.write_u8(c.regs[2] + i, b) for i, b in enumerate(b"145.50000")],
+            VA_DRAW_FREQ_DIGITS: lambda c: None,
+            VA_FMT_FREQ_HZ: _stock_fmt_freq_hz,
             VA_DIRTY_RECT_MARK: lambda c: None,
             VA_GET_ACTIVE_BAND: lambda c: c.regs.__setitem__(1, radio["band"]),
             VA_GET_BAND_FREQ: lambda c: c.regs.__setitem__(1, radio["freq"]),
             VA_GET_BAND_MODE: lambda c: c.regs.__setitem__(1, radio["mode"]),
             VA_GET_BAND_OPMODE: lambda c: c.regs.__setitem__(1, radio["opmode"]),
+            VA_GET_VFO_SCAN_TYPE: lambda c: c.regs.__setitem__(1, radio["vfo_type"]),
+            VA_GET_MR_SCAN_TYPE: lambda c: c.regs.__setitem__(1, radio["mr_type"]),
+            VA_TEMP_SKIP_CAN: lambda c: c.regs.__setitem__(1, 0),
+            VA_IS_SQUELCH_OPEN: lambda c: c.regs.__setitem__(1, radio["sql"]),
             VA_IS_SCANNING: lambda c: c.regs.__setitem__(1, radio["scan"]),
             VA_IS_SCAN_ACTIVE_RUN: lambda c: c.regs.__setitem__(1, radio["run"]),
         }
@@ -1725,28 +1790,27 @@ class TestNativeBeta4(unittest.TestCase):
         cpu.call(self.syms["fn_boot_init"], stop_at={VA_STOCK_PRE_RTOS_INIT})
         mem.write_u8(VA_RAM_THEME_BANK, 0)
         mem.write_u8(VA_RAM_LANG, 0)
-        # Initial 0-segment active carrier -> draws "RX LIVE"
-        mem.write_u8(MOD_RAM_BASE + MOD_OFF_SM_A_CURR, 0)
-        mem.write_u8(MOD_RAM_BASE + MOD_OFF_SM_A_ACT, 1)
-        cpu.call(self.syms["fn_draw_scan_live"], max_steps=100000)
+        # Initial 0-segment live squelch open -> draws "RX LIVE"
+        mem.write_u8(VA_RAM_LIVE_SMETER_BASE + 0, 0)
+        cpu.call(self.syms["fn_draw_scan_live"], max_steps=300000)
         self.assertIn(b"RX LIVE", events)
         # Unchanged idle tick -> 0 draws!
         events.clear()
-        cpu.call(self.syms["fn_draw_scan_live"], max_steps=4096)
+        cpu.call(self.syms["fn_draw_scan_live"], max_steps=8192)
         self.assertEqual(events, [])
-        # 1) 0-seg carrier drop (ACT 1 -> 0 with seg still 0) MUST redraw "IDLE"!
-        mem.write_u8(MOD_RAM_BASE + MOD_OFF_SM_A_ACT, 0)
-        cpu.call(self.syms["fn_draw_scan_live"], max_steps=100000)
+        # 1) 0-seg carrier drop (sql 1 -> 0 with seg still 0) MUST redraw "IDLE"!
+        radio["sql"] = 0
+        cpu.call(self.syms["fn_draw_scan_live"], max_steps=300000)
         self.assertIn(b"IDLE", events)
         # 2) Modulation mode change (FM 0 -> AM 2) on same freq MUST redraw!
         events.clear()
         radio["mode"] = 2
-        cpu.call(self.syms["fn_draw_scan_live"], max_steps=100000)
+        cpu.call(self.syms["fn_draw_scan_live"], max_steps=300000)
         self.assertTrue(any(b"AM " in s for s in events))
-        # 3) OpMode change (0 -> 1 MR) on same freq MUST redraw!
+        # 3) Verified OpMode change (1 VFO -> 2 MR) on same freq MUST redraw!
         events.clear()
-        radio["opmode"] = 1
-        cpu.call(self.syms["fn_draw_scan_live"], max_steps=100000)
+        radio["opmode"] = 2
+        cpu.call(self.syms["fn_draw_scan_live"], max_steps=300000)
         self.assertTrue(any(b"MR " in s for s in events))
 
     def test_beta65_direct_main_menu_scanner_rflog_and_dstar_page9(self):
@@ -1756,6 +1820,8 @@ class TestNativeBeta4(unittest.TestCase):
             VA_REQ_REDRAW: lambda c: events.append(("req_redraw",)),
             VA_DIRTY_RECT_MARK: lambda c: None,
             VA_DRAW_TEXT: lambda c: events.append(("draw_text", c.mem.read_bytes(c.regs[1], c.regs[2]))),
+            VA_GET_ACTIVE_BAND: lambda c: c.regs.__setitem__(1, 0),
+            VA_IS_SCANNING: lambda c: c.regs.__setitem__(1, 0),
         }
         cpu, mem = self._new_cpu(hooks=hooks)
         cpu.call(self.syms["fn_boot_init"], stop_at={VA_STOCK_PRE_RTOS_INIT})
@@ -1766,8 +1832,8 @@ class TestNativeBeta4(unittest.TestCase):
         self.assertEqual(res.pc, VA_MM_ENT_EPILOGUE)
         self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SUB_PAGE), 7)
         self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_DIRECT_APP), 1)
-        # Action 3 (Open RF Discovery) from direct Scanner -> sub_page=8, direct_app=2!
-        cpu.call(self.syms["fn_scan_exec_action"], args=(3,))
+        # Action 5 (Open RF Discovery) from direct Scanner -> sub_page=8, direct_app=2!
+        cpu.call(self.syms["fn_scan_exec_action"], args=(5,))
         self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SUB_PAGE), 8)
         self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_DIRECT_APP), 2)
         # [CLR] from RF Log returns to Scanner (sub_page=7, direct_app=1), NOT Main Menu!
@@ -1978,6 +2044,192 @@ class TestNativeBeta4(unittest.TestCase):
             self.assertEqual(cpu.regs[8], exp_r8)
             self.assertEqual(cpu.regs[9], 0x200)
             mem.write_u8(MOD_RAM_BASE + MOD_OFF_SAFE_MODE, 0)
+
+    def test_beta61_p0_scanner_pro_real_scan_e2e(self):
+        """P0 Beta 6.1 E2E: real Start/Stop, Range (VFO/BND/PROG/MR/GRP), Zero-Mutation Hold, Save->Return->Resume, live freq & anti-false-hit."""
+        events = []
+        radio = {
+            "band": 0, "freq": 145500000, "mode": 0, "opmode": 1,  # VFO
+            "scan": 0, "run": 0, "vfo_type": 0, "mr_type": 0, "grp": 3,
+            "sql": 0, "skip_can": 0, "valid_pedges": {2},  # only P02 programmed!
+        }
+
+        def _draw_text(c):
+            s = c.mem.read_bytes(c.regs[1], c.regs[2])
+            if c.regs[1] != VA_STR_MHZ:
+                self.assertFalse(any(b < 0x20 for b in s), f"Raw control byte in VA_DRAW_TEXT: {s!r}")
+            events.append(("text", s))
+
+        def _draw_freq(c):
+            raw = c.mem.read_bytes(c.regs[1], c.regs[2])
+            dec = "".join(chr(b + 0x30) if b <= 9 else chr(b) for b in raw)
+            events.append(("freq", dec, c.regs[4]))
+
+        def _switch_opmode(c):
+            cmd = c.regs[1]
+            radio["scan"] = 0
+            radio["run"] = 0
+            radio["opmode"] = {0: 1, 1: 2, 6: 0}[cmd]
+            events.append(("switch_opmode", cmd))
+
+        def _check_pedge(c):
+            p = c.regs[1] - 0x0C
+            c.regs[1] = 0 if p in radio["valid_pedges"] else 1
+
+        hooks = {
+            VA_DRAW_TEXT: _draw_text,
+            VA_DRAW_FREQ_DIGITS: _draw_freq,
+            VA_FMT_FREQ_HZ: _stock_fmt_freq_hz,
+            VA_DIRTY_RECT_MARK: lambda c: None,
+            VA_REQ_REDRAW: lambda c: events.append(("req_redraw",)),
+            VA_PUSH_SCREEN: lambda c: events.append(("push_screen", c.regs[1])),
+            VA_MM_NAV_SOUND: lambda c: None,
+            VA_GET_ACTIVE_BAND: lambda c: c.regs.__setitem__(1, radio["band"]),
+            VA_GET_BAND_FREQ: lambda c: c.regs.__setitem__(1, radio["freq"]),
+            VA_GET_BAND_MODE: lambda c: c.regs.__setitem__(1, radio["mode"]),
+            VA_GET_BAND_OPMODE: lambda c: c.regs.__setitem__(1, radio["opmode"]),
+            VA_GET_BAND_MEM_GRP: lambda c: c.regs.__setitem__(1, radio["grp"]),
+            VA_GET_BAND_MEM_CH: lambda c: c.regs.__setitem__(1, 7),
+            VA_IS_SCANNING: lambda c: c.regs.__setitem__(1, radio["scan"]),
+            VA_IS_SCAN_ACTIVE_RUN: lambda c: c.regs.__setitem__(1, radio["run"]),
+            VA_IS_SQUELCH_OPEN: lambda c: c.regs.__setitem__(1, radio["sql"]),
+            VA_GET_VFO_SCAN_TYPE: lambda c: c.regs.__setitem__(1, radio["vfo_type"]),
+            VA_SET_VFO_SCAN_TYPE: lambda c: (radio.__setitem__("vfo_type", c.regs[1]), events.append(("set_vfo_scan", c.regs[1]))),
+            VA_GET_MR_SCAN_TYPE: lambda c: c.regs.__setitem__(1, radio["mr_type"]),
+            VA_SET_MR_SCAN_TYPE: lambda c: (radio.__setitem__("mr_type", c.regs[1]), events.append(("set_mr_scan", c.regs[1]))),
+            VA_SWITCH_OPMODE: _switch_opmode,
+            VA_SCAN_CHECK_PEDGE: _check_pedge,
+            VA_SCAN_START_UI: lambda c: (radio.__setitem__("scan", 1), radio.__setitem__("run", 1), events.append(("scan_start", c.regs[1]))),
+            VA_SCAN_STOP: lambda c: (radio.__setitem__("scan", 0), radio.__setitem__("run", 0), events.append(("scan_stop", c.regs[1]))),
+            VA_SCAN_RESUME: lambda c: (radio.__setitem__("run", 1), events.append(("scan_resume", c.regs[1]))),
+            VA_TEMP_SKIP_CAN: lambda c: c.regs.__setitem__(1, radio["skip_can"]),
+            VA_TEMP_SKIP_EXEC: lambda c: events.append(("temp_skip_exec", c.regs[1])),
+            VA_MW_INIT_STAGING: lambda c: events.append(("mw_init", c.regs[1], c.regs[2], c.regs[3], c.regs[4])),
+            VA_MW_SYNC_DISPLAY: lambda c: events.append(("mw_sync",)),
+        }
+        cpu, mem = self._new_cpu(hooks=hooks)
+        cpu.call(self.syms["fn_boot_init"], stop_at={VA_STOCK_PRE_RTOS_INIT})
+        mem.write_u8(VA_RAM_THEME_BANK, 0)
+        mem.write_u8(VA_RAM_LANG, 0)
+        # Seed user's stock Pause Timer (0x3D669) & Resume Timer (0x3D66B) -> MUST NEVER BE MODIFIED!
+        mem.write_u8(0x0003D669, 4)   # 10s Pause Timer
+        mem.write_u8(0x0003D66B, 2)   # 2s Resume Timer
+
+        # 1) Open Scanner Pro while IDLE -> Start Scan visible, Hold/Temp Skip disabled ("--"), Hold click blocked!
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_STUB_OPEN, 2)
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_SUB_PAGE, 7)
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_DIRECT_APP, 1)
+        events.clear()
+        res = cpu.call(self.syms["fn_draw_stub_check"], args=(0,), max_steps=900000, stop_at={VA_DRAW_MM_EPILOGUE})
+        self.assertEqual(res.pc, VA_DRAW_MM_EPILOGUE)
+        self.assertIn(("text", b"Start Scan"), events)
+        self.assertIn(("text", b"VFO ALL"), events)
+        self.assertIn(("text", b"--"), events)
+        self.assertIn(("freq", "145.5000", 3), events)
+        # Blocked when idle: Row 2 (Hold) & Row 3 (Temp Skip) do nothing!
+        events.clear()
+        cpu.call(self.syms["fn_scan_exec_action"], args=(2,))
+        cpu.call(self.syms["fn_scan_exec_action"], args=(3,))
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SCAN_HOLD), 0)
+        self.assertEqual(events, [])
+
+        # 2) Cycle Scan Range (Row 1): VFO ALL -> VFO BND -> PRG P02 (skips P00/P01!) -> MR ALL -> MR GRP (4+3=7) -> VFO ALL!
+        cpu.call(self.syms["fn_scan_exec_action"], args=(1,))
+        self.assertEqual((radio["opmode"], radio["vfo_type"]), (1, 1))
+        cpu.call(self.syms["fn_scan_exec_action"], args=(1,))
+        self.assertEqual((radio["opmode"], radio["vfo_type"]), (1, 0x0C + 2))
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SCAN_PROG_IDX), 2)
+        cpu.call(self.syms["fn_scan_exec_action"], args=(1,))
+        self.assertEqual((radio["opmode"], radio["mr_type"]), (2, 0))
+        cpu.call(self.syms["fn_scan_exec_action"], args=(1,))
+        self.assertEqual((radio["opmode"], radio["mr_type"]), (2, 4 + 3))
+        cpu.call(self.syms["fn_scan_exec_action"], args=(1,))
+        self.assertEqual((radio["opmode"], radio["vfo_type"]), (1, 0))
+
+        # 3) Start Scan directly from Scanner Pro (Row 0 -> VA_SCAN_START_UI)!
+        events.clear()
+        cpu.call(self.syms["fn_scan_exec_action"], args=(0,))
+        self.assertEqual(events, [("scan_start", 0)])
+        self.assertEqual((radio["scan"], radio["run"]), (1, 1))
+
+        # 4) Active stepping transient suppression: freq steps to 145.5125 MHz with transient sql=1 -> ZERO false RF Log hits!
+        radio["freq"] = 145512500
+        radio["sql"] = 1
+        mem.write_u8(VA_RAM_LIVE_SMETER_BASE + 0, 3)
+        events.clear()
+        cpu.call(self.syms["fn_draw_scan_live"], max_steps=300000)
+        self.assertIn(("freq", "145.5125", 3), events)
+        self.assertIn(("text", b"Stop Scan"), events)  # Row 0 dynamically flipped to Stop Scan!
+        self.assertEqual(mem.read_u16_be(MOD_RAM_BASE + MOD_OFF_LOG_COUNT), 0)  # NO false trigger while stepping!
+        # Save Ch (Row 4) MUST be blocked while actively stepping!
+        events.clear()
+        cpu.call(self.syms["fn_scan_exec_action"], args=(4,))
+        self.assertEqual(events, [])
+
+        # 5) Signal Found (scanner pauses: run=0, sql=1, live S-meter=9, skip_can=1) -> REAL RX logged while Scanner Pro is open!
+        radio["run"] = 0
+        radio["skip_can"] = 1
+        mem.write_u8(VA_RAM_LIVE_SMETER_BASE + 0, 9)
+        events.clear()
+        cpu.call(self.syms["fn_draw_scan_live"], max_steps=300000)
+        self.assertIn(("text", b"RX PAUSE"), events)
+        self.assertIn(("text", b"SKIP"), events)
+        self.assertIn(("text", b"MW >"), events)
+        self.assertEqual(mem.read_u16_be(MOD_RAM_BASE + MOD_OFF_LOG_COUNT), 1)
+        self.assertEqual(mem.read_u32_be(MOD_RFLOG_BASE + 0x00), 145512500)
+        self.assertEqual(mem.read_u8(MOD_RFLOG_BASE + 0x0A), 9)
+
+        # 6) True Zero-Mutation Hold (Row 2) -> Timer getters return HOLD (6 / 10) WITHOUT writing 0x3D669/0x3D66B!
+        cpu.call(self.syms["fn_scan_exec_action"], args=(2,))
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SCAN_HOLD), 1)
+        self.assertEqual(mem.read_u8(0x0003D669), 4)
+        self.assertEqual(mem.read_u8(0x0003D66B), 2)
+        res_res = cpu.call(self.syms["fn_scan_resume_timer_hook"], args=(0,), stop_at={VA_GET_RESUME_TIMER_CONT})
+        self.assertTrue(res_res.halted_by_rts)
+        self.assertEqual(res_res.returned_r1, 6)   # 0xFFE09778[6] == 0xFFFF (HOLD!)
+        res_pau = cpu.call(self.syms["fn_scan_pause_timer_hook"], args=(0,), stop_at={VA_GET_PAUSE_TIMER_CONT})
+        self.assertTrue(res_pau.halted_by_rts)
+        self.assertEqual(res_pau.returned_r1, 10)  # 0xFFE09786[10] == 0xFFFF (HOLD!)
+        # Safe Mode bypasses BOTH timer hooks straight back to stock!
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_SAFE_MODE, 1)
+        self.assertEqual(cpu.call(self.syms["fn_scan_resume_timer_hook"], args=(0,), stop_at={VA_GET_RESUME_TIMER_CONT}).pc, VA_GET_RESUME_TIMER_CONT)
+        self.assertEqual(cpu.call(self.syms["fn_scan_pause_timer_hook"], args=(0,), stop_at={VA_GET_PAUSE_TIMER_CONT}).pc, VA_GET_PAUSE_TIMER_CONT)
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_SAFE_MODE, 0)
+
+        # 7) Save Ch (Row 4) -> pushes Write-to-New-CH (0xD3), sets RETURN_TO_SCAN=1, keeps HOLD=1!
+        events.clear()
+        cpu.call(self.syms["fn_scan_exec_action"], args=(4,))
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_RETURN_TO_SCAN), 1)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_STUB_OPEN), 0)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SCAN_HOLD), 1)
+        self.assertIn(("push_screen", SCREEN_WRITE_NEW_CH), events)
+        # Popping nested Name Editor (0xD4) keeps RETURN_TO_SCAN armed!
+        mem.write_u16_be(VA_RAM_TOP_SCREEN_ID, 0x00D4)
+        res = cpu.call(self.syms["fn_mm_back"], stop_at={VA_SCREEN_POP_CONT})
+        self.assertEqual(res.pc, VA_SCREEN_POP_CONT)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_RETURN_TO_SCAN), 1)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_STUB_OPEN), 0)
+        # Popping Write-to-New-CH (0xD3) restores Scanner Pro with cursor on Row 2 (Resume Scan)!
+        mem.write_u16_be(VA_RAM_TOP_SCREEN_ID, SCREEN_WRITE_NEW_CH)
+        res = cpu.call(self.syms["fn_mm_back"], stop_at={VA_SCREEN_POP_CONT})
+        self.assertEqual(res.pc, VA_SCREEN_POP_CONT)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_RETURN_TO_SCAN), 0)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_STUB_OPEN), 2)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SUB_PAGE), 7)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_OPT_SEL), 2)
+
+        # 8) Resume (Row 2) -> clears HOLD & calls VA_SCAN_RESUME (0xFFE6FDE6); Stop (Row 0) -> calls VA_SCAN_STOP!
+        events.clear()
+        cpu.call(self.syms["fn_scan_exec_action"], args=(2,))
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SCAN_HOLD), 0)
+        self.assertEqual(events, [("scan_resume", 0)])
+        events.clear()
+        cpu.call(self.syms["fn_scan_exec_action"], args=(0,))
+        self.assertEqual(events, [("scan_stop", 0)])
+        self.assertEqual(radio["scan"], 0)
+        # Confirm stock user settings NEVER modified throughout entire E2E flow!
+        self.assertEqual(mem.read_u8(0x0003D669), 4)
+        self.assertEqual(mem.read_u8(0x0003D66B), 2)
 
     def test_safety_gates_refuse_126_and_preserve_boot_block(self):
         with self.assertRaises(ValueError):
