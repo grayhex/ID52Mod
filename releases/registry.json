@@ -1,0 +1,84 @@
+{
+  "schema": 1,
+  "project": "ID52Mod",
+  "target_models": [
+    "ID-52A",
+    "ID-52E"
+  ],
+  "current_release": "beta-4.9",
+  "official_sources": {
+    "1.26": {
+      "dat_name": "52E126.dat",
+      "dat_sha256": "34be0c4eeb755e3c42dc4822c1b94e566327359fe30a4704f353075ee19dc8f2",
+      "component1_sha256": "0f79d26ad3f407f67f7f6624cc4c5509bcf39a7a301bf24eff2e6e4fc858a5c9",
+      "component4_sha256": "9c3a74864b4253e6a02c52431df01c3a500c510a236b114d6efdbcf1529da7ea",
+      "native_rx_supported": false,
+      "ui_only_supported": true
+    },
+    "1.27": {
+      "dat_name": "52E127.dat",
+      "dat_sha256": "e89a917dc934fcb975f1021babf449006901f464fd0816d8a2c564403b67c9ce",
+      "component1_sha256": "75bee0f8cd4ee512d83a22c27ad9d9881ac40e5c4abab40137bcb2902783a1ad",
+      "component4_sha256": "9c3a74864b4253e6a02c52431df01c3a500c510a236b114d6efdbcf1529da7ea",
+      "native_rx_supported": true,
+      "ui_only_supported": true
+    }
+  },
+  "releases": [
+    {
+      "id": "beta-4.9",
+      "label": "beta 4.9",
+      "base_release": "1.27",
+      "profile": "current",
+      "native_beta4": true,
+      "bank0_version": "1.86",
+      "bank1_version": "3.37",
+      "dat_filename": "52E12749.dat",
+      "patch_filename": "id52mod-beta4.9-1.27.id52patch",
+      "safe_mode_key": "SQL",
+      "hardware_status": "pending_hardware_test",
+      "modifications": [
+        "Working native Battery Pro (live factory-calibrated voltage in top status bar + live dashboard in 11th Main Menu)",
+        "Redesigned retro analog FM Radio UI with fixed full-width frequency digits, live 88-108 MHz dial needle, 10-block amber signal meter and FM/ATT pill",
+        "Proportional Russian menu typography via dynamic GLYPH_RECORD.width narrowing matching English cap-height and baseline",
+        "Band Scope edge-frequency transparent background restored in Single-Band Waterfall mode while keeping opaque pills in No-Waterfall/Dual-Watch mode",
+        "Issue #54 BYOF release pipeline, compact zero-proprietary .id52patch format, release-manifest.json and browser JS PoC"
+      ]
+    },
+    {
+      "id": "beta-4.5",
+      "label": "beta 4.5",
+      "base_release": "1.27",
+      "profile": "current",
+      "native_beta4": true,
+      "bank0_version": "1.85",
+      "bank1_version": "3.36",
+      "dat_filename": "52E12745.dat",
+      "patch_filename": "id52mod-beta4.5-1.27.id52patch",
+      "safe_mode_key": "SQL",
+      "hardware_status": "hardware_verified",
+      "modifications": [
+        "[SQL] boot Safe Mode kill-switch verified on physical hardware",
+        "145 Russian string descriptor length updates eliminating UI truncations",
+        "Font 0 Inter-SemiBold Cyrillic and Band Scope edge-frequency overlap fix",
+        "Initial vintage FM Radio UI and 11th Main Menu ID52Mod tile"
+      ]
+    },
+    {
+      "id": "beta-3-ui",
+      "label": "beta 3",
+      "base_release": "1.26",
+      "profile": "current",
+      "native_beta4": false,
+      "bank0_version": "1.83",
+      "bank1_version": "3.34",
+      "dat_filename": "52E126B3.dat",
+      "patch_filename": "id52mod-beta3-1.26-ui.id52patch",
+      "safe_mode_key": null,
+      "hardware_status": "hardware_verified",
+      "modifications": [
+        "UI-only Daylight Teal + Night Amber theme, vector icons, Inter typography and Russian localization for 1.26"
+      ]
+    }
+  ]
+}

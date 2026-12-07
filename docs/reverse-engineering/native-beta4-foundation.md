@@ -101,4 +101,19 @@ Why `[SQL]` (Beta 4.5 correction after hardware key-matrix audit):
    - Built `work/beta/52E12745.dat` (Bank 0 `1.85` / Bank 1 `3.36`, SHA-256 `3c7935258432536c879062b6e8eac12dd51c134cf84812c29dbeb9897662d078`, 3,838 UI edits + 19 native hooks).
    - Verified `Stock 1.27 -> Beta 4.5`, direct `Beta 4 -> Beta 4.5` (identical resulting flash bit-for-bit; only 6 ExtROM sectors delta-programmed), and `Beta 4.5 -> Stock 1.27` bit-for-bit rollback with `boot_block_untouched: true`, `components_2_3_stored_blocks_verbatim: true`, and `post_boot_version_audit.passed: true`.
    - Verified official `1.26` UI-only build (`52E12645_uionly.dat`) still passes 100% with all 3,838 UI edits.
-4. **Hardware status:** Beta 4 native RX execution & Menu-11 stub **confirmed on physical ID-52A/E hardware (2026-12-07)**; **Beta 4.5 physical hardware test is pending owner flash**.
+4. **Hardware status:** Beta 4 native RX execution & Menu-11 stub **confirmed on physical ID-52A/E hardware (2026-12-07)**; **Beta 4.5 `[SQL]` Safe Mode & 145 unclipped Russian strings confirmed on physical ID-52A/E hardware (2026-12-07)**.
+
+## Beta 4.9 Native Upgrades (20 Hooks · `0xFFFA0000..0xFFFD7853` · 3,172 B `.text`)
+
+1. **Working Native Battery Pro (Hook #20 `battery_pro_status` at `0xFFF168C7` + Live Hub in `fn_draw_stub_check`):**
+   - Calls verified stock factory-calibrated Sub-CPU SPI telemetry (`0xFFEC793B` `get_live_battery_adc()` -> `0xFFEC8865` `adc_to_decivolts()`, `0xFFEC89E5` `is_charging()`, `0xFFEC8894` `get_power_source()`).
+   - Tracks live voltage, session Min/Max, and last-drawn sentinels in verified unused SRAM (`0x0005F010..0x0005F014`).
+   - Draws live `"8.2V "` / `"13.8V"` in the top status bar (`(40, 3, 86, 20)`, Font 2, Ramp 3, opaque) whenever USB-COM (`0x1[R7] & 1`) is inactive, and powers the live **Battery Pro Dashboard** inside the 11th Main Menu (`ID52Mod` / `Мод`) with live voltage (`Font 4`), 10-segment voltage bar, session `Min / Max`, and power source (`LI-ION` / `EXT DC` / `CHARGING`).
+2. **Target Retro Analog FM Radio UI (`0xFFF14B34` -> `fn_draw_fm_radio`):**
+   - Fixed Beta 4.5 `R2`/`R4` argument swap in `VA_DRAW_FREQ_DIGITS` (`0xFFF127B8`: `R2 = cnt (4..6)`, `R4 = freq_font_id = 3`).
+   - Renders `FM РАДИО` / `FM RADIO` pill, golden-ebony vintage radio (`196×92`), `◄ 101.2 MHz ►`, and dark obsidian lower console (`Y = 186..279`, `#191611`) with an `88–108 MHz` analog scale + live moving amber needle (`nx = 35 + (((clamp(freq_khz / 100, 880, 1080) - 880) * 5) >> 2)`), 4-bar signal icon, 10 warm-amber signal blocks, and `FM`/`ATT` pill (yielding cleanly to stock volume bar).
+3. **Mode-Aware Band Scope Edge Frequencies (`fn_scope_edge_bg` at `0xFFF0B718` & `0xFFF0B770`):**
+   - Checks `R7 == 0x21` (Single-Band Waterfall caller `0xFFF0C22E`) to restore stock transparent edge-frequency background over the waterfall, while preserving opaque paper pills strictly in No-Waterfall / Dual-Watch mode (`R7 == 0x00`).
+4. **Independent Headless Ghidra 11.3.2 (`RX:BE:32:RXv2`) Verification:**
+   - All **20 hook sites** and **1,094 assembled instructions** decoded cleanly with **0 bad opcodes** (all 54 unreached bytes verified as `0x03` NOP alignment padding).
+   - **Beta 4.9 (`52E12749.dat`, Bank `1.86`/`3.37`, SHA-256 `fffb1ee615716c93461c5e7f350e2e2f50d704b27f2a18768a7a525ebc887c40`)** passed `RxCpu` (11/11), `Beta 4.5 -> Beta 4.9` direct upgrade, `Beta 4.9 -> Stock 1.27` bit-exact rollback, and Node.js JS BYOF parity (**0.47 s**, bit-exact); physical hardware test pending owner flash.

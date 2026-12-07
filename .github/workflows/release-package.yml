@@ -1,0 +1,75 @@
+name: Release Verification & Metadata Packaging
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_id:
+        description: "Release ID from releases/registry.json (e.g. beta-4.9)"
+        required: true
+        default: "beta-4.9"
+
+permissions:
+  contents: read
+
+jobs:
+  verify-release-readiness:
+    name: Verify Registry, Tests & Zero-Proprietary Policy
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Enforce zero proprietary firmware files in repository
+        run: |
+          set -euo pipefail
+          if git ls-files '*.dat' '*.DAT' '*.id52patch' | grep -q .; then
+            echo "ERROR: Proprietary .dat or prebuilt patch files must never be committed to Git!"
+            exit 1
+          fi
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node.js 22 (JS BYOF PoC parity verification)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Python test dependencies
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install pillow pytest
+
+      - name: Validate centralized release registry
+        run: python3 tools/id52_release.py verify-registry
+
+      - name: Run full unittest & release pipeline test suite
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Package release metadata bundle (zero proprietary bytes)
+        run: |
+          mkdir -p dist-metadata
+          cp releases/registry.json CHANGELOG.md THIRD_PARTY_NOTICES.md dist-metadata/
+          (cd dist-metadata && sha256sum registry.json CHANGELOG.md THIRD_PARTY_NOTICES.md > SHA256SUMS.txt)
+
+      - name: Upload verified release metadata artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: id52mod-release-metadata-${{ inputs.release_id }}
+          path: dist-metadata/
+          retention-days: 30
+
+  manual-release-approval:
+    name: Manual Release Approval Gate
+    needs: verify-release-readiness
+    runs-on: ubuntu-latest
+    # Requires an explicit human reviewer approval in the GitHub repository's
+    # 'release-approval' Environment before any release artifacts are promoted.
+    environment: release-approval
+    steps:
+      - name: Confirm manual approval gate passed
+        run: |
+          echo "Manual approval granted for ID52Mod release ${{ inputs.release_id }}."
+          echo "Reminder: Never upload proprietary .dat files — distribute only .id52patch + release-manifest.json."

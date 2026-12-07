@@ -1,4 +1,4 @@
-"""Beta 4 / 4.5 Native Renesas RXv2 Big-Endian Assembler, Safe Mode Kill-Switch, Menu-11 & FM Radio UI.
+"""Beta 4.9 Native Renesas RXv2 Big-Endian Assembler, Safe Mode, Battery Pro, Menu-11 & FM Radio UI.
 
 Strictly targets official original Icom ID-52A/E release 1.27 (non-RF, non-TX, non-calibration,
 non-boot-block UI/system hooks only). Every hook site's exact stock bytes are verified before
@@ -40,10 +40,22 @@ MOD_OFF_BOOT_WIN = 0x06     # u8: 1=armed during boot until first key press
 MOD_OFF_BOOT_KEY = 0x07     # u8: diagnostic first key code observed at boot
 MOD_OFF_FLAGS = 0x08        # u8: bit0=native hooks active
 MOD_OFF_REDRAW_MM = 0x09    # u8: 1=force full Main Menu redraw on return from stub
+MOD_OFF_BATT_DV = 0x10      # u8: live factory-calibrated battery decivolts (82 = 8.2V)
+MOD_OFF_BATT_MIN = 0x11     # u8: session minimum decivolts (init 0xFF)
+MOD_OFF_BATT_MAX = 0x12     # u8: session maximum decivolts (init 0x00)
+MOD_OFF_BATT_DRAWN = 0x13   # u8: last drawn status-bar decivolts (init 0xFE)
+MOD_OFF_HUB_BATT_SIG = 0x14 # u8: last drawn Battery Pro Hub telemetry signature (init 0xFE)
 
 # Verified 1.27 firmware addresses & constants
 VA_BOOT_INIT_CALL = 0xFFE00457      # stock: BSR.A 0xFFEB73B0 (4 B)
 VA_STOCK_PRE_RTOS_INIT = 0xFFEB73B0
+
+VA_STATUS_BAR_HOOK = 0xFFF168C7     # stock: POPM R6-R8; BRA.W 0xFFF167C3 (5 B)
+VA_STATUS_CLOCK_FN = 0xFFF167C3     # stock status-bar clock renderer
+VA_GET_BATT_ADC = 0xFFEC793B        # get_live_battery_adc() -> R1 (Sub-CPU SPI 0x4B242..43)
+VA_ADC_TO_DV = 0xFFEC8865           # adc_to_decivolts(R1=raw_adc) -> R1 (decivolts, 0xFF=HI V)
+VA_GET_POWER_SRC = 0xFFEC8894       # get_power_source() -> R1 (0=battery, !=0 ext/USB)
+VA_IS_CHARGING = 0xFFEC89E5         # is_charging() -> R1 (0 or 1)
 
 VA_KEY_BOOT_MATRIX_HOOK = 0xFFEAFD96  # stock: MOV.L #0x4BE28, R14 (6 B)
 VA_RAM_KEY_MATRIX_VALID = 0x0004BE28  # bit 7 == 1 once key matrix initialized
@@ -313,6 +325,13 @@ class RxAsm:
         else:
             raise ValueError(f"MUL #imm out of range: {imm}")
 
+    def divu_imm(self, imm: int, rd: int) -> None:
+        # Verified against stock 1.27 0xFFEC8872 (DIVU #0x0a,R1 = fd 74 91 0a)
+        # and 0xFFF2DB7D (DIVU #0x64,R14 = fd 74 9e 64).
+        if not 1 <= imm <= 127:
+            raise ValueError(f"DIVU #imm8 out of range: {imm}")
+        self.emit(0xFD, 0x74, 0x90 | (rd & 0xF), imm & 0xFF)
+
     def shll_imm(self, count: int, rd: int) -> None:
         if not 0 <= count <= 15:
             raise ValueError(f"SHLL #imm out of range: {count}")
@@ -355,6 +374,12 @@ class RxAsm:
 
     def bltu_b(self, target: str) -> None:
         self._branch_b(0x23, target)
+
+    def bgtu_b(self, target: str) -> None:
+        self._branch_b(0x24, target)
+
+    def bleu_b(self, target: str) -> None:
+        self._branch_b(0x25, target)
 
     def bra_b(self, target: str) -> None:
         self._branch_b(0x2E, target)
@@ -575,56 +600,58 @@ def render_tile11_assets(font_path: Path) -> tuple[list[bytes], list[bytes], lis
     return icon_rgb565, label_rgb565, previews
 
 
-def render_stub_screens(font_path: Path, beta_label: str = "beta 4") -> tuple[list[bytes], list[Image.Image]]:
-    """Render 4 full-screen 320x280 Native RX Stub Screens [day_en, day_ru, night_en, night_ru]."""
+def render_stub_screens(font_path: Path, beta_label: str = "beta 4.9") -> tuple[list[bytes], list[Image.Image]]:
+    """Render 4 full-screen 320x280 Live Battery Pro Hub templates [day_en, day_ru, night_en, night_ru].
+
+    Live voltage, session Min/Max, power state, and the 10-segment bar are drawn dynamically at runtime
+    by fn_draw_stub_check onto the Ramp-0-paper card surfaces (#FFFFFF Day / #000000 Night).
+    The returned previews also simulate realistic live telemetry (8.2V, 7.9V / 8.3V, LI-ION).
+    """
     mm_dir = _examples_root() / "main-menu"
     icons = (
-        _render_svg_rgba(mm_dir / "rich" / "id52mod.svg", (44, 44)),
-        _render_svg_rgba(mm_dir / "rich" / "id52mod-night.svg", (44, 44)),
+        _render_svg_rgba(mm_dir / "rich" / "id52mod.svg", (36, 36)),
+        _render_svg_rgba(mm_dir / "rich" / "id52mod-night.svg", (36, 36)),
     )
-    f_head = ImageFont.truetype(str(font_path), 17)
-    f_title = ImageFont.truetype(str(font_path), 16)
-    f_body = ImageFont.truetype(str(font_path), 13)
+    f_head = ImageFont.truetype(str(font_path), 16)
+    f_sub = ImageFont.truetype(str(font_path), 13)
+    f_body = ImageFont.truetype(str(font_path), 14)
     f_small = ImageFont.truetype(str(font_path), 12)
+    f_big = ImageFont.truetype(str(font_path), 24)
 
     palettes = (
         {
             "bg": "#f4f7f5", "hdr": "#0c6d76", "hdr_ink": "#ffffff",
             "card": "#ffffff", "edge": "#c2d4d3", "accent": "#0d7a7a",
-            "ink": "#142024", "muted": "#4b6064", "pill_bg": "#e4f4f4",
-            "pill_edge": "#0d7a7a", "pill_ink": "#0a4c52", "ok": "#0c6d3e",
+            "ink": "#1d2930", "muted": "#4b6064", "pill_bg": "#e4f4f4",
+            "pill_edge": "#0d7a7a", "pill_ink": "#0a4c52", "track": "#e3eceb",
+            "bar_on": "#0c6d76", "bar_off": "#d6e6e4",
         },
         {
             "bg": "#0e1012", "hdr": "#2a2013", "hdr_ink": "#f7b32b",
-            "card": "#191c21", "edge": "#3c352a", "accent": "#f5a623",
-            "ink": "#f0e6d2", "muted": "#a89b86", "pill_bg": "#362714",
-            "pill_edge": "#ee9e1f", "pill_ink": "#ffebc2", "ok": "#48d483",
+            "card": "#000000", "edge": "#3c352a", "accent": "#f5a623",
+            "ink": "#f5a615", "muted": "#a89b86", "pill_bg": "#2b1f10",
+            "pill_edge": "#ee9e1f", "pill_ink": "#ffebc2", "track": "#221b11",
+            "bar_on": "#f5a623", "bar_off": "#3a2d18",
         },
     )
-    title_ver = f"ID52Mod 1.27 {beta_label}"
+    fw_val = f"1.27 {beta_label} · [SQL]"
     copy = {
         "english": {
-            "hdr": "ID52Mod  ·  Native Apps Hub",
-            "badge": "NATIVE RX CODE: ACTIVE",
-            "rows": [
-                ("Runtime", "Renesas RXv2 BE  ·  1.27"),
-                ("Flash .text", "0xFFFA0000  (320 KiB)"),
-                ("RAM state", "0x0005F000  (Safe)"),
-                ("Safe Mode", "Hold [SQL] at boot"),
-                ("Next step", "FM UI & Battery Pro"),
-            ],
+            "hdr": "ID52Mod  ·  Battery Pro",
+            "hero_lbl": "LIVE VOLTAGE",
+            "hero_sub": "Factory ADC · Live",
+            "row_mm": "Session Min / Max",
+            "row_pwr": "Power Source",
+            "row_fw": "Firmware / Safe",
             "footer": "[CLR] or [ENT]  —  Return to Menu",
         },
         "russian": {
-            "hdr": "ID52Mod  ·  Центр приложений",
-            "badge": "НАТИВНЫЙ КОД RX: АКТИВЕН",
-            "rows": [
-                ("Среда", "Renesas RXv2 BE  ·  1.27"),
-                ("Флеш .text", "0xFFFA0000  (320 КБ)"),
-                ("ОЗУ статус", "0x0005F000  (Своб.)"),
-                ("Сейф-режим", "[SQL] при включении"),
-                ("Далее", "FM-радио и Battery Pro"),
-            ],
+            "hdr": "ID52Mod  ·  Батарея Pro",
+            "hero_lbl": "НАПРЯЖЕНИЕ",
+            "hero_sub": "Калибровка АЦП · Live",
+            "row_mm": "Мин / Макс",
+            "row_pwr": "Питание",
+            "row_fw": "Прошивка / Сейф",
             "footer": "[CLR] или [ENT]  —  Назад в меню",
         },
     }
@@ -641,42 +668,55 @@ def render_stub_screens(font_path: Path, beta_label: str = "beta 4") -> tuple[li
             d.rectangle((0, 35, 319, 36), fill=pal["accent"])
             d.text((14, 17), text["hdr"], font=f_head, fill=pal["hdr_ink"], anchor="lm")
 
-            # Hero card with glossy 3D icon + build version + active pill
-            d.rounded_rectangle((12, 46, 307, 108), radius=8, fill=pal["card"], outline=pal["edge"], width=1)
-            im.paste(icons[bank_idx], (22, 55), icons[bank_idx])
-            d.text((78, 63), title_ver, font=f_title, fill=pal["ink"], anchor="lm")
-            d.rounded_rectangle((78, 78, 294, 98), radius=5, fill=pal["pill_bg"], outline=pal["pill_edge"], width=1)
-            d.ellipse((86, 84, 94, 92), fill=pal["ok"])
-            d.text((100, 88), text["badge"], font=f_small, fill=pal["pill_ink"], anchor="lm")
+            # Hero Live Voltage card (card fill matches Ramp 0 paper so runtime VA_DRAW_TEXT is seamless!)
+            d.rounded_rectangle((12, 44, 307, 134), radius=8, fill=pal["card"], outline=pal["edge"], width=1)
+            im.paste(icons[bank_idx], (22, 54), icons[bank_idx])
+            d.text((66, 62), text["hero_lbl"], font=f_sub, fill=pal["muted"], anchor="lm")
+            d.text((66, 80), text["hero_sub"], font=f_small, fill=pal["accent"], anchor="lm")
+            # 10-segment live voltage bar track frame at Y=106..124
+            d.rounded_rectangle((22, 105, 297, 124), radius=4, fill=pal["track"], outline=pal["edge"], width=1)
 
-            # Telemetry / foundation rows card
-            d.rounded_rectangle((12, 116, 307, 236), radius=8, fill=pal["card"], outline=pal["edge"], width=1)
-            y = 132
-            for key, val in text["rows"]:
-                d.text((24, y), key, font=f_body, fill=pal["muted"], anchor="lm")
-                d.text((295, y), val, font=f_body, fill=pal["ink"], anchor="rm")
-                if y < 218:
-                    d.line((22, y + 12, 297, y + 12), fill=pal["edge"], width=1)
-                y += 22
+            # Live Telemetry & Firmware info card (Ramp 0 paper fill for seamless dynamic labels)
+            d.rounded_rectangle((12, 142, 307, 236), radius=8, fill=pal["card"], outline=pal["edge"], width=1)
+            d.text((22, 159), text["row_mm"], font=f_body, fill=pal["muted"], anchor="lm")
+            d.line((22, 173, 297, 173), fill=pal["edge"], width=1)
+            d.text((22, 189), text["row_pwr"], font=f_body, fill=pal["muted"], anchor="lm")
+            d.line((22, 203, 297, 203), fill=pal["edge"], width=1)
+            d.text((22, 219), text["row_fw"], font=f_body, fill=pal["muted"], anchor="lm")
+            d.text((296, 219), fw_val, font=f_small, fill=pal["ink"], anchor="rm")
 
             # Footer pill
             d.rounded_rectangle((12, 245, 307, 270), radius=6, fill=pal["pill_bg"], outline=pal["pill_edge"], width=1)
-            d.text((160, 257), text["footer"], font=f_body, fill=pal["pill_ink"], anchor="mm")
+            d.text((160, 257), text["footer"], font=f_sub, fill=pal["pill_ink"], anchor="mm")
 
+            # Encode the clean template (dynamic slots filled live at runtime on the radio!)
             rles.append(rle_encode_rgb565(im))
-            images.append(im)
+
+            # Render realistic 1x preview showing how live runtime telemetry looks on-screen
+            prev = im.copy()
+            dp = ImageDraw.Draw(prev)
+            dp.text((294, 70), "8.2V", font=f_big, fill=pal["ink"], anchor="rm")
+            for i in range(10):
+                sx = 26 + i * 27
+                dp.rectangle((sx, 109, sx + 22, 120), fill=pal["bar_on"] if i < 9 else pal["bar_off"])
+            dp.text((294, 159), "7.9V / 8.3V", font=f_body, fill=pal["ink"], anchor="rm")
+            dp.text((294, 189), "LI-ION", font=f_body, fill=pal["ink"], anchor="rm")
+            images.append(prev)
     return rles, images
 
 
 def render_fm_radio_assets(
     font_path: Path,
-) -> tuple[list[bytes], list[bytes], list[Image.Image]]:
-    """Render redesigned FM Radio vintage illustration + pill badges + 1x 320x280 previews.
+) -> tuple[list[bytes], list[bytes], bytes, list[bytes], list[bytes], list[Image.Image]]:
+    """Render target Beta 4.9 FM Radio assets matching the retro analog tuner mockup.
 
     Returns:
-      - radio_rles: 2 PackBits-16 RLE RGB565BE blobs (216x116) [day, night]
-      - pill_rles:  4 PackBits-16 RLE RGB565BE blobs (104x22)  [day_en, day_ru, night_en, night_ru]
-      - previews:   4 full 320x280 1x RGB proof images [day_en, day_ru, night_en, night_ru]
+      - radio_rles:  2 PackBits-16 RLE RGB565BE blobs (196x92)  [day, night]
+      - pill_rles:   4 PackBits-16 RLE RGB565BE blobs (100x21)  [day_en, day_ru, night_en, night_ru]
+      - dial_rle:    1 PackBits-16 RLE RGB565BE blob  (320x46)  88..108 analog FM scale on #191611
+      - arrow_rles:  4 PackBits-16 RLE RGB565BE blobs (12x14)   [day_L, day_R, night_L, night_R]
+      - badge_rles:  2 PackBits-16 RLE RGB565BE blobs (56x22)   [FM_outlined, ATT_active] on #191611
+      - previews:    4 full 320x280 1x RGB proof images [day_en, day_ru, night_en, night_ru]
     """
     from cairosvg import svg2png
 
@@ -684,26 +724,26 @@ def render_fm_radio_assets(
     radio_imgs: list[Image.Image] = []
     radio_rles: list[bytes] = []
     for name in ("vintage-radio-day.svg", "vintage-radio-night.svg"):
-        png_bytes = svg2png(bytestring=(fm_dir / name).read_bytes(), output_width=216, output_height=116)
+        png_bytes = svg2png(bytestring=(fm_dir / name).read_bytes(), output_width=196, output_height=92)
         with Image.open(BytesIO(png_bytes)) as im:
             rgb = im.convert("RGB")
         radio_imgs.append(rgb)
         radio_rles.append(rle_encode_rgb565(rgb))
 
-    # Render 104x22 rounded FM RADIO / FM РАДИО pill badges at 4x supersample
     scale = 4
-    pill_w, pill_h = 104, 22
-    f_pill_4x = ImageFont.truetype(str(font_path), 13 * scale)
+    # 1. Top-left rounded pill badges (100x21): dark charcoal + gold ink in Day, amber + dark in Night
+    pill_w, pill_h = 100, 21
+    f_pill_4x = ImageFont.truetype(str(font_path), 12 * scale)
     themes = (
         {
-            "bg": "#ffffff", "pill_fill": "#0c4a52", "pill_ink": "#ffffff",
-            "ink": "#1d2930", "bar_on": "#0c4a52", "bar_off": "#d6e6e4",
-            "status_bg": "#eef5f4", "status_line": "#0c4a52",
+            "bg": "#ffffff", "pill_fill": "#191611", "pill_ink": "#f5b841",
+            "ink": "#1d2930", "arrow": "#191611",
+            "status_bg": "#a5a6a5", "status_line": "#191611",
         },
         {
             "bg": "#000000", "pill_fill": "#f5a623", "pill_ink": "#0e1012",
-            "ink": "#f0e6d2", "bar_on": "#f5a623", "bar_off": "#2e2517",
-            "status_bg": "#15120d", "status_line": "#f5a623",
+            "ink": "#f5a615", "arrow": "#f5a623",
+            "status_bg": "#393d39", "status_line": "#f5a623",
         },
     )
     pill_imgs: list[Image.Image] = []
@@ -714,7 +754,7 @@ def render_fm_radio_assets(
             d = ImageDraw.Draw(hi)
             d.rounded_rectangle(
                 (0, 0, pill_w * scale - 1, pill_h * scale - 1),
-                radius=6 * scale,
+                radius=10 * scale,
                 fill=pal["pill_fill"],
             )
             d.text((pill_w * scale // 2, pill_h * scale // 2), label, font=f_pill_4x, fill=pal["pill_ink"], anchor="mm")
@@ -722,40 +762,121 @@ def render_fm_radio_assets(
             pill_imgs.append(pill)
             pill_rles.append(rle_encode_rgb565(pill))
 
-    # Build 4 accurate 1x 320x280 visual proofs (with simulated stock status bar Y=0..23)
+    # 2. Left & right triangle arrows (12x14) for ◄ 101.2 MHz ►
+    arrow_imgs: list[Image.Image] = []
+    arrow_rles: list[bytes] = []
+    aw, ah = 12, 14
+    for pal in themes:
+        for direction in ("left", "right"):
+            hi = Image.new("RGB", (aw * scale, ah * scale), pal["bg"])
+            d = ImageDraw.Draw(hi)
+            if direction == "left":
+                pts = [(aw * scale - 2 * scale, 1 * scale), (2 * scale, ah * scale // 2), (aw * scale - 2 * scale, ah * scale - 1 * scale)]
+            else:
+                pts = [(2 * scale, 1 * scale), (aw * scale - 2 * scale, ah * scale // 2), (2 * scale, ah * scale - 1 * scale)]
+            d.polygon(pts, fill=pal["arrow"])
+            ar = hi.resize((aw, ah), Image.Resampling.LANCZOS)
+            arrow_imgs.append(ar)
+            arrow_rles.append(rle_encode_rgb565(ar))
+
+    # 3. Analog FM dial scale (320x46) on dark obsidian #191611 (RGB565 0x18A2)
+    # Exact 50 px per 4 MHz: 88@35, 92@85, 96@135, 100@185, 104@235, 108@285
+    # Matches needle formula: nx = 35 + (((clamp(freq_khz / 100, 880, 1080) - 880) * 5) >> 2)
+    console_bg = "#191611"
+    dial_w, dial_h = 320, 46
+    hi_d = Image.new("RGB", (dial_w * scale, dial_h * scale), console_bg)
+    dd = ImageDraw.Draw(hi_d)
+    f_dial_4x = ImageFont.truetype(str(font_path), 13 * scale)
+    # Subtle top amber separator & warm horizontal ruler baseline at y = 21
+    dd.line((0, 0, dial_w * scale - 1, 0), fill="#4a391d", width=scale)
+    dd.line((18 * scale, 21 * scale, 302 * scale, 21 * scale), fill="#d99a2e", width=round(1.6 * scale))
+    # Graduated ticks from 86.4 MHz to 109.6 MHz (step = 0.8 MHz = 10 px, major every 4 MHz = 50 px)
+    for step in range(-2, 28):
+        tx = 35 + step * 10
+        if tx < 20 or tx > 300:
+            continue
+        if step % 5 == 0 and 0 <= step <= 25:
+            # Major labeled tick (88, 92, 96, 100, 104, 108)
+            dd.line((tx * scale, 9 * scale, tx * scale, 21 * scale), fill="#ffd26a", width=round(1.8 * scale))
+            lbl = str(88 + (step // 5) * 4)
+            dd.text((tx * scale, 33 * scale), lbl, font=f_dial_4x, fill="#f5b841", anchor="mm")
+        else:
+            # Medium tick every 2 MHz, fine tick every 0.8 MHz
+            top_y = 14 if (step % 5 in (2, 3)) else 16
+            dd.line((tx * scale, top_y * scale, tx * scale, 21 * scale), fill="#b8832c", width=round(1.2 * scale))
+    dial_img = hi_d.resize((dial_w, dial_h), Image.Resampling.LANCZOS)
+    dial_rle = rle_encode_rgb565(dial_img)
+
+    # 4. Bottom-right pill badges (56x22) on #191611: [FM outlined, ATT solid amber]
+    bw, bh = 56, 22
+    f_badge_4x = ImageFont.truetype(str(font_path), 13 * scale)
+    badge_imgs: list[Image.Image] = []
+    badge_rles: list[bytes] = []
+    for lbl, fill_c, outline_c, ink_c in (
+        ("FM", console_bg, "#f5b43c", "#f5b841"),
+        ("ATT", "#f5b43c", "#ffd26a", "#191611"),
+    ):
+        hi_b = Image.new("RGB", (bw * scale, bh * scale), console_bg)
+        db = ImageDraw.Draw(hi_b)
+        db.rounded_rectangle(
+            (scale, scale, bw * scale - scale - 1, bh * scale - scale - 1),
+            radius=9 * scale,
+            fill=fill_c,
+            outline=outline_c,
+            width=round(1.6 * scale),
+        )
+        db.text((bw * scale // 2, bh * scale // 2), lbl, font=f_badge_4x, fill=ink_c, anchor="mm")
+        bi = hi_b.resize((bw, bh), Image.Resampling.LANCZOS)
+        badge_imgs.append(bi)
+        badge_rles.append(rle_encode_rgb565(bi))
+
+    # 5. Build 4 accurate 1x 320x280 visual proofs (with live status bar 8.2V + 101.2 MHz + needle + 10 blocks)
     f_status = ImageFont.truetype(str(font_path), 14)
-    f_att = ImageFont.truetype(str(font_path), 17)
-    f_freq = ImageFont.truetype(str(font_path), 30)
-    f_mhz = ImageFont.truetype(str(font_path), 21)
+    f_freq = ImageFont.truetype(str(font_path), 31)
+    f_mhz = ImageFont.truetype(str(font_path), 20)
     previews: list[Image.Image] = []
     for bank_idx, pal in enumerate(themes):
         for lang_idx in (0, 1):
             im = Image.new("RGB", (320, 280), pal["bg"])
             d = ImageDraw.Draw(im)
-            # Simulated stock top status strip Y=0..23
+            # Simulated stock top status strip Y=0..23 with live Battery Pro 8.2V
             d.rectangle((0, 0, 319, 22), fill=pal["status_bg"])
             d.line((0, 23, 319, 23), fill=pal["status_line"], width=1)
             d.rectangle((8, 6, 30, 16), outline=pal["ink"], width=1)
             d.rectangle((10, 8, 26, 14), fill=pal["ink"])
             d.rectangle((31, 9, 33, 13), fill=pal["ink"])
+            d.text((42, 11), "8.2V", font=f_status, fill=pal["ink"], anchor="lm")
             d.text((310, 11), "SD  12:39", font=f_status, fill=pal["ink"], anchor="rm")
-            # Pill badge (14, 27) & ATT (top-right)
-            im.paste(pill_imgs[bank_idx * 2 + lang_idx], (14, 27))
-            d.text((304, 38), "ATT", font=f_att, fill=pal["ink"], anchor="rm")
-            # Centered vintage radio (52, 52)
-            im.paste(radio_imgs[bank_idx], (52, 52))
-            # Centered compact frequency 101.2 MHz (Y=170..200)
-            d.text((184, 186), "101.2", font=f_freq, fill=pal["ink"], anchor="rm")
-            d.text((190, 189), "MHz", font=f_mhz, fill=pal["ink"], anchor="lm")
-            # 12-bar stepped ascending signal-level meter (showing 9/12 active bars)
-            for i in range(12):
-                x0 = 78 + i * 14
-                bh = 4 + i * 2
-                y0 = 250 - bh
-                fill = pal["bar_on"] if i < 9 else pal["bar_off"]
-                d.rectangle((x0, y0, x0 + 9, 249), fill=fill)
+            # Top-left FM RADIO / FM РАДИО pill (12, 28)
+            im.paste(pill_imgs[bank_idx * 2 + lang_idx], (12, 28))
+            # Centered golden-ebony vintage radio (62, 50)
+            im.paste(radio_imgs[bank_idx], (62, 50))
+            # Frequency row: ◄  101.2 MHz  ►
+            im.paste(arrow_imgs[bank_idx * 2], (26, 158))
+            im.paste(arrow_imgs[bank_idx * 2 + 1], (282, 158))
+            d.text((186, 165), "101.2", font=f_freq, fill=pal["ink"], anchor="rm")
+            d.text((192, 168), "MHz", font=f_mhz, fill=pal["ink"], anchor="lm")
+            # Lower dark analog tuner console (Y=186..279)
+            d.rectangle((0, 186, 319, 279), fill=console_bg)
+            im.paste(dial_img, (0, 188))
+            # Live tuning needle at 101.2 MHz -> nx = 35 + ((132 * 5) >> 2) = 200
+            nx = 200
+            d.rectangle((nx - 3, 191, nx + 2, 214), fill=console_bg)
+            d.rectangle((nx - 2, 192, nx + 1, 213), fill="#f5a623")
+            d.rectangle((nx - 1, 193, nx, 212), fill="#ffd066")
+            # Left 4-bar ascending signal icon
+            for b_i in range(4):
+                bx = 20 + b_i * 6
+                bh_px = 4 + b_i * 4
+                d.rectangle((bx, 262 - bh_px, bx + 3, 261), fill="#f5b43c")
+            # Center 10 horizontal warm-amber signal blocks (showing 7/10 active)
+            for s_i in range(10):
+                sx = 54 + s_i * 17
+                d.rectangle((sx, 249, sx + 13, 261), fill="#f5b43c" if s_i < 7 else "#4a3a1e")
+            # Right outlined FM pill badge (244, 245)
+            im.paste(badge_imgs[0], (244, 245))
             previews.append(im)
-    return radio_rles, pill_rles, previews
+    return radio_rles, pill_rles, dial_rle, arrow_rles, badge_rles, previews
 
 
 # ---------------------------------------------------------------------------
@@ -902,6 +1023,13 @@ BETA4_HOOK_SITES: tuple[HookSite, ...] = (
         "bra",
     ),
     HookSite(
+        "battery_pro_status",
+        VA_STATUS_BAR_HOOK,
+        bytes.fromhex("6f 68 38 fa fe"),  # POPM R6-R8; BRA.W 0xFFF167C3
+        "fn_battery_pro_status",
+        "bra",
+    ),
+    HookSite(
         "draw_mm_tile11",
         VA_DRAW_MM_TILE_HOOK,
         bytes.fromhex("ec 6f cf e7 ec 02"),  # MOV.L [R6],R15; MOV.B R14,R7; MOV.L [SP],R2
@@ -931,9 +1059,10 @@ def _assemble_beta4_code(
     tile11_icons_va: int,
     tile11_labels_va: int,
     stub_rles_va: int,
+    batt_meta_va: int,
     fm_meta_va: int,
 ) -> tuple[bytes, dict[str, int]]:
-    """Assemble all Beta 4.5 RXv2 handlers at NATIVE_FLASH_VA (0xFFFA0000)."""
+    """Assemble all Beta 4.9 RXv2 handlers at NATIVE_FLASH_VA (0xFFFA0000)."""
     a = RxAsm(NATIVE_FLASH_VA)
 
     # 1. fn_boot_init: initialize 0x0005F000 control block & jump to stock 0xFFEB73B0
@@ -946,6 +1075,13 @@ def _assemble_beta4_code(
     a.mov_b_store(15, 14, MOD_OFF_STUB_OPEN)  # stub_open = 0
     a.mov_b_store(15, 14, MOD_OFF_BOOT_KEY)   # boot_key = 0
     a.mov_b_store(15, 14, MOD_OFF_REDRAW_MM)  # need_mm_redraw = 0
+    a.mov_b_store(15, 14, MOD_OFF_BATT_DV)    # batt_dv = 0
+    a.mov_b_store(15, 14, MOD_OFF_BATT_MAX)   # batt_max = 0
+    a.mov_l_imm(0xFF, 15)
+    a.mov_b_store(15, 14, MOD_OFF_BATT_MIN)   # batt_min = 0xFF (unseen)
+    a.mov_l_imm(0xFE, 15)
+    a.mov_b_store(15, 14, MOD_OFF_BATT_DRAWN) # batt_drawn = 0xFE (invalid)
+    a.mov_b_store(15, 14, MOD_OFF_HUB_BATT_SIG)  # hub_sig = 0xFE (invalid)
     a.mov_l_imm(1, 15)
     a.mov_b_store(15, 14, MOD_OFF_BOOT_WIN)   # boot_window = 1 (armed)
     a.mov_b_store(15, 14, MOD_OFF_FLAGS)      # flags = 1
@@ -1004,10 +1140,10 @@ def _assemble_beta4_code(
     a.label("key_sm_done")
     a.rts()
 
-    # 2c. fn_scope_edge_bg: make Band Scope edge frequency labels opaque (0x4[SP]=0) in Normal Mode
-    # so spectrum bars never bleed through edge frequencies (434.093 / 434.281).
-    # Called via BSR.A from 0xFFF0B718 and 0xFFF0B770 (return PC at [SP], so caller 0x4[SP] is 0x8[SP]
-    # and caller 0xc[SP] is 0x10[SP]). Uses only dead scratch R14/R15.
+    # 2c. fn_scope_edge_bg: make Band Scope edge frequency labels opaque (0x4[SP]=0) ONLY in
+    # No-Waterfall / Dual-Watch mode (R7 == 0x00) where spectrum bars collide with edge frequencies.
+    # In Single-Band Waterfall mode (R7 == 0x21 from 0xFFF0C22E) or Safe Mode, preserve stock
+    # transparent background (R10 == 1). Uses only dead scratch R14/R15.
     a.align(4)
     a.label("fn_scope_edge_bg")
     a.mov_l_imm(0, 14)
@@ -1015,10 +1151,14 @@ def _assemble_beta4_code(
     a.mov_l_imm(MOD_RAM_BASE, 15)
     a.movu_b_ind(15, 15, MOD_OFF_SAFE_MODE)
     a.cmp_imm(0, 15)
-    a.beq_b("scope_edge_opaque")
-    a.mov_l_reg(10, 14)                   # Safe Mode: stock transparent (R10 == 1)
-    a.label("scope_edge_opaque")
-    a.mov_b_store(14, 0, 0x08)            # caller_0x4[SP] = 0 (opaque) or R10 (Safe Mode)
+    a.bne_b("scope_edge_stock")
+    a.cmp_imm(0x21, 7)                    # R7 == 0x21 -> Single-Band Waterfall mode
+    a.beq_b("scope_edge_stock")
+    a.bra_b("scope_edge_write")
+    a.label("scope_edge_stock")
+    a.mov_l_reg(10, 14)                   # stock transparent (R10 == 1)
+    a.label("scope_edge_write")
+    a.mov_b_store(14, 0, 0x08)            # caller_0x4[SP] = 0 (opaque) or R10 (transparent)
     a.rts()
 
     # 3. fn_waterfall_hook: Daylight light waterfall backdrop + theme-synced waterfall bank
@@ -1248,8 +1388,10 @@ def _assemble_beta4_code(
     a.mov_l_imm(VA_SETTINGS_BASE, 6)
     a.rts()
 
-    # 8a. fn_draw_stub_check: if stub_open!=0, decode RLE-RGB565 stub screen (once on open or full_redraw);
-    # if returning to Main Menu (need_mm_redraw!=0), force R1=1 and 0x4[SP]=1 so all 9 tiles repaint.
+    # 8a. fn_draw_stub_check: Live Battery Pro Dashboard inside 11th Main Menu ('ID52Mod' / 'Мод').
+    # On open or full_redraw, blits the 320x280 dashboard template; on every tick while open,
+    # reads live factory-calibrated battery voltage / min / max / charging / power source and
+    # updates the live readouts + 10-segment voltage bar cleanly whenever telemetry changes.
     a.align(4)
     a.label("fn_draw_stub_check")
     a.mov_l_imm(VA_POS_TABLE, 13)         # stock: R13 = 0xFFE159A8
@@ -1259,15 +1401,29 @@ def _assemble_beta4_code(
     a.bne_b("draw_stub_stock")
     a.movu_b_ind(14, 15, MOD_OFF_STUB_OPEN)
     a.cmp_imm(0, 15)
-    a.beq_b("draw_stub_check_mm_redraw")
-    # Stub is open (1=drawn, 2=needs initial draw). Skip redundant blit if already drawn & full_redraw==0.
+    a.bne_b("draw_stub_is_open")
+    # Returning from stub -> force full Main Menu redraw once
+    a.movu_b_ind(14, 15, MOD_OFF_REDRAW_MM)
+    a.cmp_imm(0, 15)
+    a.beq_b("draw_stub_stock")
+    a.mov_l_imm(0, 15)
+    a.mov_b_store(15, 14, MOD_OFF_REDRAW_MM)
+    a.mov_l_imm(1, 1)
+    a.mov_l_store(1, 0, 4)                # 0x4[SP] = 1 (full_redraw)
+    a.label("draw_stub_stock")
+    a.bra_a(VA_DRAW_MM_STOCK_CONT)
+
+    a.label("draw_stub_is_open")
+    # Stub is open (1=drawn, 2=needs initial draw).
     a.cmp_imm(2, 15)
     a.beq_b("draw_stub_paint")
     a.cmp_imm(0, 1)
-    a.beq_b("draw_stub_skip")
+    a.beq_b("draw_stub_live")
     a.label("draw_stub_paint")
     a.mov_l_imm(1, 15)
-    a.mov_b_store(15, 14, MOD_OFF_STUB_OPEN)  # mark drawn (1)
+    a.mov_b_store(15, 14, MOD_OFF_STUB_OPEN)  # mark template drawn (1)
+    a.mov_l_imm(0xFE, 15)
+    a.mov_b_store(15, 14, MOD_OFF_HUB_BATT_SIG)  # force fresh live telemetry draw
     # Mark entire 320x280 dirty & clear with theme canvas (word 2)
     a.mov_l_imm(2, 1)
     a.mov_l_imm(rect_full_va, 2)
@@ -1284,18 +1440,335 @@ def _assemble_beta4_code(
     a.mov_l_imm(stub_rles_va, 15)
     a.mov_l_indexed(14, 15, 1)            # R1 = rle_src_ptr
     a.bsr_a("fn_rle_blit_fb")
-    a.label("draw_stub_skip")
+
+    # Live Battery Pro telemetry update (only redraws when dv / charging / power source changes)
+    a.label("draw_stub_live")
+    a.bsr_a(VA_GET_BATT_ADC)
+    a.bsr_a(VA_ADC_TO_DV)
+    a.mov_l_reg(1, 6)                     # R6 = live dv (0..255)
+    a.mov_l_imm(MOD_RAM_BASE, 14)
+    a.mov_b_store(6, 14, MOD_OFF_BATT_DV)
+    a.cmp_imm(0, 6)
+    a.beq_b("hub_minmax_done")
+    a.cmp_imm(0xFF, 6)
+    a.beq_b("hub_minmax_done")
+    a.movu_b_ind(14, 15, MOD_OFF_BATT_MIN)
+    a.cmp_reg(15, 6)                      # dv < min?
+    a.bgeu_b("hub_chk_max")
+    a.mov_b_store(6, 14, MOD_OFF_BATT_MIN)
+    a.label("hub_chk_max")
+    a.movu_b_ind(14, 15, MOD_OFF_BATT_MAX)
+    a.cmp_reg(15, 6)                      # dv > max?
+    a.bleu_b("hub_minmax_done")
+    a.mov_b_store(6, 14, MOD_OFF_BATT_MAX)
+    a.label("hub_minmax_done")
+    a.bsr_a(VA_IS_CHARGING)
+    a.and_imm(1, 1)
+    a.mov_l_reg(1, 7)                     # R7 = is_charging (0..1)
+    a.bsr_a(VA_GET_POWER_SRC)
+    a.and_imm(3, 1)
+    a.mov_l_reg(1, 8)                     # R8 = power_src (0..3)
+    # Build 8-bit telemetry signature R9 = (dv + (chg<<7) + (src<<5)) & 0xFF (avoid 0xFE sentinel)
+    a.mov_l_reg(7, 9)
+    a.shll_imm(7, 9)
+    a.mov_l_reg(8, 15)
+    a.shll_imm(5, 15)
+    a.add_reg(15, 9)
+    a.add_reg(6, 9)
+    a.and_imm(0xFF, 9)
+    a.cmp_imm(0xFE, 9)
+    a.bne_b("hub_sig_ok")
+    a.mov_l_imm(0xFD, 9)
+    a.label("hub_sig_ok")
+    a.mov_l_imm(MOD_RAM_BASE, 14)
+    a.movu_b_ind(14, 15, MOD_OFF_HUB_BATT_SIG)
+    a.cmp_reg(15, 9)
+    a.bne_b("hub_do_draw")
     a.bra_a(VA_DRAW_MM_EPILOGUE)
-    a.label("draw_stub_check_mm_redraw")
-    a.movu_b_ind(14, 15, MOD_OFF_REDRAW_MM)
-    a.cmp_imm(0, 15)
-    a.beq_b("draw_stub_stock")
-    a.mov_l_imm(0, 15)
-    a.mov_b_store(15, 14, MOD_OFF_REDRAW_MM)
-    a.mov_l_imm(1, 1)
-    a.mov_l_store(1, 0, 4)                # 0x4[SP] = 1 (full_redraw)
-    a.label("draw_stub_stock")
-    a.bra_a(VA_DRAW_MM_STOCK_CONT)
+
+    a.label("hub_do_draw")
+    a.mov_b_store(9, 14, MOD_OFF_HUB_BATT_SIG)
+    a.mov_l_imm(batt_meta_va, 11)         # R11 = Battery Pro metadata table
+    # 1) Big live voltage (Font 4, Ramp 0, opaque) at rect_hub_volt = [R11+0x04]
+    a.add_simm8(-0x20, 0, 0)              # [SP..0x0F]=draw_text args, 0x10..0x1B[SP]=text buf
+    a.mov_l_reg(6, 1)
+    a.add_simm8(0x10, 0, 2)
+    a.bsr_a("fn_fmt_dv")
+    a.add_simm8(0x10, 0, 1)               # R1 = buf
+    a.mov_l_imm(5, 2)                     # len = 5
+    a.mov_l_imm(4, 3)                     # Font 4 (27 px)
+    a.mov_l_imm(0, 4)                     # align = 0
+    a.mov_l_store(4, 0, 0x00)             # Ramp 0
+    a.mov_b_store(4, 0, 0x04)             # opaque
+    a.mov_l_imm(1, 14)
+    a.mov_b_store(14, 0, 0x05)            # ASCII
+    a.mov_b_store(4, 0, 0x06)
+    a.mov_l_ind(11, 14, 0x04)             # rect_hub_volt
+    a.mov_l_store(14, 0, 0x08)
+    a.mov_w_store(4, 0, 0x0C)
+    a.bsr_a(VA_DRAW_TEXT)
+
+    # 2) Session Min / Max (12 chars "7.9V / 8.3V ", Font 3, Ramp 0, opaque) at [R11+0x08]
+    a.mov_l_imm(MOD_RAM_BASE, 14)
+    a.movu_b_ind(14, 1, MOD_OFF_BATT_MIN)
+    a.cmp_imm(0xFF, 1)
+    a.bne_b("hub_min_ok")
+    a.mov_l_imm(0, 1)
+    a.label("hub_min_ok")
+    a.add_simm8(0x10, 0, 2)
+    a.bsr_a("fn_fmt_dv")
+    a.mov_l_imm(0x2F, 14)                 # '/'
+    a.mov_b_store(14, 0, 0x15)
+    a.mov_l_imm(0x20, 14)                 # ' '
+    a.mov_b_store(14, 0, 0x16)
+    a.mov_l_imm(MOD_RAM_BASE, 14)
+    a.movu_b_ind(14, 1, MOD_OFF_BATT_MAX)
+    a.add_simm8(0x17, 0, 2)
+    a.bsr_a("fn_fmt_dv")
+    a.add_simm8(0x10, 0, 1)               # R1 = 12-char buf
+    a.mov_l_imm(12, 2)                    # len = 12
+    a.mov_l_imm(3, 3)                     # Font 3 (21 px)
+    a.mov_l_imm(0, 4)
+    a.mov_l_store(4, 0, 0x00)             # Ramp 0
+    a.mov_b_store(4, 0, 0x04)             # opaque
+    a.mov_l_imm(1, 14)
+    a.mov_b_store(14, 0, 0x05)            # ASCII
+    a.mov_b_store(4, 0, 0x06)
+    a.mov_l_ind(11, 14, 0x08)             # rect_hub_minmax
+    a.mov_l_store(14, 0, 0x08)
+    a.mov_w_store(4, 0, 0x0C)
+    a.bsr_a(VA_DRAW_TEXT)
+
+    # 3) Power source / charging state (8 chars, Font 3, Ramp 0, opaque) at [R11+0x0C]
+    a.cmp_imm(0, 7)
+    a.beq_b("hub_pwr_nochg")
+    a.mov_l_ind(11, 1, 0x18)              # "CHARGING"
+    a.bra_b("hub_pwr_draw")
+    a.label("hub_pwr_nochg")
+    a.cmp_imm(0, 8)
+    a.bne_b("hub_pwr_ext")
+    a.cmp_imm(95, 6)                      # >= 9.5V -> external DC
+    a.bgeu_b("hub_pwr_ext")
+    a.mov_l_ind(11, 1, 0x14)              # "LI-ION  "
+    a.bra_b("hub_pwr_draw")
+    a.label("hub_pwr_ext")
+    a.mov_l_ind(11, 1, 0x1C)              # "EXT DC  "
+    a.label("hub_pwr_draw")
+    a.mov_l_imm(8, 2)                     # len = 8
+    a.mov_l_imm(3, 3)                     # Font 3 (21 px)
+    a.mov_l_imm(0, 4)
+    a.mov_l_store(4, 0, 0x00)             # Ramp 0
+    a.mov_b_store(4, 0, 0x04)             # opaque
+    a.mov_l_imm(1, 14)
+    a.mov_b_store(14, 0, 0x05)            # ASCII
+    a.mov_b_store(4, 0, 0x06)
+    a.mov_l_ind(11, 14, 0x0C)             # rect_hub_pwr
+    a.mov_l_store(14, 0, 0x08)
+    a.mov_w_store(4, 0, 0x0C)
+    a.bsr_a(VA_DRAW_TEXT)
+    a.add_simm8(0x20, 0, 0)
+
+    # 4) 10-segment live voltage bar (Y=109..120, X=26+i*27, w=22, h=12)
+    a.mov_l_imm(0, 9)                     # R9 = active_segs (0..10)
+    a.cmp_imm(60, 6)
+    a.bleu_b("hub_segs_ok")
+    a.cmp_imm(84, 6)
+    a.bltu_b("hub_segs_calc")
+    a.mov_l_imm(10, 9)
+    a.bra_b("hub_segs_ok")
+    a.label("hub_segs_calc")
+    a.mov_l_reg(6, 9)
+    a.mov_l_imm(60, 14)
+    a.sub_reg(14, 9)                      # dv - 60 (1..23)
+    a.mul_imm(10, 9)
+    a.divu_imm(24, 9)                     # 0..9
+    a.add_imm(1, 9)                       # 1..10
+    a.label("hub_segs_ok")
+    # Pick theme colors: R7 = active, R8 = inactive (red #d93829 if dv < 68 and dv != 0)
+    a.mov_l_imm(VA_RAM_THEME_BANK, 14)
+    a.movu_b_ind(14, 14)
+    a.and_imm(1, 14)
+    a.cmp_imm(0, 14)
+    a.bne_b("hub_bar_night")
+    a.mov_l_imm(0x0B6E, 7)                # Day active: teal #0c6d76
+    a.mov_l_imm(0xD73C, 8)                # Day inactive: pale mint #d6e6e4
+    a.bra_b("hub_bar_low")
+    a.label("hub_bar_night")
+    a.mov_l_imm(0xF524, 7)                # Night active: amber #f5a623
+    a.mov_l_imm(0x3963, 8)                # Night inactive: dim amber #3a2d18
+    a.label("hub_bar_low")
+    a.cmp_imm(0, 6)
+    a.beq_b("hub_bar_loop_init")
+    a.cmp_imm(68, 6)
+    a.bgeu_b("hub_bar_loop_init")
+    a.mov_l_imm(0xD9C5, 7)                # Low-voltage alert red #d93829
+    a.label("hub_bar_loop_init")
+    a.mov_l_imm(0, 10)                    # R10 = seg index 0..9
+    a.label("hub_bar_loop")
+    a.mov_l_reg(10, 1)
+    a.mul_imm(27, 1)
+    a.add_simm8(26, 1, 1)                 # x0 = 26 + i * 27
+    a.mov_l_imm(109, 2)                   # y0 = 109
+    a.mov_l_imm(22, 3)                    # w = 22
+    a.mov_l_imm(12, 4)                    # h = 12
+    a.mov_l_reg(7, 5)
+    a.cmp_reg(9, 10)                      # i < active_segs?
+    a.bltu_b("hub_bar_on")
+    a.mov_l_reg(8, 5)
+    a.label("hub_bar_on")
+    a.bsr_a("fn_fill_fb_rect")
+    a.add_imm(1, 10)
+    a.cmp_imm(10, 10)
+    a.bltu_b("hub_bar_loop")
+    a.mov_l_ind(11, 1, 0x10)              # rect_hub_bar
+    a.bsr_a(VA_DIRTY_RECT_MARK)
+    a.bra_a(VA_DRAW_MM_EPILOGUE)
+
+    # 8c. Helper: fn_fmt_dv(R1 = dv 0..255, R2 = dst_5b)
+    # Formats decivolts into 5 ASCII bytes ("8.2V ", "13.8V", "HI V ", or "--.-V").
+    a.align(4)
+    a.label("fn_fmt_dv")
+    a.cmp_imm(0, 1)
+    a.bne_b("fmtdv_not_zero")
+    a.mov_l_imm(0x2D, 3)                  # '-'
+    a.mov_b_store(3, 2, 0)
+    a.mov_b_store(3, 2, 1)
+    a.mov_b_store(3, 2, 3)
+    a.mov_l_imm(0x2E, 3)                  # '.'
+    a.mov_b_store(3, 2, 2)
+    a.mov_l_imm(0x56, 3)                  # 'V'
+    a.mov_b_store(3, 2, 4)
+    a.rts()
+    a.label("fmtdv_not_zero")
+    a.cmp_imm(0xFF, 1)
+    a.bne_b("fmtdv_num")
+    a.mov_l_imm(0x48, 3)                  # 'H'
+    a.mov_b_store(3, 2, 0)
+    a.mov_l_imm(0x49, 3)                  # 'I'
+    a.mov_b_store(3, 2, 1)
+    a.mov_l_imm(0x20, 3)                  # ' '
+    a.mov_b_store(3, 2, 2)
+    a.mov_b_store(3, 2, 4)
+    a.mov_l_imm(0x56, 3)                  # 'V'
+    a.mov_b_store(3, 2, 3)
+    a.rts()
+    a.label("fmtdv_num")
+    a.mov_l_reg(1, 3)                     # R3 = dv
+    a.divu_imm(10, 3)                     # R3 = whole (0..25)
+    a.mov_l_reg(3, 4)
+    a.mul_imm(10, 4)
+    a.mov_l_reg(1, 14)
+    a.sub_reg(4, 14)                      # R14 = frac (0..9)
+    a.cmp_imm(10, 3)
+    a.bgeu_b("fmtdv_2d")
+    # 1-digit whole: "{whole}.{frac}V "
+    a.add_simm8(0x30, 3, 3)
+    a.mov_b_store(3, 2, 0)
+    a.mov_l_imm(0x2E, 3)
+    a.mov_b_store(3, 2, 1)
+    a.add_simm8(0x30, 14, 14)
+    a.mov_b_store(14, 2, 2)
+    a.mov_l_imm(0x56, 3)
+    a.mov_b_store(3, 2, 3)
+    a.mov_l_imm(0x20, 3)
+    a.mov_b_store(3, 2, 4)
+    a.rts()
+    a.label("fmtdv_2d")
+    # 2-digit whole: "{d1}{d0}.{frac}V"
+    a.mov_l_reg(3, 4)
+    a.divu_imm(10, 4)                     # R4 = d1 (1..2)
+    a.mov_l_reg(4, 1)
+    a.mul_imm(10, 1)
+    a.sub_reg(1, 3)                       # R3 = d0 (0..9)
+    a.add_simm8(0x30, 4, 4)
+    a.mov_b_store(4, 2, 0)
+    a.add_simm8(0x30, 3, 3)
+    a.mov_b_store(3, 2, 1)
+    a.mov_l_imm(0x2E, 3)
+    a.mov_b_store(3, 2, 2)
+    a.add_simm8(0x30, 14, 14)
+    a.mov_b_store(14, 2, 3)
+    a.mov_l_imm(0x56, 3)
+    a.mov_b_store(3, 2, 4)
+    a.rts()
+
+    # 8d. fn_battery_pro_status: Live factory-calibrated battery voltage in the top status bar.
+    # Hooks 0xFFF168C7 (stock: POPM R6-R8; BRA.W 0xFFF167C3).
+    # Entry state: R1=R8=force_full, R2=R7=curr_status, R3=R6=prev_status; R6-R8 saved on stack.
+    a.align(4)
+    a.label("fn_battery_pro_status")
+    a.mov_l_imm(MOD_RAM_BASE, 14)
+    a.movu_b_ind(14, 14, MOD_OFF_SAFE_MODE)
+    a.cmp_imm(0, 14)
+    a.beq_b("batt_st_active")
+    a.popm(6, 8)
+    a.bra_a(VA_STATUS_CLOCK_FN)
+    a.label("batt_st_active")
+    a.bsr_a(VA_STATUS_CLOCK_FN)           # run stock status-bar clock first (preserves R6-R8)
+    a.bsr_a(VA_GET_BATT_ADC)              # R1 = live Sub-CPU SPI battery ADC
+    a.bsr_a(VA_ADC_TO_DV)                 # R1 = factory-calibrated decivolts (0..255)
+    a.mov_l_imm(MOD_RAM_BASE, 15)
+    a.mov_b_store(1, 15, MOD_OFF_BATT_DV)
+    a.cmp_imm(0, 1)
+    a.beq_b("batt_st_mm_done")
+    a.cmp_imm(0xFF, 1)
+    a.beq_b("batt_st_mm_done")
+    a.movu_b_ind(15, 14, MOD_OFF_BATT_MIN)
+    a.cmp_reg(14, 1)
+    a.bgeu_b("batt_st_chk_max")
+    a.mov_b_store(1, 15, MOD_OFF_BATT_MIN)
+    a.label("batt_st_chk_max")
+    a.movu_b_ind(15, 14, MOD_OFF_BATT_MAX)
+    a.cmp_reg(14, 1)
+    a.bleu_b("batt_st_mm_done")
+    a.mov_b_store(1, 15, MOD_OFF_BATT_MAX)
+    a.label("batt_st_mm_done")
+    # Yield slot (40..86) whenever USB-COM icon (0x1[R7] bit 0) is active
+    a.movu_b_ind(7, 14, 0x01)
+    a.and_imm(1, 14)
+    a.cmp_imm(0, 14)
+    a.beq_b("batt_st_no_usb")
+    a.mov_l_imm(0xFE, 14)
+    a.mov_b_store(14, 15, MOD_OFF_BATT_DRAWN)
+    a.popm(6, 8)
+    a.rts()
+    a.label("batt_st_no_usb")
+    # Redraw only on force_full (R8!=0) OR USB-COM just cleared (0x1[R6]&1) OR dv changed
+    a.movu_w_reg(8, 14)
+    a.cmp_imm(0, 14)
+    a.bne_b("batt_st_draw")
+    a.movu_b_ind(6, 14, 0x01)
+    a.and_imm(1, 14)
+    a.cmp_imm(0, 14)
+    a.bne_b("batt_st_draw")
+    a.movu_b_ind(15, 14, MOD_OFF_BATT_DRAWN)
+    a.cmp_reg(14, 1)
+    a.bne_b("batt_st_draw")
+    a.popm(6, 8)
+    a.rts()
+    a.label("batt_st_draw")
+    a.mov_b_store(1, 15, MOD_OFF_BATT_DRAWN)
+    a.add_simm8(-0x18, 0, 0)              # [SP..0x0F]=draw_text args, 0x10..0x14[SP]=5B str
+    a.add_simm8(0x10, 0, 2)
+    a.bsr_a("fn_fmt_dv")
+    a.add_simm8(0x10, 0, 1)               # R1 = "8.2V "
+    a.mov_l_imm(5, 2)                     # len = 5
+    a.mov_l_imm(2, 3)                     # Font 2 (18 px status-bar font)
+    a.mov_l_imm(0, 4)                     # align = 0
+    a.mov_l_imm(3, 14)
+    a.mov_l_store(14, 0, 0x00)            # [SP] = Ramp 3 (exact status-bar ink/paper)
+    a.mov_b_store(4, 0, 0x04)             # 0x4[SP] = 0 (opaque)
+    a.mov_l_imm(1, 14)
+    a.mov_b_store(14, 0, 0x05)            # 0x5[SP] = 1 (ASCII)
+    a.mov_b_store(4, 0, 0x06)             # 0x6[SP] = 0
+    a.mov_l_imm(batt_meta_va, 14)
+    a.mov_l_ind(14, 14, 0x00)             # rect_batt_status = (40, 3, 86, 20)
+    a.mov_l_store(14, 0, 0x08)
+    a.mov_w_store(4, 0, 0x0C)
+    a.bsr_a(VA_DRAW_TEXT)
+    a.add_simm8(0x18, 0, 0)
+    a.popm(6, 8)
+    a.rts()
 
     # Helper: fn_rle_blit_fb(R1 = rle_src_ptr) -> decodes PackBits-16 RGB565 to 0x0000B8DC
     a.align(4)
@@ -1479,7 +1952,10 @@ def _assemble_beta4_code(
     a.bne_b("frect_row")
     a.rtsd(0x0C, 6, 8)
 
-    # 9c. fn_draw_fm_radio: Redesigned clean full-canvas FM Radio UI (hooks 0xFFF14B34).
+    # 9c. fn_draw_fm_radio: Target Beta 4.9 FM Radio UI matching the retro analog tuner mockup.
+    # Fixes Beta 4.5 R2/R4 swap in VA_DRAW_FREQ_DIGITS (R2=cnt, R4=3), renders golden-ebony vintage
+    # radio (196x92), ◄ 101.2 MHz ►, dark obsidian lower console (Y=186..279) with live moving
+    # 88..108 analog tuning needle, 4-bar signal icon, 10 warm-amber signal blocks, and FM/ATT pill.
     # Safe Mode jumps straight back to stock 0xFFF14B39 with exact prologue state.
     a.align(4)
     a.label("fn_draw_fm_radio")
@@ -1504,7 +1980,7 @@ def _assemble_beta4_code(
     a.mov_l_imm(fm_meta_va, 11)           # R11 = FM metadata table
     a.mov_l_imm(0, 12)                    # R12 = full_redraw flag (0 or 1)
 
-    # Full-canvas trigger: force_full!=0 OR overlay/lang changed OR canvas sentinel overwritten
+    # Full-canvas trigger: force_full!=0 OR overlay/lang changed OR canvas sentinels overwritten
     a.movu_w_reg(6, 14)
     a.cmp_imm(0, 14)
     a.bne_b("fm_set_full")
@@ -1520,17 +1996,18 @@ def _assemble_beta4_code(
     a.movu_b_ind(8, 15, 0x03)
     a.cmp_reg(15, 14)
     a.bne_b("fm_set_full")
-    # Self-healing sentinel check at (160, 270) and (160, 26) against canvas RGB565
+    # Self-healing sentinels: upper (160, 26) == canvas (0xFFFF/0x0000), lower (160, 275) == 0x18A2
     a.mov_l_imm(0xFFFF, 15)
     a.cmp_imm(0, 9)
     a.beq_b("fm_sent_day")
     a.mov_l_imm(0x0000, 15)
     a.label("fm_sent_day")
-    a.mov_l_imm(VA_FRAMEBUFFER + (270 * 320 + 160) * 2, 14)
+    a.mov_l_imm(VA_FRAMEBUFFER + (26 * 320 + 160) * 2, 14)
     a.movu_w_ind(14, 14)
     a.cmp_reg(15, 14)
     a.bne_b("fm_set_full")
-    a.mov_l_imm(VA_FRAMEBUFFER + (26 * 320 + 160) * 2, 14)
+    a.mov_l_imm(0x18A2, 15)               # lower console #191611
+    a.mov_l_imm(VA_FRAMEBUFFER + (275 * 320 + 160) * 2, 14)
     a.movu_w_ind(14, 14)
     a.cmp_reg(15, 14)
     a.beq_b("fm_chk_full_done")
@@ -1538,32 +2015,86 @@ def _assemble_beta4_code(
     a.mov_l_imm(1, 12)
     a.label("fm_chk_full_done")
 
-    # 1) Full canvas clear + FM RADIO/РАДИО pill + vintage radio illustration
+    # 1) Upper canvas clear + FM RADIO/РАДИО pill + vintage radio + ◄/► arrows + lower console backdrop
     a.cmp_imm(0, 12)
-    a.beq_b("fm_skip_bg")
+    a.bne_b("fm_do_bg")
+    a.bra_a("fm_skip_bg")
+    a.label("fm_do_bg")
     a.mov_l_imm(2, 1)                     # Theme Word 2 = Canvas (#FFFFFF Day / #000000 Night)
-    a.mov_l_ind(11, 2, 0x08)              # rect_fm_canvas = (0, 24, 319, 279)
+    a.mov_l_ind(11, 2, 0x08)              # rect_fm_upper = (0, 24, 319, 185)
     a.bsr_a(VA_FILL_RECT_THEME)
-    # Blit top-left pill (104x22 at X=14, Y=27)
+    # Top-left FM RADIO / FM РАДИО pill (100x21 at X=12, Y=28)
     a.mov_l_reg(9, 14)
     a.shll_imm(1, 14)
     a.add_reg(10, 14)                     # bank*2 + lang
     a.mov_l_ind(11, 15, 0x04)             # fm_pills_va
-    a.mov_l_indexed(14, 15, 1)            # R1 = pill_rle_ptr
-    a.mov_l_imm(14, 2)                    # x0 = 14
-    a.mov_l_imm(27, 3)                    # y0 = 27
-    a.mov_l_imm(104, 4)                   # w = 104
+    a.mov_l_indexed(14, 15, 1)
+    a.mov_l_imm(12, 2)
+    a.mov_l_imm(28, 3)
+    a.mov_l_imm(100, 4)
     a.bsr_a("fn_rle_blit_rect")
-    # Blit centered vintage radio (216x116 at X=52, Y=52)
+    # Centered golden-ebony vintage radio (196x92 at X=62, Y=50)
     a.mov_l_ind(11, 15, 0x00)             # fm_radios_va
-    a.mov_l_indexed(9, 15, 1)             # R1 = radio_rle_ptr
-    a.mov_l_imm(52, 2)                    # x0 = 52
-    a.mov_l_imm(52, 3)                    # y0 = 52
-    a.mov_l_imm(216, 4)                   # w = 216
+    a.mov_l_indexed(9, 15, 1)
+    a.mov_l_imm(62, 2)
+    a.mov_l_imm(50, 3)
+    a.mov_l_imm(196, 4)
     a.bsr_a("fn_rle_blit_rect")
+    # Left & Right triangle arrows (12x14 at X=26, Y=158 and X=282, Y=158)
+    a.mov_l_reg(9, 14)
+    a.shll_imm(1, 14)                     # bank * 2 (left)
+    a.mov_l_ind(11, 15, 0x2C)             # fm_arrows_va
+    a.mov_l_indexed(14, 15, 1)
+    a.mov_l_imm(26, 2)
+    a.mov_l_imm(158, 3)
+    a.mov_l_imm(12, 4)
+    a.bsr_a("fn_rle_blit_rect")
+    a.mov_l_reg(9, 14)
+    a.shll_imm(1, 14)
+    a.add_imm(1, 14)                      # bank * 2 + 1 (right)
+    a.mov_l_ind(11, 15, 0x2C)
+    a.mov_l_indexed(14, 15, 1)
+    a.mov_l_imm(282, 2)
+    a.mov_l_imm(158, 3)
+    a.mov_l_imm(12, 4)
+    a.bsr_a("fn_rle_blit_rect")
+    # Lower dark obsidian analog tuner console backdrop (0, 186, 320, 94, #191611 = 0x18A2)
+    a.mov_l_imm(0, 1)
+    a.mov_l_imm(186, 2)
+    a.mov_l_imm(320, 3)
+    a.mov_l_imm(94, 4)
+    a.mov_l_imm(0x18A2, 5)
+    a.bsr_a("fn_fill_fb_rect")
+    # Left 4-bar ascending warm-amber signal icon (X=20..41, bottom Y=261)
+    a.mov_l_imm(20, 1)
+    a.mov_l_imm(258, 2)
+    a.mov_l_imm(4, 3)
+    a.mov_l_imm(4, 4)
+    a.mov_l_imm(0xF5A7, 5)
+    a.bsr_a("fn_fill_fb_rect")
+    a.mov_l_imm(26, 1)
+    a.mov_l_imm(254, 2)
+    a.mov_l_imm(4, 3)
+    a.mov_l_imm(8, 4)
+    a.mov_l_imm(0xF5A7, 5)
+    a.bsr_a("fn_fill_fb_rect")
+    a.mov_l_imm(32, 1)
+    a.mov_l_imm(250, 2)
+    a.mov_l_imm(4, 3)
+    a.mov_l_imm(12, 4)
+    a.mov_l_imm(0xF5A7, 5)
+    a.bsr_a("fn_fill_fb_rect")
+    a.mov_l_imm(38, 1)
+    a.mov_l_imm(246, 2)
+    a.mov_l_imm(4, 3)
+    a.mov_l_imm(16, 4)
+    a.mov_l_imm(0xF5A7, 5)
+    a.bsr_a("fn_fill_fb_rect")
+    a.mov_l_ind(11, 1, 0x18)              # mark lower console dirty
+    a.bsr_a(VA_DIRTY_RECT_MARK)
     a.label("fm_skip_bg")
 
-    # 2) Top-right ATT indicator (0x95A bit 4)
+    # 2) Top-right ATT text & bottom-right FM/ATT pill badge (0x95A bit 4)
     a.cmp_imm(0, 12)
     a.bne_b("fm_draw_att")
     a.movu_b_ind(7, 14, 0x95A)
@@ -1571,10 +2102,29 @@ def _assemble_beta4_code(
     a.and_imm(0x10, 14)
     a.and_imm(0x10, 15)
     a.cmp_reg(15, 14)
-    a.beq_b("fm_skip_att")
+    a.bne_b("fm_draw_att")
+    a.bra_a("fm_skip_att")
     a.label("fm_draw_att")
+    # Update bottom-right pill badge (56x22 at X=244, Y=245) if volume overlay is inactive
+    a.movu_b_ind(7, 14, 0x95D)
+    a.and_imm(0x80, 14)
+    a.cmp_imm(0, 14)
+    a.bne_b("fm_skip_bot_badge")
+    a.movu_b_ind(7, 14, 0x95A)
+    a.shlr_imm(4, 14)
+    a.and_imm(1, 14)                      # 0 = FM outlined, 1 = ATT solid amber
+    a.mov_l_ind(11, 15, 0x30)             # fm_badges_va
+    a.mov_l_indexed(14, 15, 1)
+    a.mov_l_imm(244, 2)
+    a.mov_l_imm(245, 3)
+    a.mov_l_imm(56, 4)
+    a.bsr_a("fn_rle_blit_rect")
+    a.mov_l_ind(11, 1, 0x18)
+    a.bsr_a(VA_DIRTY_RECT_MARK)
+    a.label("fm_skip_bot_badge")
+    # Clear top-right ATT area and draw "ATT" if enabled
     a.mov_l_imm(2, 1)
-    a.mov_l_ind(11, 2, 0x0C)              # rect_fm_att = (262, 29, 307, 50)
+    a.mov_l_ind(11, 2, 0x0C)              # rect_fm_att = (262, 28, 307, 49)
     a.bsr_a(VA_FILL_RECT_THEME)
     a.movu_b_ind(7, 14, 0x95A)
     a.and_imm(0x10, 14)
@@ -1582,22 +2132,22 @@ def _assemble_beta4_code(
     a.beq_b("fm_skip_att")
     a.add_simm8(-0x10, 0, 0)
     a.mov_l_ind(11, 1, 0x1C)              # R1 = "ATT"
-    a.mov_l_imm(3, 2)                     # R2 = len 3
-    a.mov_l_imm(3, 3)                     # R3 = Font 3 (21 px)
-    a.mov_l_imm(0, 4)                     # R4 = 0
-    a.mov_l_store(4, 0, 0x00)             # [SP] = Ramp 0
-    a.mov_b_store(4, 0, 0x04)             # 0x4[SP] = 0 (opaque)
+    a.mov_l_imm(3, 2)
+    a.mov_l_imm(3, 3)                     # Font 3 (21 px)
+    a.mov_l_imm(0, 4)
+    a.mov_l_store(4, 0, 0x00)             # Ramp 0
+    a.mov_b_store(4, 0, 0x04)             # opaque
     a.mov_l_imm(1, 14)
-    a.mov_b_store(14, 0, 0x05)            # 0x5[SP] = 1 (ASCII)
-    a.mov_b_store(4, 0, 0x06)             # 0x6[SP] = 0
-    a.mov_l_ind(11, 14, 0x0C)             # rect_fm_att
+    a.mov_b_store(14, 0, 0x05)            # ASCII
+    a.mov_b_store(4, 0, 0x06)
+    a.mov_l_ind(11, 14, 0x0C)
     a.mov_l_store(14, 0, 0x08)
     a.mov_w_store(4, 0, 0x0C)
     a.bsr_a(VA_DRAW_TEXT)
     a.add_simm8(0x10, 0, 0)
     a.label("fm_skip_att")
 
-    # 3) Centered compact frequency (101.2 MHz, size=3 digits + Font 4 "MHz")
+    # 3) Centered frequency (101.2 MHz, FIXED R2=cnt, R4=3 size=3) + live moving 88..108 dial needle
     a.cmp_imm(0, 12)
     a.bne_b("fm_draw_freq")
     a.mov_l_ind(7, 14, 0x940)
@@ -1614,7 +2164,7 @@ def _assemble_beta4_code(
 
     a.label("fm_draw_freq")
     a.mov_l_imm(2, 1)
-    a.mov_l_ind(11, 2, 0x10)              # rect_fm_freq_band = (32, 168, 287, 201)
+    a.mov_l_ind(11, 2, 0x10)              # rect_fm_freq_band = (46, 147, 273, 182)
     a.bsr_a(VA_FILL_RECT_THEME)
     a.add_simm8(-0x10, 0, 0)              # [SP]=idx, 0x4..0xC[SP]=9B freq buf
     a.mov_l_imm(0x20202020, 14)
@@ -1622,25 +2172,25 @@ def _assemble_beta4_code(
     a.mov_l_store(14, 0, 0x08)
     a.mov_l_imm(0x20, 14)
     a.mov_b_store(14, 0, 0x0C)
-    a.mov_l_ind(7, 1, 0x940)              # R1 = freq_hz
+    a.mov_l_ind(7, 1, 0x940)              # R1 = freq_khz (e.g. 101200 for 101.2 MHz)
     a.add_simm8(0x04, 0, 2)               # R2 = buf
     a.bsr_a(VA_FMT_FREQ_HZ)
-    # Trim trailing zero (buf[5] == 0) and leading space (buf[0] == 0x20)
+    # Trim trailing zero (buf[5] == 0) and leading space (buf[0] == 0x20) -> R2 = cnt (4..6)
     a.add_simm8(0x04, 0, 1)               # R1 = ptr
-    a.mov_l_imm(6, 4)                     # R4 = cnt (4..6)
+    a.mov_l_imm(6, 2)                     # R2 = cnt (4..6)  <-- FIXED! R2=cnt, R4=font_id!
     a.movu_b_ind(0, 14, 0x09)             # buf[5]
     a.cmp_imm(0, 14)
     a.bne_b("fm_keep_tr0")
-    a.sub_imm(1, 4)
+    a.sub_imm(1, 2)
     a.label("fm_keep_tr0")
     a.movu_b_ind(0, 14, 0x04)             # buf[0]
     a.cmp_imm(0x20, 14)
     a.bne_b("fm_keep_sp0")
     a.add_imm(1, 1)
-    a.sub_imm(1, 4)
+    a.sub_imm(1, 2)
     a.label("fm_keep_sp0")
     # idx = clamp(cnt - 4, 0, 2) stored at [SP]
-    a.mov_l_reg(4, 14)
+    a.mov_l_reg(2, 14)
     a.sub_imm(4, 14)
     a.cmp_imm(3, 14)
     a.bltu_b("fm_idx_ok")
@@ -1650,11 +2200,11 @@ def _assemble_beta4_code(
     a.shll_imm(3, 14)
     a.mov_l_ind(11, 15, 0x20)             # fm_freq_rects_va
     a.add_reg(14, 15)                     # R15 = &fm_freq_rects[idx]
-    # Call VA_DRAW_FREQ_DIGITS(ptr=R1, size=3, blink_dot=R3, cnt=R4)
+    # Call VA_DRAW_FREQ_DIGITS(ptr=R1, cnt=R2, blink_dot=R3, freq_font_id=R4=3)
     a.movu_b_ind(7, 3, 0x95A)
     a.shlr_imm(6, 3)
     a.and_imm(1, 3)
-    a.mov_l_imm(3, 2)                     # size = 3 (24x31 crisp Inter numerals)
+    a.mov_l_imm(3, 4)                     # R4 = freq_font_id = 3 (24x31, top=1)
     a.add_simm8(-0x14, 0, 0)
     a.mov_l_imm(0, 14)
     a.mov_b_store(14, 0, 0x00)            # [SP] = 0
@@ -1671,7 +2221,7 @@ def _assemble_beta4_code(
     a.mov_l_ind(0, 14, 0x00)              # idx
     a.shll_imm(3, 14)
     a.mov_l_ind(11, 15, 0x24)             # fm_mhz_rects_va
-    a.add_reg(14, 15)                     # R15 = &fm_mhz_rects[idx]
+    a.add_reg(14, 15)
     a.add_simm8(-0x10, 0, 0)
     a.mov_l_imm(VA_STR_MHZ, 1)
     a.mov_l_imm(3, 2)
@@ -1682,15 +2232,22 @@ def _assemble_beta4_code(
     a.mov_l_imm(1, 14)
     a.mov_b_store(14, 0, 0x05)            # ASCII
     a.mov_b_store(4, 0, 0x06)
-    a.mov_l_store(15, 0, 0x08)            # mhz_rect_ptr
+    a.mov_l_store(15, 0, 0x08)
     a.mov_w_store(4, 0, 0x0C)
     a.bsr_a(VA_DRAW_TEXT)
     a.add_simm8(0x10, 0, 0)
     a.label("fm_skip_mhz")
     a.add_simm8(0x10, 0, 0)
+
+    # Redraw 88..108 analog tuning dial + live orange-amber needle (if volume bar inactive)
+    a.movu_b_ind(7, 14, 0x95D)
+    a.and_imm(0x80, 14)
+    a.cmp_imm(0, 14)
+    a.bne_b("fm_skip_freq")
+    a.bsr_a("fn_fm_draw_dial_needle")
     a.label("fm_skip_freq")
 
-    # 4) Bottom region: Volume overlay (0x95D bit 7 == 1) OR 12-bar stepped signal meter
+    # 4) Lower console: Volume overlay (0x95D bit 7 == 1) OR 10-block warm-amber signal meter
     a.movu_b_ind(7, 14, 0x95D)
     a.movu_b_ind(8, 15, 0x95D)
     a.and_imm(0x80, 14)
@@ -1714,7 +2271,7 @@ def _assemble_beta4_code(
     a.bra_a("fm_exit")
     a.label("fm_draw_vol")
     a.mov_l_imm(2, 1)
-    a.mov_l_ind(11, 2, 0x14)              # rect_fm_bottom = (14, 202, 305, 255)
+    a.mov_l_ind(11, 2, 0x14)              # rect_fm_vol_clear = (14, 202, 305, 255)
     a.bsr_a(VA_FILL_RECT_THEME)
     a.movu_b_ind(7, 14, 0x95E)
     a.cmp_imm(0, 14)
@@ -1728,14 +2285,54 @@ def _assemble_beta4_code(
     a.label("fm_chk_alt_done")
     a.bra_a("fm_exit")
 
-    # Normal FM listening: 12-bar ascending stepped signal-level meter
+    # Normal FM listening: restore lower dark console if volume just closed, then draw 10-block meter
     a.label("fm_mode_meter")
     a.cmp_reg(15, 14)                     # did volume overlay just close?
-    a.beq_b("fm_meter_no_vol_clr")
-    a.mov_l_imm(2, 1)
-    a.mov_l_ind(11, 2, 0x14)              # erase volume overlay area
-    a.bsr_a(VA_FILL_RECT_THEME)
-    a.mov_l_imm(1, 12)                    # force meter repaint
+    a.bne_b("fm_vol_just_closed")
+    a.bra_a("fm_meter_no_vol_clr")
+    a.label("fm_vol_just_closed")
+    # Repaint lower dark console + 4-bar icon + dial+needle + FM/ATT badge
+    a.mov_l_imm(0, 1)
+    a.mov_l_imm(186, 2)
+    a.mov_l_imm(320, 3)
+    a.mov_l_imm(94, 4)
+    a.mov_l_imm(0x18A2, 5)
+    a.bsr_a("fn_fill_fb_rect")
+    a.mov_l_imm(20, 1)
+    a.mov_l_imm(258, 2)
+    a.mov_l_imm(4, 3)
+    a.mov_l_imm(4, 4)
+    a.mov_l_imm(0xF5A7, 5)
+    a.bsr_a("fn_fill_fb_rect")
+    a.mov_l_imm(26, 1)
+    a.mov_l_imm(254, 2)
+    a.mov_l_imm(4, 3)
+    a.mov_l_imm(8, 4)
+    a.mov_l_imm(0xF5A7, 5)
+    a.bsr_a("fn_fill_fb_rect")
+    a.mov_l_imm(32, 1)
+    a.mov_l_imm(250, 2)
+    a.mov_l_imm(4, 3)
+    a.mov_l_imm(12, 4)
+    a.mov_l_imm(0xF5A7, 5)
+    a.bsr_a("fn_fill_fb_rect")
+    a.mov_l_imm(38, 1)
+    a.mov_l_imm(246, 2)
+    a.mov_l_imm(4, 3)
+    a.mov_l_imm(16, 4)
+    a.mov_l_imm(0xF5A7, 5)
+    a.bsr_a("fn_fill_fb_rect")
+    a.bsr_a("fn_fm_draw_dial_needle")
+    a.movu_b_ind(7, 14, 0x95A)
+    a.shlr_imm(4, 14)
+    a.and_imm(1, 14)
+    a.mov_l_ind(11, 15, 0x30)
+    a.mov_l_indexed(14, 15, 1)
+    a.mov_l_imm(244, 2)
+    a.mov_l_imm(245, 3)
+    a.mov_l_imm(56, 4)
+    a.bsr_a("fn_rle_blit_rect")
+    a.mov_l_imm(1, 12)                    # force 10-block meter repaint
     a.label("fm_meter_no_vol_clr")
     a.cmp_imm(0, 12)
     a.bne_b("fm_draw_meter")
@@ -1746,7 +2343,7 @@ def _assemble_beta4_code(
     a.bra_a("fm_exit")
 
     a.label("fm_draw_meter")
-    # Compute active_bars (0..12) in R6 from 0x95C[R7]
+    # Compute active_blocks (0..10) in R6 from 0x95C[R7]
     a.mov_l_imm(0, 6)
     a.movu_b_ind(7, 14, 0x95C)
     a.mov_l_reg(14, 15)
@@ -1759,48 +2356,87 @@ def _assemble_beta4_code(
     a.bne_b("fm_bars_ready")
     a.shlr_imm(4, 14)
     a.and_imm(0x0F, 14)
-    a.cmp_imm(12, 14)
+    a.cmp_imm(10, 14)
     a.bltu_b("fm_bars_clamp")
-    a.mov_l_imm(12, 14)
+    a.mov_l_imm(10, 14)
     a.label("fm_bars_clamp")
     a.mov_l_reg(14, 6)
     a.label("fm_bars_ready")
-    # Pick theme bar colors: R8=active, R10=inactive
-    a.cmp_imm(0, 9)
-    a.bne_b("fm_cols_night")
-    a.mov_l_imm(0x0A4A, 8)                # Daylight active: deep teal #0c4a52
-    a.mov_l_imm(0xD73C, 10)               # Daylight inactive: pale mint #d6e6e4
-    a.bra_b("fm_cols_done")
-    a.label("fm_cols_night")
-    a.mov_l_imm(0xF524, 8)                # Night active: warm amber #f5a623
-    a.mov_l_imm(0x2922, 10)               # Night inactive: dim amber #2e2517
-    a.label("fm_cols_done")
-    # Loop R7 = bar index 0..11
+    # Loop R7 = block index 0..9: X = 54 + i*17, Y = 249, w = 14, h = 13
     a.mov_l_imm(0, 7)
     a.label("fm_bar_loop")
     a.mov_l_reg(7, 1)
-    a.mul_imm(14, 1)
-    a.add_simm8(78, 1, 1)                 # x0 = 78 + i * 14
-    a.mov_l_reg(7, 4)
-    a.shll_imm(1, 4)
-    a.add_imm(4, 4)                       # h = 4 + i * 2 (4..26)
-    a.mov_l_imm(250, 2)
-    a.sub_reg(4, 2)                       # y0 = 250 - h (bottom aligned at Y=249)
-    a.mov_l_imm(10, 3)                    # w = 10
-    a.mov_l_reg(8, 5)                     # assume active
-    a.cmp_reg(6, 7)                       # i < active_bars?
+    a.mul_imm(17, 1)
+    a.add_simm8(54, 1, 1)                 # x0 = 54 + i * 17
+    a.mov_l_imm(249, 2)                   # y0 = 249
+    a.mov_l_imm(14, 3)                    # w = 14
+    a.mov_l_imm(13, 4)                    # h = 13
+    a.mov_l_imm(0xF5A7, 5)                # warm amber active (#f5b43c)
+    a.cmp_reg(6, 7)                       # i < active_blocks?
     a.bltu_b("fm_bar_on")
-    a.mov_l_reg(10, 5)                    # inactive color
+    a.mov_l_imm(0x49C3, 5)                # dim amber inactive (#4a3a1e)
     a.label("fm_bar_on")
     a.bsr_a("fn_fill_fb_rect")
     a.add_imm(1, 7)
-    a.cmp_imm(12, 7)
+    a.cmp_imm(10, 7)
     a.bltu_b("fm_bar_loop")
-    a.mov_l_ind(11, 1, 0x18)              # rect_fm_meter = (74, 218, 245, 251)
+    a.mov_l_ind(11, 1, 0x18)              # rect_fm_console = (0, 186, 319, 279)
     a.bsr_a(VA_DIRTY_RECT_MARK)
 
     a.label("fm_exit")
     a.rtsd(0x1C, 6, 12)
+
+    # 9d. Helper: fn_fm_draw_dial_needle (R7 = snap_curr, R11 = fm_meta_va; preserves R7..R12)
+    # Blits the 320x46 analog dial scale at (0, 188) and draws the live orange-amber needle
+    # at nx = 35 + (((clamp(freq_khz / 100, 880, 1080) - 880) * 5) >> 2).
+    a.align(4)
+    a.label("fn_fm_draw_dial_needle")
+    a.push_l(6)
+    a.mov_l_ind(11, 1, 0x28)              # R1 = fm_dial_rle_va
+    a.mov_l_imm(0, 2)                     # x0 = 0
+    a.mov_l_imm(188, 3)                   # y0 = 188
+    a.mov_l_imm(320, 4)                   # w = 320
+    a.bsr_a("fn_rle_blit_rect")
+    a.mov_l_ind(7, 6, 0x940)              # R6 = freq_khz
+    a.divu_imm(100, 6)                    # R6 = freq_x10 (e.g. 1012 for 101.2 MHz)
+    a.mov_l_imm(880, 14)
+    a.cmp_reg(14, 6)                      # freq_x10 < 880?
+    a.bgeu_b("fmd_lo_ok")
+    a.mov_l_reg(14, 6)
+    a.label("fmd_lo_ok")
+    a.mov_l_imm(1080, 15)
+    a.cmp_reg(15, 6)                      # freq_x10 > 1080?
+    a.bleu_b("fmd_hi_ok")
+    a.mov_l_reg(15, 6)
+    a.label("fmd_hi_ok")
+    a.sub_reg(14, 6)                      # delta = 0..200
+    a.mul_imm(5, 6)
+    a.shlr_imm(2, 6)
+    a.add_simm8(35, 6, 6)                 # R6 = nx (35..285)
+    # Dark casing (nx-3, 191, 6, 24, 0x18A2)
+    a.add_simm8(-3, 6, 1)
+    a.mov_l_imm(191, 2)
+    a.mov_l_imm(6, 3)
+    a.mov_l_imm(24, 4)
+    a.mov_l_imm(0x18A2, 5)
+    a.bsr_a("fn_fill_fb_rect")
+    # Glowing amber needle (nx-2, 192, 4, 22, 0xF524)
+    a.add_simm8(-2, 6, 1)
+    a.mov_l_imm(192, 2)
+    a.mov_l_imm(4, 3)
+    a.mov_l_imm(22, 4)
+    a.mov_l_imm(0xF524, 5)
+    a.bsr_a("fn_fill_fb_rect")
+    # Bright gold needle highlight (nx-1, 193, 2, 20, 0xFE8C)
+    a.add_simm8(-1, 6, 1)
+    a.mov_l_imm(193, 2)
+    a.mov_l_imm(2, 3)
+    a.mov_l_imm(20, 4)
+    a.mov_l_imm(0xFE8C, 5)
+    a.bsr_a("fn_fill_fb_rect")
+    a.mov_l_ind(11, 1, 0x34)              # rect_fm_dial = (0, 188, 319, 233)
+    a.bsr_a(VA_DIRTY_RECT_MARK)
+    a.rtsd(4, 6, 6)
 
     return a.finish()
 
@@ -1811,12 +2447,12 @@ def build_beta4_native_overlay(
     font_path: Path,
     *,
     release: str,
-    beta_label: str = "beta 4",
+    beta_label: str = "beta 4.9",
 ) -> tuple[bytes, dict, dict[str, list[Image.Image]]]:
-    """Apply verified Beta 4 native RXv2 code, Safe Mode kill-switch, Daylight scope fix & Menu-11.
+    """Apply verified Beta 4.9 native RXv2 code, Safe Mode, Battery Pro, Daylight scope fix & FM UI.
 
-    Strictly refuses any release other than '1.27', verifies exact stock opcodes at all 15 hook
-    sites, verifies target flash slab 0x1A0000..0x1DFFFF is 100% erased 0xFF prior to writing,
+    Strictly refuses any release other than '1.27', verifies exact stock opcodes at all 20 hook
+    sites, verifies target flash slab 0x1A0000..0x1EFFFF is 100% erased 0xFF prior to writing,
     and returns (patched_c1, audit_report, preview_images).
     """
     if release != "1.27":
@@ -1838,14 +2474,16 @@ def build_beta4_native_overlay(
                 f"expected {site.expected_logical.hex()}, got {actual.hex()}"
             )
 
-    # 2. Render 11th Main Menu Tile + 4 Native Stub Screens + Redesigned FM Radio Assets
+    # 2. Render 11th Main Menu Tile + Live Battery Pro Hub Templates + Target FM Radio Assets
     icon_rgb565, label_rgb565, tile_previews = render_tile11_assets(font_path)
     stub_rles, stub_previews = render_stub_screens(font_path, beta_label=beta_label)
-    fm_radio_rles, fm_pill_rles, fm_previews = render_fm_radio_assets(font_path)
+    fm_radio_rles, fm_pill_rles, fm_dial_rle, fm_arrow_rles, fm_badge_rles, fm_previews = (
+        render_fm_radio_assets(font_path)
+    )
 
-    # 3. Lay out .rodata + RGB565 assets at fixed offsets inside 0x1A1000..0x1EFFFF
-    # (.text occupies 0x1A0000..0x1A0FFF, max 4 KiB)
-    ro_offset = 0x1A1000
+    # 3. Lay out .rodata + RGB565 assets at fixed offsets inside 0x1A2000..0x1EFFFF
+    # (.text occupies 0x1A0000..0x1A1FFF, max 8 KiB)
+    ro_offset = 0x1A2000
     ro_base_va = RX_FLASH_BASE + ro_offset
     ro = bytearray()
 
@@ -1871,43 +2509,76 @@ def build_beta4_native_overlay(
     stub_rle_vas = [_alloc(buf, align=4) for buf in stub_rles]
     fm_radio_vas = [_alloc(buf, align=4) for buf in fm_radio_rles]
     fm_pill_vas = [_alloc(buf, align=4) for buf in fm_pill_rles]
+    fm_dial_rle_va = _alloc(fm_dial_rle, align=4)
+    fm_arrow_vas = [_alloc(buf, align=4) for buf in fm_arrow_rles]
+    fm_badge_vas = [_alloc(buf, align=4) for buf in fm_badge_rles]
 
     tile11_icons_va = _alloc(b"".join(struct.pack(">I", va) for va in icon_vas))
     tile11_labels_va = _alloc(b"".join(struct.pack(">I", va) for va in label_vas))
     stub_rles_va = _alloc(b"".join(struct.pack(">I", va) for va in stub_rle_vas))
     fm_radios_va = _alloc(b"".join(struct.pack(">I", va) for va in fm_radio_vas))
     fm_pills_va = _alloc(b"".join(struct.pack(">I", va) for va in fm_pill_vas))
+    fm_arrows_va = _alloc(b"".join(struct.pack(">I", va) for va in fm_arrow_vas))
+    fm_badges_va = _alloc(b"".join(struct.pack(">I", va) for va in fm_badge_vas))
+
+    # Battery Pro layout rects, power-state strings & metadata pointer table
+    rect_batt_status_va = _alloc(struct.pack(">4H", 40, 3, 86, 20))
+    rect_hub_volt_va = _alloc(struct.pack(">4H", 214, 54, 298, 86))
+    rect_hub_minmax_va = _alloc(struct.pack(">4H", 164, 148, 298, 171))
+    rect_hub_pwr_va = _alloc(struct.pack(">4H", 204, 178, 298, 200))
+    rect_hub_bar_va = _alloc(struct.pack(">4H", 24, 108, 296, 122))
+    str_liion_va = _alloc(b"LI-ION  \x00")
+    str_chg_va = _alloc(b"CHARGING\x00")
+    str_extdc_va = _alloc(b"EXT DC  \x00")
+    batt_meta_va = _alloc(
+        struct.pack(
+            ">8I",
+            rect_batt_status_va,
+            rect_hub_volt_va,
+            rect_hub_minmax_va,
+            rect_hub_pwr_va,
+            rect_hub_bar_va,
+            str_liion_va,
+            str_chg_va,
+            str_extdc_va,
+        )
+    )
 
     # FM Radio layout rects, "ATT" string & metadata pointer table
-    rect_fm_canvas_va = _alloc(struct.pack(">4H", 0, 24, 319, 279))
-    rect_fm_att_va = _alloc(struct.pack(">4H", 262, 27, 307, 48))
-    rect_fm_freq_band_va = _alloc(struct.pack(">4H", 32, 169, 287, 201))
-    rect_fm_bottom_va = _alloc(struct.pack(">4H", 14, 202, 305, 255))
-    rect_fm_meter_va = _alloc(struct.pack(">4H", 74, 220, 245, 253))
+    rect_fm_upper_va = _alloc(struct.pack(">4H", 0, 24, 319, 185))
+    rect_fm_att_va = _alloc(struct.pack(">4H", 262, 28, 307, 49))
+    rect_fm_freq_band_va = _alloc(struct.pack(">4H", 46, 147, 273, 182))
+    rect_fm_vol_clear_va = _alloc(struct.pack(">4H", 14, 202, 305, 255))
+    rect_fm_console_va = _alloc(struct.pack(">4H", 0, 186, 319, 279))
+    rect_fm_dial_va = _alloc(struct.pack(">4H", 0, 188, 319, 233))
     str_att_va = _alloc(b"ATT\x00")
     fm_freq_rects_va = _alloc(
-        struct.pack(">4H", 91, 170, 178, 200)
-        + struct.pack(">4H", 79, 170, 190, 200)
-        + struct.pack(">4H", 67, 170, 202, 200)
+        struct.pack(">4H", 92, 148, 178, 181)
+        + struct.pack(">4H", 80, 148, 190, 181)
+        + struct.pack(">4H", 68, 148, 202, 181)
     )
     fm_mhz_rects_va = _alloc(
-        struct.pack(">4H", 180, 176, 232, 201)
-        + struct.pack(">4H", 192, 176, 244, 201)
-        + struct.pack(">4H", 204, 176, 256, 201)
+        struct.pack(">4H", 180, 154, 232, 181)
+        + struct.pack(">4H", 192, 154, 244, 181)
+        + struct.pack(">4H", 204, 154, 256, 181)
     )
     fm_meta_va = _alloc(
         struct.pack(
-            ">10I",
+            ">14I",
             fm_radios_va,
             fm_pills_va,
-            rect_fm_canvas_va,
+            rect_fm_upper_va,
             rect_fm_att_va,
             rect_fm_freq_band_va,
-            rect_fm_bottom_va,
-            rect_fm_meter_va,
+            rect_fm_vol_clear_va,
+            rect_fm_console_va,
             str_att_va,
             fm_freq_rects_va,
             fm_mhz_rects_va,
+            fm_dial_rle_va,
+            fm_arrows_va,
+            fm_badges_va,
+            rect_fm_dial_va,
         )
     )
 
@@ -1923,10 +2594,11 @@ def build_beta4_native_overlay(
         tile11_icons_va=tile11_icons_va,
         tile11_labels_va=tile11_labels_va,
         stub_rles_va=stub_rles_va,
+        batt_meta_va=batt_meta_va,
         fm_meta_va=fm_meta_va,
     )
     if len(text_logical) > (ro_offset - NATIVE_FLASH_OFFSET):
-        raise ValueError(f"Native .text ({len(text_logical)} B) overflowed 4 KiB code slot")
+        raise ValueError(f"Native .text ({len(text_logical)} B) overflowed {ro_offset - NATIVE_FLASH_OFFSET} B code slot")
 
     total_end = ro_offset + len(ro)
     if total_end > NATIVE_FLASH_LIMIT:

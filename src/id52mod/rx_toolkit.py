@@ -271,8 +271,8 @@ class RxCpu:
             self.pc = (self.pc + disp) & 0xFFFFFFFF
             return
 
-        # BEQ.B (20) / BNE.B (21) / BGEU.B (22) / BLTU.B (23) / BRA.B (2e)
-        if b0 in (0x20, 0x21, 0x22, 0x23, 0x2E):
+        # BEQ.B (20) / BNE.B (21) / BGEU.B (22) / BLTU.B (23) / BGTU.B (24) / BLEU.B (25) / BRA.B (2e)
+        if b0 in (0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x2E):
             disp = struct.unpack("b", bytes([self.mem.fetch_byte(self.pc + 1)]))[0]
             take = (
                 (b0 == 0x2E)
@@ -280,6 +280,8 @@ class RxCpu:
                 or (b0 == 0x21 and not self.flag_z)
                 or (b0 == 0x22 and self.flag_c)
                 or (b0 == 0x23 and not self.flag_c)
+                or (b0 == 0x24 and (self.flag_c and not self.flag_z))
+                or (b0 == 0x25 and ((not self.flag_c) or self.flag_z))
             )
             self.pc = ((self.pc + disp) if take else (self.pc + 2)) & 0xFFFFFFFF
             return
@@ -587,6 +589,20 @@ class RxCpu:
                 self.pc += 4
                 return
             raise NotImplementedError(f"Unsupported 0xfb subop 0x{b1:02x} at 0x{self.pc:08x}")
+
+        # DIVU #imm8, Rd (fd 74 9d imm8)
+        if b0 == 0xFD:
+            b1 = self.mem.fetch_byte(self.pc + 1)
+            b2 = self.mem.fetch_byte(self.pc + 2)
+            if b1 == 0x74 and (b2 & 0xF0) == 0x90:
+                rd = b2 & 0xF
+                imm8 = self.mem.fetch_byte(self.pc + 3)
+                if imm8 == 0:
+                    raise ZeroDivisionError(f"DIVU by zero at 0x{self.pc:08x}")
+                self.regs[rd] = (self.regs[rd] & 0xFFFFFFFF) // imm8
+                self.pc += 4
+                return
+            raise NotImplementedError(f"Unsupported 0xfd subop 0x{b1:02x} 0x{b2:02x} at 0x{self.pc:08x}")
 
         # SCEQ.L Rd (fc db d0)
         if b0 == 0xFC:

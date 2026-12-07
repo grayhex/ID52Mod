@@ -21,7 +21,7 @@ from id52mod.ui_labels import (
     StringPoolTarget,
     label_text,
 )
-from id52mod.ui_patch import COMPONENTS, Layout, checked_patch, create_patch
+from id52mod.ui_patch import COMPONENTS, GlyphWidthTarget, Layout, checked_patch, create_patch
 from id52mod.ui_regression import audit_patch
 
 
@@ -77,7 +77,7 @@ def review(args, components):
                     "after": text,
                 })
             continue
-        if isinstance(target, (LanguageOptionPointerTarget, StringPoolTarget, StringPointerTarget)):
+        if isinstance(target, (GlyphWidthTarget, LanguageOptionPointerTarget, StringPoolTarget, StringPointerTarget)):
             continue
 
         for label, data in (("Before", before), ("After", after)):
