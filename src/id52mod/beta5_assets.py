@@ -38,7 +38,7 @@ RGB565_LIST_TRK_NIGHT = rgb565((0x1C, 0x20, 0x24))    # #1c2024 Night scrollbar 
 RGB565_LIST_FTR_DAY = rgb565((0xEE, 0xF3, 0xF2))      # #eef3f2 Daylight footer bar
 RGB565_LIST_FTR_NIGHT = rgb565((0x19, 0x16, 0x11))    # #191611 Night footer bar
 
-# Exact verified Main Menu slot 0..10 order matching 0xFFE02076 + Tile 11
+# Exact verified Main Menu slot 0..12 order matching 0xFFE02076 + Scanner (11), RF Log (12), ID52Mod (13, always last)
 MAIN_MENU_LIST_ITEMS = (
     ("voice", "Voice", "Голос"),
     ("record", "Record", "Запись"),
@@ -50,18 +50,19 @@ MAIN_MENU_LIST_ITEMS = (
     ("gps", "GPS", "GPS"),
     ("settings", "Settings", "Настройки"),
     ("memory", "Memory", "Память"),
+    ("scanner", "Scanner", "Сканер"),
+    ("rflog", "RF Log", "RF Лог"),
     ("id52mod", "ID52Mod", "ID52Mod"),
 )
 
-# 9-item scalable ID52Mod Beta 6 list (Theme lives exclusively in [QUICK] menu!)
+# 8-item settings-only ID52Mod Beta 6.5 list (Scanner & RF Log live in Main Menu; Theme lives in [QUICK] menu!)
 ESSENTIALS_LIST_ITEMS = (
-    ("scanner", "Scan Screen", "Экран сканера"),
-    ("rflog", "RF Discovery", "RF Лог"),
     ("menu_list", "Main Menu", "Главное меню"),
     ("battery", "Battery Pro", "Батарея Pro"),
     ("smeter", "S-Meter Pro", "S-Метр Pro"),
     ("fm", "FM Radio Pro", "FM-радио Pro"),
     ("scope", "Scope & UI", "Спектр и UI"),
+    ("dstar", "D-STAR & SD", "D-STAR и SD"),
     ("profiles", "Profiles", "Профили"),
     ("about", "About & Safe", "О прошивке"),
 )
@@ -129,6 +130,12 @@ def _draw_hub_icon(kind: str, size: int, accent: str, fill_soft: str, ink: str) 
         d.ellipse((9 * s, 25 * s, 14 * s, 30 * s), fill=accent)
         d.ellipse((28 * s, 25 * s, 33 * s, 30 * s), fill=accent)
         d.rectangle((20 * s, 25 * s, 22 * s, 30 * s), fill="#dc2626")
+    elif kind == "dstar":
+        # Digital repeater gateway globe/node + SD link badge
+        d.ellipse((7 * s, 7 * s, 35 * s, 35 * s), fill=fill_soft, outline=accent, width=2 * s)
+        d.ellipse((14 * s, 7 * s, 28 * s, 35 * s), outline=ink, width=round(1.3 * s))
+        d.line((7 * s, 21 * s, 35 * s, 21 * s), fill=ink, width=round(1.3 * s))
+        d.ellipse((28 * s, 26 * s, 36 * s, 34 * s), fill=accent)
     elif kind == "profiles":
         # Layered radio profile sliders
         for ry, kx in ((11, 15), (21, 28), (31, 19)):
@@ -153,7 +160,7 @@ def _draw_hub_icon(kind: str, size: int, accent: str, fill_soft: str, ink: str) 
 
 
 def render_list_icons_beta5(rle_encode_fn) -> tuple[list[bytes], list[bytes], list[Image.Image], list[Image.Image]]:
-    """Render compact RLE icon badges for Main Menu List (28x28 x 11 x 2) and Essentials List (24x24 x 9 x 2).
+    """Render compact RLE icon badges for Main Menu List (28x28 x 13 x 2) and Essentials List (24x24 x 8 x 2).
 
     Each icon sits on a clean rounded badge (soft white/ivory in Daylight, deep charcoal in Night)
     so the same compact sprite looks sharp on both normal (white/black) and selected (teal/amber) rows!
@@ -176,6 +183,8 @@ def render_list_icons_beta5(rle_encode_fn) -> tuple[list[bytes], list[bytes], li
             d.rounded_rectangle((1, 1, 28 * 4 - 2, 28 * 4 - 2), radius=24, fill=st["badge"], outline=st["edge"], width=4)
             if concept == "id52mod":
                 ic = _draw_hub_icon("quick_theme", 22 * 4, st["accent"], st["soft"], st["ink"])
+            elif concept in ("scanner", "rflog"):
+                ic = _draw_hub_icon(concept, 22 * 4, st["accent"], st["soft"], st["ink"])
             else:
                 svg_name = f"dv-gateway-{'night' if bank_idx else 'day'}.svg" if concept == "dv-gateway" else f"{concept}.svg"
                 png_bytes = svg2png(bytestring=(rich_dir / svg_name).read_bytes(), output_width=20 * 4, output_height=20 * 4)
@@ -246,7 +255,8 @@ def render_essentials_hub_and_pages(
 
     _, _, mm_imgs, ess_imgs = render_list_icons_beta5(rle_encode_fn)
 
-    # Realistic 1x 320x280 previews of the new Scrollable Main Menu List (6 of 11 rows)
+    # Realistic 1x 320x280 previews of the new Scrollable Main Menu List (6 of 13 rows)
+    mm_cnt = len(MAIN_MENU_LIST_ITEMS)
     mm_list_previews: list[Image.Image] = []
     for bank_idx, pal in enumerate(palettes):
         for lang_idx, hdr_txt in enumerate(("Main Menu", "Главное меню")):
@@ -254,7 +264,7 @@ def render_essentials_hub_and_pages(
             d = ImageDraw.Draw(im)
             d.rectangle((0, 0, 319, 34), fill=pal["hdr"])
             d.text((12, 17), hdr_txt, font=f_hdr, fill=pal["hdr_ink"], anchor="lm")
-            d.text((308, 17), "01/11", font=f_ver, fill=pal["hdr_ink"], anchor="rm")
+            d.text((308, 17), f"01/{mm_cnt:02d}", font=f_ver, fill=pal["hdr_ink"], anchor="rm")
             for row in range(6):
                 ry = 38 + row * 39
                 is_sel = row == 0
@@ -262,19 +272,20 @@ def render_essentials_hub_and_pages(
                     d.rectangle((0, ry, 304, ry + 37), fill=pal["sel_bg"])
                 else:
                     d.line((0, ry + 38, 304, ry + 38), fill=pal["div"])
-                im.paste(mm_imgs[bank_idx * 11 + row], (10, ry + 5))
+                im.paste(mm_imgs[bank_idx * mm_cnt + row], (10, ry + 5))
                 title = MAIN_MENU_LIST_ITEMS[row][2 if lang_idx else 1]
                 d.text((48, ry + 19), title, font=f_row, fill=pal["sel_ink"] if is_sel else pal["ink"], anchor="lm")
                 d.text((294, ry + 19), ">", font=f_row, fill=pal["sel_ink"] if is_sel else pal["muted"], anchor="rm")
-            # Scrollbar (6 of 11 visible)
+            # Scrollbar (6 of 13 visible)
             d.rectangle((306, 38, 319, 278), fill=pal["trk"])
-            d.rectangle((309, 42, 316, 170), fill=pal["accent"])
+            d.rectangle((309, 42, 316, 150), fill=pal["accent"])
             mm_list_previews.append(im)
 
-    # Realistic 1x 320x280 previews of the Beta 6 Scrollable ID52Mod List (6 of 9 rows)
+    # Realistic 1x 320x280 previews of the Beta 6.5 Settings-Only ID52Mod List (6 of 8 rows)
+    ess_cnt = len(ESSENTIALS_LIST_ITEMS)
     ess_sample_vals = (
-        ("SCAN >", "СКАН >"), ("12 >", "12 >"), ("List", "Список"),
-        ("8.0V >", "8.0V >"), ("ON >", "ВКЛ >"), ("Retro >", "Ретро >"),
+        ("List", "Список"), ("8.0V >", "8.0V >"), ("ON >", "ВКЛ >"),
+        ("Retro >", "Ретро >"), ("ON >", "ВКЛ >"), ("STD >", "СТД >"),
     )
     hub_previews: list[Image.Image] = []
     for bank_idx, pal in enumerate(palettes):
@@ -286,7 +297,7 @@ def render_essentials_hub_and_pages(
             d = ImageDraw.Draw(im)
             d.rectangle((0, 0, 319, 34), fill=pal["hdr"])
             d.text((12, 17), hdr_txt, font=f_hdr, fill=pal["hdr_ink"], anchor="lm")
-            d.text((308, 17), "1/9", font=f_ver, fill=pal["hdr_ink"], anchor="rm")
+            d.text((308, 17), f"1/{ess_cnt}", font=f_ver, fill=pal["hdr_ink"], anchor="rm")
             for row in range(6):
                 ry = 36 + row * 36
                 is_sel = row == 0
@@ -294,15 +305,13 @@ def render_essentials_hub_and_pages(
                     d.rectangle((0, ry, 304, ry + 34), fill=pal["sel_bg"])
                 else:
                     d.line((0, ry + 35, 304, ry + 35), fill=pal["div"])
-                im.paste(ess_imgs[bank_idx * 9 + row], (10, ry + 5))
+                im.paste(ess_imgs[bank_idx * ess_cnt + row], (10, ry + 5))
                 title = ESSENTIALS_LIST_ITEMS[row][2 if lang_idx else 1]
                 val = ess_sample_vals[row][lang_idx]
-                if row == 0 and bank_idx == 1:
-                    val = "Тёмная" if lang_idx else "Night"
                 d.text((42, ry + 17), title, font=f_row, fill=pal["sel_ink"] if is_sel else pal["ink"], anchor="lm")
                 d.text((298, ry + 17), val, font=f_ver, fill=pal["sel_ink"] if is_sel else pal["accent"], anchor="rm")
             d.rectangle((306, 36, 319, 251), fill=pal["trk"])
-            d.rectangle((309, 40, 316, 178), fill=pal["accent"])
+            d.rectangle((309, 40, 316, 198), fill=pal["accent"])
             d.rectangle((0, 253, 319, 279), fill=pal["pill_bg"])
             d.text((160, 266), ftr_txt, font=f_foot, fill=pal["pill_ink"], anchor="mm")
             hub_previews.append(im)

@@ -1,25 +1,26 @@
 # ID52Mod Resource Budget — Flash, SRAM, Stack & Redraw Cost (Official 1.27)
 
-> **Scope:** Dedicated hardware resource accounting for original **Icom ID-52A / ID-52E (`1.27`)** native RXv2 builds (Beta 6+, Bank `1.90`/`3.41`). Every figure below is computed deterministically during `build_beta4_native_overlay()` and enforced by automated ceiling checks in `src/id52mod/native_rx.py` and `tests/test_native_beta4.py`.
+> **Scope:** Dedicated hardware resource accounting for original **Icom ID-52A / ID-52E (`1.27`)** native RXv2 builds (Beta 6.5, Bank `1.91`/`3.42`). Every figure below is computed deterministically during `build_beta4_native_overlay()` and enforced by automated ceiling checks in `src/id52mod/native_rx.py` and `tests/test_native_beta4.py`.
 
 ---
 
 ## 1. Internal Main CPU Flash (`component1.bin`, `0xFFE00000`–`0xFFFFFFFF`, 2 MiB)
 
-| Region | Address Range | Capacity | Beta 5 Final (`1.89`/`3.40`) | Beta 6 (`1.90`/`3.41`) | Delta / Free Slack |
-|---|---|---:|---:|---:|---:|
-| Stock firmware code & data | `0xFFE00000`–`0xFFF8FFFF` | 1,638,400 B | 30 hook sites / data ptrs | 30 hook sites + 17 MR/MW `MOV.L` | Stock footprint unchanged |
-| Relocated Russian string pool | `0xFFF90000`–`0xFFF9FFFF` | 65,536 B | ~31 KiB | ~31 KiB | ~34 KiB free |
-| **Native `.text` (RXv2 BE code)** | `0xFFFA0000`–`0xFFFA3FFF` | **16,384 B** (16 KiB slot) | 6,956 B (in 9 KiB slot) | **10,396 B** | **5,988 B free** inside `.text` slot |
-| **Native `.rodata` (RLE assets + UI tables)** | `0xFFFA4000`–`0xFFFC7640` | shares 320 KiB window | 316,152 B | **144,960 B** | **-171,192 B saved!** |
-| — Static full-screen module `page_rles` | *(eliminated in Beta 6)* | — | ~117,000 B | **0 B** | Replaced by procedural Font 3 |
-| — Tile 11 Grid sprites | `.rodata` | — | 87,344 B (raw RGB565) | **33,940 B** (PackBits-16 RLE) | **-53,404 B saved!** |
-| — Scrollable List icons (MM + ID52Mod) | `.rodata` | — | 38,262 B | **38,262 B** | 16-color PackBits-16 RLE |
-| — FM Radio retro artwork (Day + Night) | `.rodata` | — | ~66,000 B | **66,286 B** | Light ivory Day + Dark Night |
-| **Total Native Window (`0x1A0000`–`0x1EFFFF`)** | `0xFFFA0000`–`0xFFFEFFFF` | **327,680 B (320 KiB)** | 325,368 B (99.3% full) | **161,344 B (49.2%)** | **166,336 B (162.4 KiB) FREE** |
-| **Flash Reclaimed vs Beta 5 Final** | — | — | — | — | **+164,024 B (+160.2 KiB)** |
-| Untouched safety buffer above native limit | `0xFFFF0000`–`0xFFFFDFFF` | 57,344 B (56 KiB) | 100% `0xFF` | 100% `0xFF` | Never written |
-| **Resident Boot Block (FORBIDDEN)** | `0xFFFFE000`–`0xFFFFFFFF` | 8,192 B (8 KiB) | 100% stock | 100% stock | Hard byte-exact safety abort |
+| Region | Address Range | Capacity | Beta 5 Final (`1.89`/`3.40`) | Beta 6 (`1.90`/`3.41`) | Beta 6.5 (`1.91`/`3.42`) | Delta / Free Slack |
+|---|---|---:|---:|---:|---:|---:|
+| Stock firmware code & data | `0xFFE00000`–`0xFFF8FFFF` | 1,638,400 B | 30 hook sites / data ptrs | 30 hooks + 17 `MOV.L` | **35 hooks + 21 `MOV.L`** | Stock footprint unchanged |
+| Relocated Russian string pool | `0xFFF90000`–`0xFFF9FFFF` | 65,536 B | ~31 KiB | ~31 KiB | ~31 KiB | ~34 KiB free |
+| **Native `.text` (RXv2 BE code)** | `0xFFFA0000`–`0xFFFA3FFF` | **16,384 B** (16 KiB slot) | 6,956 B | 10,396 B | **11,444 B** | **4,940 B free** inside `.text` slot |
+| **Native `.rodata` (RLE assets + UI tables)** | `0xFFFA4000`–`0xFFFC7DD4` | shares 320 KiB window | 316,152 B | 144,960 B | **146,900 B** | **-169,252 B vs Beta 5** |
+| — Static full-screen module `page_rles` | *(eliminated in Beta 6)* | — | ~117,000 B | 0 B | **0 B** | Procedural Font 3 |
+| — Custom Main Menu Grid tiles (11..13) | `.rodata` | — | 87,344 B (1 raw tile) | 33,940 B (1 PackBits tile) | **24,034 B** (3 Nibble-RLE4 tiles!) | **-9,906 B vs Beta 6** (3 tiles!) |
+| — Scrollable List icons (13 MM + 8 ID52Mod) | `.rodata` | — | 38,262 B | 38,262 B | **41,432 B** | 16-color PackBits-16 RLE |
+| — FM Radio retro artwork (Day + Night) | `.rodata` | — | ~66,000 B | 66,286 B | **66,286 B** | Light ivory Day + Dark Night |
+| — Share Picture RX zero-fill buffer (`#63b`) | `.rodata` | — | 0 B | 0 B | **8,192 B** | 16× fewer FATFS `f_write` calls |
+| **Total Native Window (`0x1A0000`–`0x1EFFFF`)** | `0xFFFA0000`–`0xFFFEFFFF` | **327,680 B (320 KiB)** | 325,368 B (99.3%) | 161,344 B (49.2%) | **163,284 B (49.8%)** | **164,396 B (160.5 KiB) FREE** |
+| **Flash Reclaimed vs Beta 5 Final** | — | — | — | +164,024 B | **+162,084 B (+158.3 KiB)** | — |
+| Untouched safety buffer above native limit | `0xFFFF0000`–`0xFFFFDFFF` | 57,344 B (56 KiB) | 100% `0xFF` | 100% `0xFF` | **100% `0xFF`** | Never written |
+| **Resident Boot Block (FORBIDDEN)** | `0xFFFFE000`–`0xFFFFFFFF` | 8,192 B (8 KiB) | 100% stock | 100% stock | **100% stock** | Hard byte-exact safety abort |
 
 **Automated Flash Guard:** `build_beta4_native_overlay()` raises `ValueError` if:
 - `len(.text)` exceeds `MOD_FLASH_TEXT_SLOT` (`16,384 B`), OR
@@ -55,9 +56,13 @@ Every native hook uses strictly bounded static stack frames (no recursion, no va
 | `fn_smeter_pro_draw` | `R6` + 8 B args + `fn_smeter_update_peak` (`R6..R9`) | **32 B** | Called during active RX S-meter draw |
 | `fn_smeter_pro_clear` + `fn_rflog_on_rx` | LR + `R6..R11` (24 B) + leaf getter calls | **40 B** | Unconditional S-meter cycle hook; 0 SD I/O |
 | `fn_battery_pro_status` | `0x18` B local + `fn_fmt_dv` / `VA_DRAW_TEXT` | **40 B** | Runs inside stock status-bar task |
-| `fn_draw_mod_page` | `R6..R10` (20 B) + `fn_draw_str_entry` (`0x14` B) | **48 B** | Procedural Font 3 pages 1..4 |
-| `fn_draw_scan_live` | `R6..R10` (20 B) + `0x28` B local | **64 B** | UX-01 live Scan Screen delta refresh |
+| `fn_draw_mod_page` | `R6..R10` (20 B) + `fn_draw_str_entry` (`0x14` B) | **48 B** | Procedural Font 3 pages 1..4 & 9 (`D-STAR & SD`) |
+| `fn_draw_scan_live` | `R6..R11` (24 B) + `0x28` B local | **68 B** | UX-01 live Scan Screen delta refresh (bit-packed dual signature) |
 | `fn_draw_rflog_page` | `0x34` B row buffer + `fn_rflog_get_idx` (`R6..R10`) | **76 B** | **Worst-case native frame** (`76 B <= 128 B` ceiling) |
+| `fn_quick_save_channel` | `R6..R9` (16 B) | **16 B** | Stock `0xFFEA19C7` -> `0xFFEA11E8` -> `0xFFEA0FAA` -> `0xD3` |
+| `fn_sub_mute_fix` (`#61`) | `R6..R8` (12 B) | **12 B** | Reuses stock `0xFFEFACB9`/`0xFFEFACCE` commit tails |
+| `fn_dstar_ongw` (`#63a`) | `8 B` stack copy + `VA_MEMCMP` | **12 B** | D-STAR RX `RPT2[7]='G'` auto-set |
+| `fn_rxpic_zerofill` (`#63b`) | `R6..R9` (16 B) | **16 B** | `8 KiB` FATFS zero-fill loop (`132` / `19` / `113` calls) |
 
 ---
 
