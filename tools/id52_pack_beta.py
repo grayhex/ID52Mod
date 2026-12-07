@@ -57,8 +57,21 @@ def _parse_args(argv=None):
     )
     parser.add_argument(
         "--beta-label",
-        default="beta 3",
-        help="Version suffix rendered on the Opening Picture splash banner (default: 'beta 3')",
+        default="beta 4",
+        help="Version suffix rendered on the Opening Picture splash banner & stub screen (default: 'beta 4')",
+    )
+    parser.add_argument(
+        "--native-beta4",
+        action="store_true",
+        help=(
+            "Include verified 1.27 native RXv2 overlay (Boot [BACK] Safe Mode kill-switch, "
+            "Daylight light Band Scope backdrop, 11th Main Menu 'ID52Mod'/'Мод' tile & stub screen)"
+        ),
+    )
+    parser.add_argument(
+        "--native-font",
+        type=Path,
+        help="Font path for --native-beta4 when using --patch instead of --font",
     )
     parser.add_argument(
         "--report",
@@ -103,11 +116,22 @@ def main(argv=None):
             else:
                 os.environ["ID52_BETA_LABEL"] = prev_beta_label
 
+    native_font = args.font or args.native_font
+    if args.native_beta4 and native_font is None:
+        print(
+            "--native-beta4 requires --font (or --native-font when using --patch).",
+            file=sys.stderr,
+        )
+        return 2
+
     beta_dat, report = build_beta_dat(
         args.source,
         patch,
         bank0_version=args.bank0_version,
         bank1_version=args.bank1_version,
+        native_beta4=args.native_beta4,
+        font_path=native_font,
+        beta_label=args.beta_label,
     )
 
     args.out_dat.parent.mkdir(parents=True, exist_ok=True)
@@ -127,6 +151,8 @@ def main(argv=None):
         "bank0_marker": report["bank0_marker"],
         "bank1_marker": report["bank1_marker"],
         "ui_patch_edits": report["ui_patch_edits"],
+        "native_beta4_enabled": report["native_beta4"] is not None,
+        "native_beta4_hooks": len(report["native_beta4"]["hooks"]) if report["native_beta4"] else 0,
         "forward_dirty_flags": report["forward_install_simulation"]["dirty_flags"],
         "forward_preflash_md5_checked": report["forward_install_simulation"]["preflash_md5_checked_components"],
         "forward_main_blocks_changed": report["forward_install_simulation"]["main_cpu_blocks_changed"],

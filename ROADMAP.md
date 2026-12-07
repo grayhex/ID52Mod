@@ -2,7 +2,7 @@
 
 Custom firmware and companion tools for the **original Icom ID-52A / ID-52E** (not PLUS), based on official firmware 1.26 and 1.27.
 
-**Current milestone: Beta 3 — Modern UI.** Baseline: [main / PR #51](https://github.com/grayhex/ID52Mod/pull/51), 2026-12-06. Beta 1 and Beta 2 hardware boot success and the Beta 2 language/selection fixes are recorded in the existing roadmap; Beta 3 hardware acceptance remains pending. Beta 3 is a UI-data build, not a native functional extension.
+**Current milestone: Beta 4 — Native RX Foundation & UI Polish (1.27).** Baseline: **Beta 3** ([PR #51](https://github.com/grayhex/ID52Mod/pull/51), `52E127B3.dat`, SHA-256 `f9de9626062162d9e15377d68498c12a3fd45d2cef46b50f166c126d463bd729`) was **accepted on physical ID-52A/E hardware by the owner on 2026-12-07**. Beta 4 adds owner-authorized non-RF native RXv2 executable code on official `1.27` (Boot `[BACK]` Safe Mode kill-switch, Daylight light Band Scope backdrop, 11th Main Menu `ID52Mod` / `Мод` tile + Native Apps Hub stub screen) plus sleeker Russian Font 3/4 typography; physical hardware acceptance of Beta 4 is pending. UI-only builds retain `1.26` and `1.27` compatibility.
 
 ## Delivered work
 
@@ -30,7 +30,8 @@ Detailed evidence, offsets, commands and test results belong in the [research lo
 |---|---|---|
 | Beta 1 ([#47](https://github.com/grayhex/ID52Mod/pull/47)) | First installable experimental UI-only build, two themes, resource patching | Owner reported successful boot; language and selected-row defects reported in [#48](https://github.com/grayhex/ID52Mod/issues/48) |
 | Beta 2 ([#49](https://github.com/grayhex/ID52Mod/pull/49)) | English/Russian selectors and coherent full-height list selection | Existing roadmap records owner boot and UI fixes; full acceptance remains open |
-| Beta 3 ([#51](https://github.com/grayhex/ID52Mod/pull/51)) | Redesigned main menu, operator badges, scope palettes, splash version banner and Russian string pool | Offline verified; physical retest pending [#50](https://github.com/grayhex/ID52Mod/issues/50) |
+| Beta 3 ([#51](https://github.com/grayhex/ID52Mod/pull/51)) | Redesigned main menu, operator badges, scope palettes, splash version banner and Russian string pool | **Hardware accepted by owner (2026-12-07)** on original ID-52A/E (`52E127B3.dat`, Bank `1.83`/`3.34`); closes [#48](https://github.com/grayhex/ID52Mod/issues/48) & [#50](https://github.com/grayhex/ID52Mod/issues/50) |
+| Beta 4 (current PR) | Smaller Russian Font 3/4, Daylight light Band Scope backdrop, Boot `[BACK]` Safe Mode kill-switch, and 11th Main Menu `ID52Mod` / `Мод` tile + Native Stub Screen (`1.27` native RXv2) | Offline verified (`RxCpu` execution, headless Ghidra 11.3.2 disassembly, `Beta 3 -> Beta 4` upgrade & stock rollback simulation); **physical hardware test pending** |
 
 Beta 3 baseline: **507/842 rasters (60.2%)**, 414 Inter UI glyphs, 77 frequency masks, 23 text ramps, 14 meter/scope colors, two waterfall palettes, 1,305 translated strings and 3,677 reversible edits. PR #51 reports 10/10 UI gates and 164 tests + 43 subtests passing on the offline toolchain. The compact card layout remains a design study where native geometry is not established. Coverage is not a target to redraw every asset.
 
@@ -49,20 +50,20 @@ Each beta inherits previously accepted features. The numbers below are planned m
 | v1.0 | First stable Modern UI + Essentials + validated Scanner Pro release |
 | v1.1+ | Advanced features and research-led extensions |
 
-### Beta 3 — Modern UI acceptance (P0, current)
+### Beta 3 — Modern UI acceptance (P0, accepted 2026-12-07)
 
-- [ ] Owner retests both themes, selected rows, English/Russian switching, long Russian strings, main menu, splash, operating layouts, scope, recordings and persistence. Record exact build hash, model and base release; close #48/#50 only for verified outcomes.
+- [x] Owner tested both themes, selected rows, English/Russian switching, long Russian strings, main menu, splash, operating layouts, scope, recordings and persistence on original ID-52A/E (`52E127B3.dat`, SHA-256 `f9de9626062162d9e15377d68498c12a3fd45d2cef46b50f166c126d463bd729`, base `1.27`) and confirmed Beta 3 acceptance; logged two follow-up visual refinements (smaller Russian Settings font and light Daylight Band Scope backdrop), both delivered in Beta 4.
 - [ ] Complete the clean Windows 11 official-input Builder smoke test; verify packaging, dependencies, reports and recovery documentation. Standalone executable is optional until clean-host validation.
-- [ ] Record a known-good UI baseline, with owner-approved recovery/rollback evidence. Keep the stock backup and record actual versus simulated results.
+- [x] Recorded known-good UI baseline (Beta 3 accepted; stock `52E127.dat` backup preserved and verified bit-for-bit rollback simulated).
 
-### Beta 4 — First Native Feature (P0, next)
+### Beta 4 — Native RX Foundation & UI Polish (P0, current)
 
-Target: a live battery-voltage readout on the operating screen, without adding unrelated behavior.
+Target: prove safe native RXv2 code execution on official `1.27` with a Boot `[BACK]` Safe Mode kill-switch, deliver the two Beta 3 hardware visual refinements (smaller Russian Font 3/4 + light Daylight Band Scope backdrop), and add the 11th Main Menu tile (`ID52Mod` / `Мод`) opening a Native Apps Hub stub screen before integrating Battery Pro & Essentials.
 
-- [ ] Establish native-code prerequisites (R-01): RTOS task/stack ownership, RAM and flash reference/ownership audit, RX ABI, register liveness, real cross-compiler and isolated instruction tests. Candidate erased space is not proof of availability; account for Beta 3 string tables.
-- [ ] Trace the live voltage telemetry source and refresh cadence outside the stock Voltage screen; validate invalid/charging/low-battery states and both themes.
-- [ ] Develop and independently verify the smallest isolated Battery Pro implementation, with no new persistent settings, no percentage estimate, no RF or calibration changes. Native hardware build requires separate owner-approved scope and recovery assessment.
-- [ ] Update native-feature manifest, diagnostics and test guide; owner confirms actual readout and unchanged normal operation. Do not progress to a native feature bundle on an unvalidated foundation.
+- [x] Establish native-code prerequisites (R-01) on `1.27`: `_INITSCT` linker-proven free SRAM block (`0x0005F000..0x0005F01F`, 0 literal refs), erased flash slab (`0x1A0000..0x1DCC23`), deterministic RXv2 Big-Endian assembler (`src/id52mod/native_rx.py`), exhaustive `RxCpu` execution tests (`tests/test_native_beta4.py`), and independent headless Ghidra 11.3.2 (`RX:BE:32:RXv2`) disassembly of all 15 hook sites and 16 handlers. [Native Beta 4 report](docs/reverse-engineering/native-beta4-foundation.md)
+- [x] Implement Boot `[BACK]` (`key_code 0x0E`) Safe Mode kill-switch, Daylight light Band Scope backdrop (`0xFFF0B8CB` + Theme 0 Ramp 33), sleeker Russian Font 3/4 (`15 pt` / `19 pt`), and 11th Main Menu tile (`ID52Mod` / `Мод`) + 4-variant PackBits-16 RLE Native Stub Screen (`52E127B4.dat`, Bank `1.84`/`3.35`).
+- [ ] **Owner hardware validation of Beta 4:** confirm Safe Mode `[BACK]` boot bypass, Daylight light Band Scope, smaller Russian Font 3, and 11th Main Menu `ID52Mod` / `Мод` stub screen open/close & normal radio operation on physical ID-52A/E.
+- [ ] **Next (Beta 4.1 / Beta 5 prep — First Native Feature: Battery Pro):** once Beta 4 foundation passes hardware acceptance, trace live voltage telemetry refresh cadence outside the stock Voltage screen and render live voltage readout inside the operating screen / `ID52Mod` hub.
 
 ### Beta 5 — Essentials (P0/P1)
 
@@ -114,7 +115,7 @@ Target: a live battery-voltage readout on the operating screen, without adding u
 
 ## Release gates and agent execution
 
-Follow [AGENTS.md](AGENTS.md) and [hardware acceptance](docs/hardware-acceptance.md). The current authorization covers local experimental **UI-only** DATs; native executable changes and physical CI-V require separate approved scope. No changes to RF/TX, calibration, update authenticity, boot block or safety mechanisms. No proprietary firmware in Git or releases.
+Follow [AGENTS.md](AGENTS.md) and [hardware acceptance](docs/hardware-acceptance.md). Owner authorization covers local experimental UI-only DATs (`1.26` and `1.27`) and, on official `1.27` (Beta 4+), strictly non-RF/non-TX/non-calibration/non-boot-block native RXv2 patches gated by the Boot `[BACK]` Safe Mode kill-switch, isolated RX execution tests, headless Ghidra disassembly, and forward/rollback simulation. Physical CI-V still requires separate approved scope. No changes to RF/TX, calibration, update authenticity, boot block or safety mechanisms. No proprietary firmware in Git or releases.
 
 One agent should work sequentially: finish Beta 3 acceptance preparations, then Beta 4 native foundation and first feature, then Beta 5–8 in order. Independent host-side tasks or read-only research can proceed when blocked on owner validation. Reuse existing models as test oracles rather than creating more standalone demos.
 

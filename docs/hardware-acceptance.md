@@ -1,7 +1,7 @@
 # UI-07 — Hardware Acceptance Gate & Recovery Plan
 
-> **Current Status:** **EXPERIMENTAL LOCAL UI-ONLY BETA ENABLED (OWNER RISK).**  
-> Source, tests, documentation, and derived manifests live in Git; official firmware and locally built beta `.dat` images stay strictly in ignored `work/` (never committed to Git or PRs). Flashing modified firmware onto a physical transceiver is solely at the hardware owner's risk after reviewing Section 1 below.
+> **Current Status:** **EXPERIMENTAL LOCAL BETA 4 (1.27 UI + SAFE-MODE-GATED NATIVE RX FOUNDATION — OWNER RISK).**  
+> Source, tests, documentation, and derived manifests live in Git; official firmware and locally built beta `.dat` images stay strictly in ignored `work/` (never committed to Git or PRs). Flashing modified firmware onto a physical transceiver is solely at the hardware owner's risk after reviewing Section 1 below. UI-only builds (`tools/id52_pack_beta.py` without `--native-beta4`) remain compatible with both `1.26` and `1.27`.
 
 ---
 
@@ -12,13 +12,15 @@ Before any physical original **Icom ID-52A / ID-52E** (not ID-52 PLUS) is tested
 1. **No owner-accessible SD/USB rescue bootloader:** Headless disassembly of the resident 8 KiB boot block (`0xffffe000`–`0xffffffff` across official 1.25, 1.26, and 1.27) confirms that the Main CPU boot block performs only normal application jump (`0xffffe2ed -> 0xffe00430`) and power-loss resume of an interrupted staging-bank commit (`0xffc00000 -> 0xffe00000`). There is **no** hidden key-combination SD/USB firmware recovery loader in `0xffffe000`–`0xffffffff`.
 2. **Official vendor repair route:** The original ID-52A/E Advanced Manual (printed page **16-4**, PDF page **252**) states that a power interruption or corrupted update renders the transceiver inoperable and requires **out-of-warranty Icom distributor service repair**.
 3. **Update integrity boundary:** On the Main CPU update path, `52E127.dat` uses per-component unkeyed MD5 checks (`0xffe72cbe`/`0xffe72ce1`/`0xffe72d59`) and static header/trailer constants (`38 67` at `0xffe034b4`) rather than a public-key signature on `component1`/`component4`. This increases responsibility on the owner: a malformed patch or interrupted flash will not be caught by a recovery menu after boot.
-4. **Scope guarantee of ID52Mod UI beta builds (`tools/id52_pack_beta.py`):**
+4. **Scope guarantee of ID52Mod beta builds (`tools/id52_pack_beta.py`):**
    - `component2.bin` (Sub CPU ARM Cortex-M0+ STM32L0xx) and `component3.bin` (TI TMS320C55x DSP) are preserved **verbatim** as stock stored blocks and skipped during flashing (`dirty[1] = 0`, `dirty[2] = 0`).
-   - All executable code in `component1.bin`, RF/TX limits, calibration (`Adj:`), diode-matrix handling (`Mat:`), squelch/audio DSP, EEPROM/ICF compatibility strings (`0xffe033f4`, `0xffe53291`, `0xffe53d3e`), minimum-version floor (`0xffe00009` = `"3.31    "`), edition tag (`0xffe00012` = `"CTCSS AGC\0"`), and the entire resident 8 KiB boot block (`0xffffe000`–`0xffffffff`) are **byte-for-byte untouched**.
-   - The **only** bytes modified outside the `3,677` verified UI spans (which include the isolated 48-byte `English / Russian` Display & System Language option table at `0x18fe00`, the `34.2 KiB` relocated Russian UI string pool at `0x190000` covering all `1,305` unique UI strings / `2,636` data pointers, and the Opening Picture logo `img 414`, leaving `SPEECH Language` at `0x2bdac` and Japanese IME tables untouched) are the coordinated Bank-0 and Bank-1 version-marker locations required so the stock updater flashes both Bank 0 and Bank 1 without triggering a post-boot version warning or display blanking:
-     - **Bank 0 (`1.80` → `1.81` Beta 1, `1.82` Beta 2, `1.83` Beta 3):** DAT header Field 4 (`0x1c..0x23`), `component4.bin` Bank-0 marker (`0x01fff0..0x01ffff`), `component1.bin` `post_boot_version_audit` marker (`0x054460..0x05446f`), and `component1.bin` `0xfff2b921` display-renderer marker (`0x05b5e8..0x05b5f7`). Because `dirty[3] = 1`, `verify_dat_md5s` (`0xffeacc3f`) also pre-verifies Component 4's full MD5 **before** starting any flash erase.
-     - **Bank 1 (`3.31` → `3.32` Beta 1, `3.33` Beta 2, `3.34` Beta 3):** DAT header Field 5 (`0x24..0x2b`), `component4.bin` Bank-1 marker (`0xeffff0..0xefffff`), and `component1.bin` `post_boot_version_audit` marker (`0x05444f..0x05445e`).
-   - **Essentials QOL (#29–#34) scope note:** All six Essentials features remain strictly offline prototypes and are **not** included in UI-only beta builds (`0` executable code changes). See [docs/essentials-status.md](essentials-status.md) for the full feature status matrix and native prerequisite audit.
+   - All RF/TX limits, calibration (`Adj:`), diode-matrix handling (`Mat:`), squelch/audio DSP, EEPROM/ICF compatibility strings (`0xffe033f4`, `0xffe53291`, `0xffe53d3e`), minimum-version floor (`0xffe00009` = `"3.31    "`), edition tag (`0xffe00012` = `"CTCSS AGC\0"`), and the entire resident 8 KiB boot block (`0xffffe000`–`0xffffffff`) are **byte-for-byte untouched**.
+   - **UI-only builds (default, `1.26` and `1.27`):** `0` executable code changes; only the verified UI spans (`3,678` edits including Theme 0 Ramp 33 for Daylight Band Scope edge labels, the isolated 48-byte `English / Russian` option table at `0x18fe00`, the `34.2 KiB` relocated Russian UI string pool at `0x190000`, and Opening Picture `img 414`) plus coordinated Bank-0/Bank-1 version markers are modified.
+   - **Native Beta 4 builds (`--native-beta4`, strictly `1.27` only):** adds 15 verified non-RF/non-TX UI/system hook sites (`BSR.A`/`BRA.A` into `900 bytes` of RXv2 `.text` at `0xFFFA0000` + `244,772 bytes` of `.rodata` / Tile 11 / PackBits-16 RLE stub screens at `0xFFFA1000..0xFFFDCC23`), gated by the **Boot `[BACK]` Safe Mode kill-switch** (`0x0005F004`) so pressing/holding `[BACK]` at power-on bypasses 100% of custom native hooks back to pure stock code. See [native-beta4-foundation.md](reverse-engineering/native-beta4-foundation.md).
+   - **Bank-0 & Bank-1 version markers:**
+     - **Bank 0 (`1.80` → `1.81` Beta 1, `1.82` Beta 2, `1.83` Beta 3, `1.84` Beta 4):** DAT header Field 4 (`0x1c..0x23`), `component4.bin` Bank-0 marker (`0x01fff0..0x01ffff`), `component1.bin` `post_boot_version_audit` marker (`0x054460..0x05446f`), and `component1.bin` `0xfff2b921` display-renderer marker (`0x05b5e8..0x05b5f7`).
+     - **Bank 1 (`3.31` → `3.32` Beta 1, `3.33` Beta 2, `3.34` Beta 3, `3.35` Beta 4):** DAT header Field 5 (`0x24..0x2b`), `component4.bin` Bank-1 marker (`0xeffff0..0xefffff`), and `component1.bin` `post_boot_version_audit` marker (`0x05444f..0x05445e`).
+   - **Essentials QOL (#29–#34) scope note:** Battery Pro, Quick Menu Pro, S-Meter Pro, Instant Replay Lite, Custom Keys, and Radio Profiles remain offline prototypes pending Beta 4 native foundation hardware acceptance. See [docs/essentials-status.md](essentials-status.md).
 
 ---
 
@@ -34,19 +36,20 @@ All offline readiness prerequisites are implemented and verified:
 
 ### Local build command (output stays in ignored `work/beta/`)
 
-Beta 3 (`52E127B3.dat`) bumps Bank 0 to `1.83` and Bank 1 to `3.34` so it upgrades cleanly over **stock `1.27` (`1.80`/`3.31`), Beta 1 (`1.81`/`3.32`), or Beta 2 (`1.82`/`3.33`)** in a single flash while keeping direct bit-for-bit rollback to unmodified stock `52E127.dat`:
+Beta 4 (`52E127B4.dat`) bumps Bank 0 to `1.84` and Bank 1 to `3.35` so it upgrades cleanly over **stock `1.27` (`1.80`/`3.31`), Beta 1 (`1.81`/`3.32`), Beta 2 (`1.82`/`3.33`), or Beta 3 (`1.83`/`3.34`)** in a single flash while keeping direct bit-for-bit rollback to unmodified stock `52E127.dat`:
 
 ```sh
-python3 tools/id52_pack_beta.py work/input/52E127.dat work/beta/52E127B3.dat \
+python3 tools/id52_pack_beta.py work/input/52E127.dat work/beta/52E127B4.dat \
   --font work/assets/Inter-SemiBold.otf \
   --profile current \
-  --bank0-version 1.83 \
-  --bank1-version 3.34 \
-  --beta-label "beta 3" \
+  --bank0-version 1.84 \
+  --bank1-version 3.35 \
+  --beta-label "beta 4" \
+  --native-beta4 \
   --accept-hardware-risk
 
 # Independently verify round-trip unpack of the generated beta DAT:
-python3 tools/id52_unpack.py work/beta/52E127B3.dat work/beta/unpacked_b3
+python3 tools/id52_unpack.py work/beta/52E127B4.dat work/beta/unpacked_b4
 ```
 
 ### Observed hardware test log
@@ -55,7 +58,8 @@ python3 tools/id52_unpack.py work/beta/52E127B3.dat work/beta/unpacked_b3
 |---|---|---|---|---|
 | **Beta 1** (`52E127B1.dat`) | 2026-12-06 | `1.81` / `3.32` | **Booted on physical ID-52**; UI-07 acceptance failed with defects logged in [Issue #48](https://github.com/grayhex/ID52Mod/issues/48) | First on-device boot confirmed; exposed half-height selected row stripe, stock cyan/blue selected icon boxes & text ramps, and confusing `Japanese`-labeled two-step language switch. |
 | **Beta 2** (`52E127B2.dat`) | 2026-12-06 | `1.82` / `3.33` | **Booted on physical ID-52; Russian switching confirmed** | Confirmed `English / Russian` selector & selected rows; prompted [Issue #50](https://github.com/grayhex/ID52Mod/issues/50) for full menu translation, updated mockups, and splash version banner. |
-| **Beta 3** (`52E127B3.dat`) | 2026-12-06 | `1.83` / `3.34` | **Offline verified (`10/10` UI-06 gates + `Beta 2 -> Beta 3` upgrade & stock rollback simulation); pending owner hardware re-test** | Delivers 10 redesigned rich Main Menu icons (incl. custom `Память`), redesigned Operating Screen & Band Scope, dynamic Opening Picture version banner (`1.27 mod by grayhex beta 3`), and complete 1,305-string Russian localization (`0` untranslated Japanese UI strings). |
+| **Beta 3** (`52E127B3.dat`) | 2026-12-07 | `1.83` / `3.34` | **ACCEPTED on physical ID-52A/E by owner** (`SHA-256 f9de9626...`) | Confirmed 10 redesigned Main Menu icons, operating screen, splash banner (`1.27 mod by grayhex beta 3`), and complete 1,305-string Russian UI. Owner logged two visual polish requests (smaller Russian Settings font & light Daylight Band Scope backdrop). |
+| **Beta 4** (`52E127B4.dat`) | 2026-12-07 | `1.84` / `3.35` | **Offline verified (`RxCpu` + Ghidra 11.3.2 disassembly + `Beta 3 -> Beta 4` upgrade & stock rollback simulation); pending owner hardware test** | Delivers sleeker Russian Font 3/4 (`15 pt`/`19 pt`), Daylight light Band Scope backdrop (`0xFFF0B8CB` + Ramp 33), Boot `[BACK]` Safe Mode kill-switch, and 11th Main Menu `ID52Mod` / `Мод` tile + Native Stub Screen (`1.27` only). |
 
 ---
 
@@ -129,14 +133,31 @@ Confirm zero regression on untouched subsystems (components 2 & 3 and all RF/DSP
 2. **Transmit (into 50 Ω dummy load):** FM & DV PTT key-up, power levels (`SLO`/`LOW1`/`LOW2`/`MID`/`HIGH`), audio modulation, and TX timer/safety behavior.
 3. **Peripherals:** GPS cold/warm fix and logging, microSD read/write, Bluetooth audio/data, and USB serial/CI-V communication.
 
+### Phase F — Beta 4 Native RX Foundation, Safe Mode & Visual Polish Checks (1.27 only)
+1. **Normal boot & splash:** Power on normally (do NOT press `[BACK]` as your first key); confirm splash reads `1.27 mod by grayhex beta 4`.
+2. **Sleeker Russian Settings typography:** Switch to Russian (`SET -> Display -> System Language -> Russian`, `Display Language -> Russian`) and inspect `SET` menus — confirm Cyrillic Font 3 (`15 pt`) is sleeker, cleaner, and has zero right-edge clipping.
+3. **Daylight light Band Scope backdrop:** Switch to **White** (`Daylight / Teal`) theme and open Band Scope (31-bin & 41-bin + Waterfall). Confirm the waterfall background and bar gaps are **light** (`#FFFFFF` / `#F4F7F5`), edge frequency labels (`145.350`/`145.650`) are **dark on light**, and signal bars/waterfall traces stay **dark teal/navy/crimson**. Switch to **Black** (`Night / Amber`) and confirm the dark obsidian/amber waterfall remains crisp.
+4. **11th Main Menu tile (`ID52Mod` / `Мод`) & Native Stub Screen:**
+   - Press `MENU` -> navigate to Page 2 (down from row 3 or left/right wrap) and confirm the 11th glossy 3D microchip tile **`ID52Mod`** (English) / **`Мод`** (Russian) appears next to `SET` (`Настройки`) in both Daylight and Night themes.
+   - Verify all 4 directions (`UP`, `DOWN`, `LEFT`, `RIGHT`) move cleanly across all 11 tiles without glitches.
+   - Press **`ENT`** on `ID52Mod` / `Мод`: confirm the full-screen 320×280 **Native Apps Hub** stub screen opens cleanly in the active theme & language (`NATIVE RX CODE: ACTIVE` / `НАТИВНЫЙ КОД RX: АКТИВЕН`).
+   - Verify arrow keys do not corrupt the stub screen while open; press **`BACK`** (or **`ENT`**) and confirm clean full repaint back to the 3×3 Main Menu; press **`MENU`** to close menus cleanly.
+5. **Boot `[BACK]` Safe Mode kill-switch:**
+   - Power off the radio completely.
+   - Power on normally, and as the **very first key press after boot** (once the operating screen appears, or held briefly as boot completes), press **`[BACK]`** (`key_code 0x0E`).
+   - Press `MENU` and confirm the Main Menu shows **only the 10 stock items** (no 11th `ID52Mod` / `Мод` tile — proving all native RX hooks bypassed cleanly to stock!).
+   - Confirm `MENU -> SET -> SD Card -> Firmware Update` opens normally in Safe Mode.
+   - Power cycle normally (press any key other than `[BACK]` first, e.g. `MENU`) and confirm Normal Mode (`ID52Mod` / `Мод` tile + Daylight light Band Scope) returns immediately.
+
 ---
 
 ## 4. Abort & rollback procedure
 
-If **any** check in Phases A–E shows visual corruption, clipped critical status, unexpected reboot, or erratic behavior:
+If **any** check in Phases A–F shows visual corruption, clipped critical status, unexpected reboot, or erratic behavior:
 
 1. **Do not** attempt repeated power cycles during an update or write operations.
-2. Insert the prepared microSD card containing the unmodified official Icom `52E127.dat` (or `52E126.dat`).
+2. **If a native Beta 4 hook behaves unexpectedly:** power cycle and press **`[BACK]`** as the first key after boot to engage **Safe Mode** (100% pure stock code execution), then proceed directly to `MENU -> SET -> SD Card -> Firmware Update`.
+3. Insert the prepared microSD card containing the unmodified official Icom `52E127.dat` (or `52E126.dat`).
 3. **Note on rolling back Bank 1 (`component4.bin`):** If a beta build bumped header Field 5 above `"3.31    "` (e.g., to `"3.32    "` to force Bank 1 flashing), verify that official `52E127.dat` (`Field 5 = "3.31    "`) is **not** rejected by `check_min_version` (`0xffeacbd3`, which requires `incoming[0x24..0x2b] >= installed[0x09..0x10]` — keep `comp1[0x09..0x10]` at `"3.31    "` or verify downgrade eligibility offline before ever testing a bumped Field 5!).
 4. Run the standard `MENU -> SET -> SD Card -> Firmware Update` procedure on full battery + external DC power to restore 100% factory firmware.
 5. Reload the owner's saved `.icf` settings backup (`SET -> SD Card -> Load Setting`) and log the observed failure mode (exact screen, theme, language, and firmware release) in `docs/RESEARCH_LOG.md` before any further attempt.
