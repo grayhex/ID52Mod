@@ -2,7 +2,7 @@
 
 Custom firmware and companion tools for the **original Icom ID-52A / ID-52E** (not PLUS), based on official firmware 1.26 and 1.27.
 
-**Current milestone: Beta 5 — Interactive Essentials Icon Submenu, Native S-Meter Pro, Battery Pro Controls, Light/Dark FM Radio Mode with Live Red Needle & User-Facing README (1.27).** Baseline: **Beta 3** ([PR #51](https://github.com/grayhex/ID52Mod/pull/51)), **Beta 4**, **Beta 4.5** (`[SQL]` Safe Mode), and **Beta 4.9** (`52E12749.dat`, live `8.0V` Battery Pro + unclipped `102.5 MHz` FM Radio) have all been verified on physical original ID-52A/E hardware. **Beta 5** (`52E12750.dat`, Bank `1.87`/`3.38`) delivers the 2×2 **Essentials Icon Submenu** inside the 11th Main Menu (`Battery Pro`, `S-Meter Pro`, `FM Radio Pro`, `Scope & Display`) in 2 languages × 2 themes, working native **S-Meter Pro** dual-VFO peak-hold, **FM Radio Mode** entry inversion (`FM Radio ON` stays stock) with a light Daylight console and exact-Hz interactive red moving needle, and user-facing `README.md` + `README.ru.md`. UI-only builds retain `1.26` and `1.27` compatibility.
+**Current milestone: Beta 5 — Interactive Essentials Icon Submenu, Native S-Meter Pro, Battery Pro Controls, Light/Dark FM Radio Mode with Live Red Needle & User-Facing README (1.27).** Baseline: **Beta 3** ([PR #51](https://github.com/grayhex/ID52Mod/pull/51)), **Beta 4**, **Beta 4.5** (`[SQL]` Safe Mode), and **Beta 4.9** (`52E12749.dat`, live `8.0V` Battery Pro + unclipped `102.5 MHz` FM Radio) have all been verified on physical original ID-52A/E hardware. **Beta 5 Final** (`52E12750.dat`, Bank `1.89`/`3.40`, [PR #56](https://github.com/grayhex/ID52Mod/pull/56)) delivers scrollable Main Menu / ID52Mod Essentials lists, QUICK theme switching, unified language setting, clean channel editor, native Battery Pro, S-Meter Pro, Radio Profiles and retro FM Radio Mode. The final build is offline verified; full owner hardware acceptance remains pending. UI-only builds retain `1.26` and `1.27` compatibility.
 
 ## Delivered work
 
@@ -18,7 +18,7 @@ Detailed evidence, offsets, commands and test results belong in the [research lo
 | Hardware planning (UI-07, #39) | Recovery limits and acceptance protocol documented; first UI beta boot reported by owner. Full hardware qualification is not complete. |
 | Native development foundation (#39) | RX instruction verifier, ABI, candidate RAM/flash audit, isolated routine tests, pinned compiler target (host compiler installation still optional/unverified). [Toolkit](docs/reverse-engineering/native-dev-toolkit.md) |
 | Virtual Lab (#39) | Interactive event/state simulator combining Essentials and Scanner Pro models; deterministic replay and tests. Not full CPU/peripheral emulation. [Lab](docs/virtual-lab.md) |
-| Essentials (#29–#34) | Six RE traces, Python prototypes and previews: Quick Menu Pro, Battery Pro (voltage only), S-Meter Pro, Instant Replay Lite, Custom Keys, Radio Profiles. **None integrated into the radio's executable code yet.** [Status audit](docs/essentials-status.md) |
+| Essentials (#29–#34) | Six RE traces, Python prototypes and previews: Quick Menu Pro, Battery Pro (voltage only), S-Meter Pro, Instant Replay Lite, Custom Keys, Radio Profiles. **Beta 5 Final includes native Battery Pro, S-Meter Pro, Radio Profiles and QUICK theme switching;** full Quick Menu Pro, Custom Keys and Instant Replay Lite remain planned. Individual hardware acceptance is recorded separately from offline verification. [Historical status audit](docs/essentials-status.md), [PR #56](https://github.com/grayhex/ID52Mod/pull/56) |
 | Companion scanner tools (ST-01–ST-07) | Host-side CSV/NMEA/WAV import/export, RF Activity Center, ChannelBook, RX profiles, location planning, Discovery/Replay review, AF Scope, spectrogram, CTCSS analysis and CI-V telemetry tools. [Companion guide](docs/companion-tools.md) |
 | Studio Live (ST-06 / #39) | Read-only serial transport, query validation, local dashboard and CSV benchmark implemented/tested with mocks. Physical serial access remains gated; real timing and SUB attribution are unverified. [Studio Live](docs/studio-live.md) |
 | Scanner Pro (SC-01–SC-03) | IC-R15 donor comparison and ID-52 scan primitives traced; RF Event Log/Discovery and Smart Scan/Quick Groups modeled offline. No native scanner runtime integration. [SC-01](docs/reverse-engineering/sc01-donor-comparison.md), [SC-02](docs/reverse-engineering/sc02-rf-event-log.md), [SC-03](docs/reverse-engineering/sc03-smart-scan.md) |
@@ -47,10 +47,11 @@ Each beta inherits previously accepted features. The numbers below are planned m
 | Beta 3 | Complete and validate Modern UI |
 | Beta 4 | First native feature: Battery Pro |
 | Beta 5 | Essentials: Quick Menu, S-Meter and everyday controls |
-| Beta 6 | Scanner Pro Alpha: RF Log and Discovery |
-| Beta 7 | Scanner Pro Beta: Smart Scan, Quick Groups, Spectrum and Replay |
-| Beta 8 | Advanced scanner: GPS groups, extended catalog feasibility and signal tools |
-| v1.0 | First stable Modern UI + Essentials + validated Scanner Pro release |
+| Beta 6 | Scanner Pro Alpha: RF Log, Discovery, dedicated Scan screen, Quick Save and contextual QUICK |
+| Beta 7 | Scanner Pro Beta: Smart Scan, Quick Groups, Spectrum, Replay, Channel Browser and Frequency Editor |
+| Beta 8 | Advanced scanner: GPS groups, catalog feasibility, signal tools and Monitor UI |
+| Beta 9 | Everyday UX: shortcuts, display layouts, settings, diagnostics and final polish |
+| v1.0 RC / v1.0 | Hardware qualification, Web Installer and stable Modern UI + Essentials + validated Scanner Pro |
 | v1.1+ | Advanced features and research-led extensions |
 
 ### Beta 3 — Modern UI acceptance (P0, accepted 2026-12-07)
@@ -80,30 +81,70 @@ Target: deliver working native **Battery Pro** (`1.27`), the finished retro anal
 
 ### Beta 6 — Scanner Pro Alpha (P1)
 
+**UX objective:** find a signal → hold → inspect → save → resume, without navigating through unrelated settings.
+
 - [ ] **Scan Engine RE / benchmark:** trace the real scan scheduler, state transitions, squelch/RX event origin, active receiver attribution, priority, skip, hold/resume and existing recorder notification path. Measure stock channel/VFO scanning throughput, settling, Dual Watch and SD recording impact in a controlled owner-run receive-only test.
 - [ ] **RF Event Log / Discovery (SC-02):** integrate confirmed RX events and bounded records, known/unknown channel classification, hit count, duration, peak relative level and optional recording association. Start with stock logger reuse where feasible; prove memory and asynchronous SD-worker ownership before adding buffers or writes. Handle overflow, absent/full SD, power cycle and ambiguous metadata.
 - [ ] Provide a native session summary and export usable by ID52 Studio. Validate against controlled reference signals and baseline scan/audio timing; do not claim non-blocking I/O from a Python simulation.
 
+**UI/UX deliverables**
+
+- [ ] **UX-01 — Dedicated Scan Screen (P0):** show active receiver, scan group/range, current frequency/channel, mode, relative signal level, SCAN/HOLD state, pause reason/countdown where verified, RX duration and session hits. Provide context-sensitive Hold, Resume, Skip and Save actions using physical controls and stock handlers. Preserve the active signal when entering the screen; clearly distinguish stopping from pausing.
+- [ ] **UX-02 — Quick Save Channel (P0):** one QUICK action from VFO, held scan or Discovery opens a compact name/group/free-slot dialog. Reuse the stock memory-write and editor paths, show duplicate candidates, require explicit confirmation before overwriting, and return to the previous operating context. Preserve existing memory format and all TX/protected fields; no automatic transmit-channel creation.
+- [ ] **UX-03 — Smart Quick Menu (P0):** extend the existing theme-switch hook into a compact context-aware menu for VFO/MR/DR/Scan. Prioritize Save, Hold/Resume, Skip, recent RX and relevant stock settings; show only applicable, genuinely implemented actions and retain access to stock items. Fixed order first; editable favorites later.
+- [ ] **UX-04 — Discovery / Recent Activity (P1):** chronological and aggregated lists with timestamp, frequency, receiver, mode, hit count, duration and relative peak. Show known/unknown status, provide explicit select/hold and Quick Save actions, and expose Replay only when a completed recording can be associated reliably. Reuse SC-02 data rather than creating a second logger.
+
 ### Beta 7 — Scanner Pro Beta (P1)
+
+**UX objective:** make browsing, tuning, organizing and replaying channels fast and predictable.
 
 - [ ] **Smart Scan / Quick Groups (SC-03):** named linked groups, favorites, temporary avoids, existing persistent skip, hold/resume presets using stock scheduler and settings APIs. Preserve priority and validated channel limits.
 - [ ] **Spectrum Pro (SC-06):** channel-name overlays, peak markers and recent-level history on traced 31/41-bin scope geometry. Validate actual sample data, clipping, refresh budget and no scan slowdown; no wider bandwidth or SDR claims.
 - [ ] **Instant Replay Lite (SC-05 / #32):** shortcut to last completed recording through the stock player, safe return, recording/SD conflict handling. Defer a rolling audio buffer until audio access and concurrent playback are proven.
 - [ ] Validate feature combinations, real menu access, scan speed and long-running recording/scan sessions on hardware.
 
+**UI/UX deliverables**
+
+- [ ] **UX-05 — Channel Browser Pro (P1):** unified memory browser with name/frequency/mode/group, search, band and mode filters, favorites and recent activity. Read existing memory first; add explicit edits only through validated stock handlers. Remember selection when returning from channel details.
+- [ ] **UX-06 — Frequency Editor (P1):** digit-by-digit frequency entry via D-pad and dial, clear cursor and units, step/range validation, cancel without changing VFO, and explicit receive-frequency confirmation. No physical numeric keypad or touchscreen assumptions; preserve stock tuning and TX restrictions.
+- [ ] **UX-07 — Tone & Squelch Panel (P1):** consolidate verified stock CTCSS/DTCS display, receive tone/squelch controls and existing tone-search action in one panel reachable from QUICK. Show active VFO and current state; preserve stock RF/TX semantics and do not alter transmit tone, calibration or protected behavior.
+- [ ] **UX-08 — Scan Group & Replay UX (P1):** quick group/favorite selection, visible avoid expiry, spectrum annotations and a last-completed-recording shortcut integrated with UX-01/04/05. Show recording conflicts, missing SD and unavailable metadata rather than guessing; keep playback and scan return behavior explicit.
+
 ### Beta 8 — Advanced Scanner (P2, conditional)
+
+**UX objective:** support location-aware and extended monitoring without cluttering everyday operation.
 
 - [ ] **GPS Location Scan (SC-04):** verified position events and location-based receive groups with radius, hysteresis, stale/no-fix fallback and manual override.
 - [ ] Investigate SD-backed active channel sets and safe import/selection of larger catalogs; no claim of removing stock memory limits until ownership is established.
 - [ ] **Near Signal Finder (SC-07):** measure relative signal history, sequential sweep latency and missed bursts. Not equivalent to true wideband Close Call; calibrated dBm only if measured.
 - [ ] Evaluate genuine rolling Replay only if RAM, audio access, concurrency and SD performance permit.
 
-### v1.0 — Stable ID52Mod
+**UI/UX deliverables**
+
+- [ ] **UX-09 — Nearby Pro (P2):** improve stock nearby-repeater presentation with distance, direction, mode, frequency and GPS validity/age. Optional compact relative-position radar based on verified coordinates, with manual selection and no external map dependency. Reuse SC-04 and stock repeater data; no automatic TX changes.
+- [ ] **UX-10 — Monitor Layout (P2):** dual-VFO activity overview with relative signal history, last-active receiver, RX duration and hit counters. Reuse validated S-Meter Pro / RF Log sources; avoid implying simultaneous spectrum sampling or calibrated dBm. Provide an immediate return to the normal operating screen.
+- [ ] **UX-11 — RX Diagnostics (P2):** read-only reason/status display for confirmed priority/weather watch, scan pause, squelch, power-save and recording states. Distinguish observed flags from inferred causes; display unknown when evidence is unavailable.
+
+### Beta 9 — Everyday UX & polish (P1/P2)
+
+Keep this milestone focused on ergonomics and stability, not new radio protocols. Smaller items may ship earlier if independently validated; blocked or memory-heavy items move to v1.1+.
+
+- [ ] **UX-12 — Operating Layouts:** optional Operator, Minimal/Large Frequency and Monitor views; dedicated Scanner view from UX-01. Preserve classic layout as a fallback, legible MAIN/SUB and RX/TX status, protected indicators, scope/DR/recording behavior and physical-key navigation. Redesign native layout only where drawing and runtime ownership are verified.
+- [ ] **UX-13 — Navigation & Favorites:** remember last menu/selection during a session, add Favorite Settings, recent frequencies and configurable QUICK shortcuts where storage and callback behavior are validated. Keep a clear route back to the full stock menu.
+- [ ] **UX-14 — Custom Keys & Lock Pro (#33 / SC-08):** offer a small allowlist of non-transmit short/long-press shortcuts with visible assignments, stock reset and predictable cancel/lock behavior. Preserve PTT, SQL/Safe Mode, emergency and protected controls; never weaken stock safety locks.
+- [ ] **UX-15 — Auto Theme & Smart Backlight:** optional RTC-based day/night switching and configurable UI backlight behavior via verified stock display APIs. Preserve manual override, power-save behavior and low-battery constraints.
+- [ ] **UX-16 — Status Bar Manager & System Dashboard:** configurable optional indicators while retaining critical warnings, live module status, version/build, Safe Mode state and supported diagnostics. Add SD Card Info (capacity/free space and recording status where available), clear USB/Bluetooth connection status and actionable stock error messages. No scanning of private recordings or unsupported connection claims.
+- [ ] **UX-17 — Power & Profile UX:** refine Battery Pro and Radio Profiles controls, explain the difference between battery voltage and remaining capacity; estimate runtime only if load/voltage measurements support it. Investigate reported volume restoration surprises using stock settings APIs and safe bounds; no hidden gain or TX modifications.
+- [ ] **UX-18 — Consistency pass:** unify lists, dialogs, confirmations, empty/error states, scrolling, focus, back/cancel semantics, EN/RU terminology, spacing and typography across all new and stock-facing screens. Remove redundant steps; document key shortcuts and actual navigation.
+
+### v1.0 RC / v1.0 — Stable ID52Mod
 
 - [ ] Release the accumulated, hardware-validated subset of Modern UI, Essentials and Scanner Pro. Unverified advanced features stay experimental or disabled.
 - [ ] Document supported 1.26/1.27 inputs and model-specific hardware validation (do not generalize one tested radio to all variants), feature navigation, limitations, settings compatibility and recovery.
 - [ ] Qualify clean installation/update and owner-approved rollback, long-duration stability, both themes/languages, protected controls, stock FM/AM/D-STAR operation and receive/recording performance. No regression in safety-critical behavior.
 - [ ] Publish versioned source/tools, portable Builder, release notes and support/test matrix; never distribute proprietary firmware or generated vendor-derived binaries.
+- [ ] Finish the production BYOF Web Installer on GitHub Pages using the existing release registry, verified patch format and browser PoC (#54). Validate local-only processing and exact reference SHA-256, clear compatibility/error messages, installation/rollback guide and explicit owner approval before publication.
+- [ ] Run an end-to-end usability acceptance pass: frequency entry, find/hold/save/resume, group selection, channel search, replay and theme switching. Verify both themes and languages, physical-key behavior, first-run discoverability and recovery documentation. No placeholder features in the stable build.
 
 ## Companion track (independent of native betas)
 
@@ -122,7 +163,9 @@ Target: deliver working native **Battery Pro** (`1.27`), the finished retro anal
 
 Follow [AGENTS.md](AGENTS.md) and [hardware acceptance](docs/hardware-acceptance.md). Owner authorization covers local experimental UI-only DATs (`1.26` and `1.27`) and, on official `1.27` (Beta 4+), strictly non-RF/non-TX/non-calibration/non-boot-block native RXv2 patches gated by the Boot `[SQL]` Safe Mode kill-switch, isolated RX execution tests, headless Ghidra disassembly, and forward/rollback simulation. Physical CI-V still requires separate approved scope. No changes to RF/TX, calibration, update authenticity, boot block or safety mechanisms. No proprietary firmware in Git or releases.
 
-One agent should work sequentially: finish Beta 3 acceptance preparations, then Beta 4 native foundation and first feature, then Beta 5–8 in order. Independent host-side tasks or read-only research can proceed when blocked on owner validation. Reuse existing models as test oracles rather than creating more standalone demos.
+One agent should work sequentially: confirm Beta 5 Final hardware baseline, then Beta 6–9 in order and v1.0 qualification. Prioritize the core Scanner Pro runtime over cosmetic polish; ship small independently testable UI changes with their underlying functionality. Independent host-side tasks or read-only research can proceed when blocked on owner validation. Reuse existing models as test oracles rather than creating more standalone demos.
+
+**UI/UX acceptance for UX-01–18:** native 320 × 280 RGB565 screens, Daylight Teal/Night Amber and EN/RU, dial/D-pad/ENT/CLR/QUICK navigation (no touch assumptions), explicit state and cancel/back behavior, safe empty/error states, no clipped text or lost focus, no dummy actions. Record actual key sequences and task completion steps before/after, memory/stack/flash budget and redraw latency. Reuse stock handlers where possible and test Safe Mode, return to stock UI and regression of receive/scan/recording performance. Validate on hardware separately from offline previews; defer unsupported controls rather than inventing live data.
 
 For every feature, distinguish **RE complete → offline prototype → native implementation → hardware validated**. Report input hashes, memory/ABI evidence, modified ranges, actual test results and unresolved blockers. Keep the current deterministic build, reversal, regression and rollback checks; record physical results separately from simulations. Use small reviewable PRs and update this roadmap only when the stated gate is met.
 
