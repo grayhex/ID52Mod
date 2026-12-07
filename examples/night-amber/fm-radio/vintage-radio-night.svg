@@ -1,103 +1,83 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 216 116" width="216" height="116">
-  <!-- Night Amber Vintage Tabletop Radio (ID52Mod Beta 4.5) -->
-  <rect width="216" height="116" fill="#000000"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 196 92" width="196" height="92">
+  <!-- Night Amber Warm Gold Vintage Tabletop Radio (ID52Mod Beta 4.9) -->
+  <rect width="196" height="92" fill="#000000"/>
 
   <!-- Left & right tapered feet -->
-  <path d="M27,102 L44,102 L41,111 Q40,113 38,113 L32,113 Q30,113 29,111 Z" fill="#f5a623"/>
-  <path d="M31,103 L40,103 L38.5,109.5 L32.5,109.5 Z" fill="#18130d"/>
-  <path d="M172,102 L189,102 L187,111 Q186,113 184,113 L178,113 Q176,113 175,111 Z" fill="#f5a623"/>
-  <path d="M176,103 L185,103 L183.5,109.5 L177.5,109.5 Z" fill="#18130d"/>
+  <path d="M23,80 L38,80 L36,88 Q35,90 33,90 L28,90 Q26,90 25,88 Z" fill="#f2b238"/>
+  <path d="M26,81.5 L35,81.5 L33.5,87 L27.5,87 Z" fill="#18140d"/>
+  <path d="M158,80 L173,80 L171,88 Q170,90 168,90 L163,90 Q161,90 160,88 Z" fill="#f2b238"/>
+  <path d="M161,81.5 L170,81.5 L168.5,87 L162.5,87 Z" fill="#18140d"/>
 
-  <!-- Outer rounded cabinet silhouette -->
-  <path d="M34,8 Q108,2 182,8 Q200,10 203,28 L206,82 Q207,101 188,103 L28,103 Q9,101 10,82 L13,28 Q16,10 34,8 Z"
-        fill="#f5a623"/>
+  <!-- Outer amber silhouette glow frame -->
+  <path d="M28,5 Q98,1 168,5 Q184,7 186,22 L189,67 Q190,81 174,82 L22,82 Q6,81 7,67 L10,22 Q12,7 28,5 Z"
+        fill="#f5b53d"/>
 
-  <!-- Inner cabinet dark rim -->
-  <path d="M36,12.5 Q108,7 180,12.5 Q195,14 198,29 L201,81 Q202,96.5 186,98 L30,98 Q14,96.5 15,81 L18,29 Q21,14 36,12.5 Z"
-        fill="#14110c"/>
+  <!-- Inner dark mahogany cabinet -->
+  <path d="M30,8.5 Q98,4.8 166,8.5 Q180,10 182,23 L185,66 Q186,77.5 172,78.5 L24,78.5 Q10,77.5 11,66 L14,23 Q16,10 30,8.5 Z"
+        fill="#19140d"/>
 
-  <!-- Inner cabinet frame stroke -->
-  <path d="M37,15.5 Q108,10.5 179,15.5 Q192,17 195,30 L197.5,80 Q198.5,93.5 185,95 L31,95 Q17.5,93.5 18.5,80 L21,30 Q24,17 37,15.5 Z"
-        fill="#1b160e" stroke="#f5a623" stroke-width="2.2"/>
+  <!-- Inner gold trim frame -->
+  <path d="M31,11.5 Q98,8 165,11.5 Q177,13 179,24 L181.5,65 Q182.5,74.5 170,75.5 L26,75.5 Q13.5,74.5 14.5,65 L17,24 Q19,13 31,11.5 Z"
+        fill="#221b11" stroke="#c88d26" stroke-width="1.3"/>
 
-  <!-- Speaker grille background box -->
-  <path d="M37,20 Q108,16 179,20 Q188,21 190,30 L192,58 L24,58 L26,30 Q28,21 37,20 Z"
-        fill="#120f0b" stroke="#f5a623" stroke-width="1.8"/>
+  <!-- Speaker grille backlit amber panel -->
+  <path d="M31,15 Q98,12 165,15 Q173,16 175,24 L177,46 L19,46 L21,24 Q23,16 31,15 Z"
+        fill="#e5a230" stroke="#18140d" stroke-width="1.2"/>
 
-  <!-- Horizontal slatted speaker grille lines -->
-  <g stroke="#e0941d" stroke-width="2.2" stroke-linecap="round">
-    <line x1="33" y1="25" x2="183" y2="25" stroke-dasharray="10 3.5"/>
-    <line x1="29" y1="30" x2="152" y2="30" stroke-dasharray="10 3.5"/>
-    <line x1="176" y1="30" x2="187" y2="30" stroke-dasharray="10 3.5"/>
-    <line x1="28" y1="35" x2="152" y2="35" stroke-dasharray="10 3.5"/>
-    <line x1="176" y1="35" x2="188" y2="35" stroke-dasharray="10 3.5"/>
-    <line x1="27" y1="40" x2="189" y2="40" stroke-dasharray="10 3.5"/>
-    <line x1="27" y1="45" x2="189" y2="45" stroke-dasharray="10 3.5"/>
-    <line x1="27" y1="50" x2="189" y2="50" stroke-dasharray="10 3.5"/>
-    <line x1="27" y1="54.5" x2="189" y2="54.5" stroke-dasharray="10 3.5"/>
+  <!-- Horizontal slatted speaker grille bars -->
+  <g stroke="#18140d" stroke-width="2.1" stroke-linecap="round">
+    <line x1="26" y1="19.5" x2="170" y2="19.5"/>
+    <line x1="23" y1="24" x2="136" y2="24"/>
+    <line x1="164" y1="24" x2="173" y2="24"/>
+    <line x1="22" y1="28.5" x2="136" y2="28.5"/>
+    <line x1="164" y1="28.5" x2="174" y2="28.5"/>
+    <line x1="21" y1="33" x2="175" y2="33"/>
+    <line x1="21" y1="37.5" x2="175" y2="37.5"/>
+    <line x1="21" y1="42" x2="175" y2="42"/>
   </g>
 
-  <!-- Recessed vintage emblem badge in upper-right of grille -->
-  <rect x="155" y="27.5" width="19" height="9.5" rx="2" fill="#f5a623"/>
-  <rect x="157.5" y="30" width="14" height="4.5" rx="1" fill="#14110c"/>
-  <line x1="159.5" y1="32.2" x2="169.5" y2="32.2" stroke="#ffd27a" stroke-width="1.4" stroke-linecap="round"/>
+  <!-- Recessed vintage emblem badge -->
+  <rect x="139" y="21.5" width="22" height="9.5" rx="2" fill="#18140d"/>
+  <rect x="141.5" y="23.8" width="17" height="4.8" rx="1" fill="#ffd26a"/>
+  <line x1="144" y1="26.2" x2="156" y2="26.2" stroke="#18140d" stroke-width="1.3" stroke-linecap="round"/>
 
-  <!-- Lower amber-lit control fascia -->
-  <path d="M23,61 L193,61 L194.5,80 Q195,91 184,92 L32,92 Q21,91 21.5,80 Z"
-        fill="#2a2011" stroke="#f5a623" stroke-width="1.4"/>
+  <!-- Lower dark control fascia -->
+  <path d="M19,48.5 L177,48.5 L178.5,65 Q179,73 169,73.5 L27,73.5 Q17,73 17.5,65 Z"
+        fill="#13100b"/>
 
-  <!-- Left side decorative vent ticks -->
-  <g stroke="#d89020" stroke-width="1.4" stroke-linecap="round">
-    <line x1="25.5" y1="71" x2="32" y2="71"/>
-    <line x1="25.5" y1="75" x2="31.5" y2="75"/>
-    <line x1="25.5" y1="79" x2="32" y2="79"/>
-    <line x1="26" y1="83" x2="33" y2="83"/>
+  <!-- Left illuminated brass rotary knob -->
+  <circle cx="42" cy="60.5" r="10.2" fill="#f5b53d"/>
+  <circle cx="42" cy="60.5" r="8.0" fill="#18140d"/>
+  <circle cx="42" cy="60.5" r="6.2" fill="#ffd26a"/>
+  <circle cx="40.2" cy="58.6" r="1.4" fill="#fff5d2"/>
+
+  <!-- Right illuminated brass rotary knob -->
+  <circle cx="154" cy="60.5" r="10.2" fill="#f5b53d"/>
+  <circle cx="154" cy="60.5" r="8.0" fill="#18140d"/>
+  <circle cx="154" cy="60.5" r="6.2" fill="#ffd26a"/>
+  <circle cx="152.2" cy="58.6" r="1.4" fill="#fff5d2"/>
+
+  <!-- Mini backlit tuning dial -->
+  <rect x="59" y="51.5" width="78" height="14.5" rx="2" fill="#231c12" stroke="#d4952a" stroke-width="0.9"/>
+  <line x1="63" y1="62" x2="133" y2="62" stroke="#f5b841" stroke-width="2" stroke-linecap="round"/>
+  <g stroke="#f0be59" stroke-linecap="round" stroke-width="1">
+    <line x1="68" y1="54.5" x2="68" y2="60"/>
+    <line x1="77" y1="56.5" x2="77" y2="60"/>
+    <line x1="86" y1="54.5" x2="86" y2="60"/>
+    <line x1="95" y1="56.5" x2="95" y2="60"/>
+    <line x1="104" y1="54.5" x2="104" y2="60"/>
+    <line x1="113" y1="56.5" x2="113" y2="60"/>
+    <line x1="122" y1="54.5" x2="122" y2="60"/>
+    <line x1="130" y1="56.5" x2="130" y2="60"/>
   </g>
-  <!-- Right side decorative vent ticks -->
-  <g stroke="#d89020" stroke-width="1.4" stroke-linecap="round">
-    <line x1="184" y1="71" x2="190.5" y2="71"/>
-    <line x1="184.5" y1="75" x2="190.5" y2="75"/>
-    <line x1="184" y1="79" x2="190.5" y2="79"/>
-    <line x1="183" y1="83" x2="190" y2="83"/>
-  </g>
+  <rect x="103" y="53" width="2.4" height="10.5" rx="0.8" fill="#ff7c24"/>
 
-  <!-- Left rotary dial knob -->
-  <circle cx="48" cy="76.5" r="12.5" fill="#f5a623"/>
-  <circle cx="48" cy="76.5" r="10.2" fill="#18130d"/>
-  <circle cx="48" cy="76.5" r="8.2" fill="#ffd27a"/>
-  <circle cx="48" cy="76.5" r="6.2" fill="#2a2011"/>
-  <circle cx="45.8" cy="74.2" r="1.4" fill="#ffe6a8"/>
-
-  <!-- Right rotary dial knob -->
-  <circle cx="168" cy="76.5" r="12.5" fill="#f5a623"/>
-  <circle cx="168" cy="76.5" r="10.2" fill="#18130d"/>
-  <circle cx="168" cy="76.5" r="8.2" fill="#ffd27a"/>
-  <circle cx="168" cy="76.5" r="6.2" fill="#2a2011"/>
-  <circle cx="165.8" cy="74.2" r="1.4" fill="#ffe6a8"/>
-
-  <!-- Center tuning frequency scale -->
-  <line x1="68" y1="71" x2="148" y2="71" stroke="#ffd27a" stroke-width="1.6" stroke-linecap="round"/>
-  <g stroke="#f5a623" stroke-linecap="round">
-    <line x1="74" y1="65.5" x2="74" y2="75.5" stroke-width="1.6"/>
-    <line x1="82" y1="68" x2="82" y2="73.5" stroke-width="1.3"/>
-    <line x1="90" y1="66" x2="90" y2="75" stroke-width="1.5"/>
-    <line x1="98" y1="68" x2="98" y2="73.5" stroke-width="1.3"/>
-    <line x1="106" y1="65.5" x2="106" y2="75.5" stroke-width="1.6"/>
-    <line x1="114" y1="68" x2="114" y2="73.5" stroke-width="1.3"/>
-    <line x1="122" y1="66" x2="122" y2="75" stroke-width="1.5"/>
-    <line x1="130" y1="68" x2="130" y2="73.5" stroke-width="1.3"/>
-    <line x1="138" y1="65.5" x2="138" y2="75.5" stroke-width="1.6"/>
-    <line x1="145" y1="68" x2="145" y2="73.5" stroke-width="1.3"/>
-  </g>
-  <!-- Tuning needle highlight -->
-  <rect x="112.8" y="64.5" width="2.4" height="12.5" rx="1" fill="#ff5e3a"/>
-
-  <!-- 5 piano preset buttons along bottom -->
-  <g fill="#f5a623" stroke="#18130d" stroke-width="1">
-    <rect x="69" y="81.5" width="14" height="7.5" rx="2"/>
-    <rect x="85" y="81.5" width="14" height="7.5" rx="2"/>
-    <rect x="101" y="81.5" width="14" height="7.5" rx="2"/>
-    <rect x="117" y="81.5" width="14" height="7.5" rx="2"/>
-    <rect x="133" y="81.5" width="14" height="7.5" rx="2"/>
+  <!-- 5 warm amber piano preset keys -->
+  <g fill="#f5bd4b" stroke="#18140d" stroke-width="0.9">
+    <rect x="61" y="68" width="13" height="4.2" rx="1.2"/>
+    <rect x="76" y="68" width="13" height="4.2" rx="1.2"/>
+    <rect x="91" y="68" width="13" height="4.2" rx="1.2"/>
+    <rect x="106" y="68" width="13" height="4.2" rx="1.2"/>
+    <rect x="121" y="68" width="13" height="4.2" rx="1.2"/>
   </g>
 </svg>

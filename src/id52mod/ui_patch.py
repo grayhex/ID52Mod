@@ -42,6 +42,7 @@ WATERFALL_BASE, WATERFALL_COLORS = 0x154F2, 256
 FIELDS = {
     "image": {"kind", "id", "preserve"},
     "glyph": {"kind", "font", "character"},
+    "glyph-width": {"kind", "font", "character"},
     "frequency-glyph": {"kind", "size", "character"},
     "label": {"kind", "id"},
     "language-option-table": {"kind", "id"},
@@ -90,6 +91,33 @@ class Target:
                 raise ValueError(f"{self.label}: replacement changes row padding")
 
 
+@dataclass(frozen=True)
+class GlyphWidthTarget:
+    """Single-byte glyph advance/width field inside a unique GLYPH_RECORD in component 4."""
+
+    offset: int
+    stock_width: int
+    label: str
+    size: int = 1
+    component: str = "component4"
+
+    def audit(self):
+        return {"component": self.component, "offset": self.offset, "size": self.size}
+
+    def encode(self, width):
+        if type(width) is not int or not (1 <= width <= self.stock_width):
+            raise ValueError(f"{self.label}: width {width!r} must be in 1..{self.stock_width}")
+        return bytes([width])
+
+    def validate_bytes(self, before, after):
+        if len(before) != 1 or len(after) != 1 or before == after:
+            raise ValueError(f"{self.label}: expected 1-byte width change")
+        if before[0] != self.stock_width:
+            raise ValueError(f"{self.label}: expected stock width {self.stock_width}, got {before[0]}")
+        if not (1 <= after[0] <= self.stock_width):
+            raise ValueError(f"{self.label}: new width {after[0]} exceeds stock width {self.stock_width}")
+
+
 def index(value, limit, field):
     if type(value) is not int or not 0 <= value < limit:
         raise ValueError(f"{field} must be an integer in 0..{limit - 1}")
@@ -133,6 +161,9 @@ class Layout:
         if kind == "string-pointer":
             if not (FIELDS[kind] <= keys <= (FIELDS[kind] | {"expected_length"})):
                 raise ValueError("Selector must identify a verified UI resource")
+        elif kind == "glyph":
+            if not (FIELDS[kind] <= keys <= (FIELDS[kind] | {"width"})):
+                raise ValueError("Selector must identify a verified UI resource")
         elif keys != FIELDS[kind]:
             raise ValueError("Selector must identify a verified UI resource")
 
@@ -144,7 +175,7 @@ class Layout:
             preserve = tuple(index(word, 65536, "RGB565 word") for word in keys)
             return Target("component4", self.images[image_id], f"Image {image_id}", preserve)
 
-        if kind == "glyph":
+        if kind in ("glyph", "glyph-width"):
             font = index(selector["font"], len(self.fonts), "Font ID")
             char = selector["character"]
             if not isinstance(char, str) or len(char) != 1 or not char.isprintable():
@@ -153,6 +184,14 @@ class Layout:
             raster = glyph.raster if glyph else None
             if raster is None or self.glyph_extents.get(raster.offset) != raster:
                 raise ValueError("Glyph must have a unique, confirmed bitmap extent and packing")
+            if kind == "glyph-width":
+                desc_off = self.fonts[font].descriptor_offset(char)
+                return GlyphWidthTarget(desc_off, raster.width, f"Font {font} glyph {char} width")
+            req_w = selector.get("width")
+            if req_w is not None:
+                if type(req_w) is not int or not (1 <= req_w <= raster.width):
+                    raise ValueError(f"Font {font} glyph {char}: narrowed width {req_w!r} must be 1..{raster.width}")
+                raster = Raster(raster.offset, req_w, raster.height, raster.pixel_format)
             return Target("component4", raster, f"Font {font} glyph {char}")
 
         if kind == "frequency-glyph":

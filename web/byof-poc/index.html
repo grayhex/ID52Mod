@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ID52Mod BYOF Patcher PoC (Issue #54)</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, -apple-system, sans-serif; }
+    body { max-width: 680px; margin: 2rem auto; padding: 0 1rem; background: #101215; color: #ece6da; }
+    h1 { color: #f5a623; font-size: 1.4rem; margin-bottom: 0.25rem; }
+    p.note { color: #a89f90; font-size: 0.9rem; margin-top: 0; }
+    .card { background: #181c22; border: 1px solid #2e343e; border-radius: 10px; padding: 1.1rem; margin: 1rem 0; }
+    label { display: block; font-weight: 600; margin-bottom: 0.35rem; }
+    input[type="file"] { width: 100%; margin-bottom: 0.9rem; }
+    button { background: #f5a623; color: #101215; border: 0; border-radius: 7px; padding: 0.65rem 1.2rem; font-weight: 700; cursor: pointer; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    pre { background: #0c0e11; border: 1px solid #262b33; border-radius: 7px; padding: 0.8rem; font-size: 0.82rem; overflow-x: auto; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>ID52Mod · Local BYOF Patcher PoC</h1>
+  <p class="note">
+    Issue #54 browser proof-of-concept. Runs 100% locally in your browser — no firmware file is ever uploaded.
+    Requires your own official Icom <code>52E127.dat</code> (or <code>52E126.dat</code>) and a zero-proprietary <code>.id52patch</code> file.
+  </p>
+
+  <div class="card">
+    <label for="stockFile">1. Official Stock Firmware (.dat)</label>
+    <input id="stockFile" type="file" accept=".dat" />
+
+    <label for="patchFile">2. ID52Mod BYOF Patch (.id52patch)</label>
+    <input id="patchFile" type="file" accept=".id52patch" />
+
+    <button id="runBtn" disabled>Apply Patch &amp; Verify SHA-256</button>
+    <button id="dlBtn" disabled style="margin-left: 0.5rem;">Download Patched .dat</button>
+  </div>
+
+  <pre id="log">Select both files to begin.</pre>
+
+  <script type="module">
+    import { applyId52Patch } from "./id52_patcher.js";
+
+    const stockEl = document.getElementById("stockFile");
+    const patchEl = document.getElementById("patchFile");
+    const runBtn = document.getElementById("runBtn");
+    const dlBtn = document.getElementById("dlBtn");
+    const logEl = document.getElementById("log");
+
+    let lastBlob = null;
+    let lastFilename = "52E127_MOD.dat";
+
+    const log = (msg) => { logEl.textContent += `\n${msg}`; };
+    const syncReady = () => {
+      runBtn.disabled = !(stockEl.files.length && patchEl.files.length);
+    };
+    stockEl.addEventListener("change", syncReady);
+    patchEl.addEventListener("change", syncReady);
+
+    runBtn.addEventListener("click", async () => {
+      runBtn.disabled = true;
+      dlBtn.disabled = true;
+      lastBlob = null;
+      logEl.textContent = "Starting offline BYOF patch verification...";
+      try {
+        const t0 = performance.now();
+        const [stockBuf, patchBuf] = await Promise.all([
+          stockEl.files[0].arrayBuffer(),
+          patchEl.files[0].arrayBuffer(),
+        ]);
+        const result = await applyId52Patch(stockBuf, patchBuf, log);
+        const dt = ((performance.now() - t0) / 1000).toFixed(2);
+        lastBlob = new Blob([result.outputDat], { type: "application/octet-stream" });
+        const relDigits = (result.header.release || "1.27").replace(".", "");
+        lastFilename = `52E${relDigits}_MOD.dat`;
+        log(`Mod version:   ${result.header.mod_version} (base ${result.header.release})`);
+        log(`Safe Mode key: ${result.header.safe_mode_key || "N/A (UI-only)"}`);
+        log(`Output SHA256: ${result.outputSha256}`);
+        log(`Elapsed time:  ${dt}s — ready to download.`);
+        dlBtn.disabled = false;
+      } catch (err) {
+        log(`ERROR: ${err.message}`);
+      } finally {
+        syncReady();
+      }
+    });
+
+    dlBtn.addEventListener("click", () => {
+      if (!lastBlob) return;
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(lastBlob);
+      a.download = lastFilename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    });
+  </script>
+</body>
+</html>

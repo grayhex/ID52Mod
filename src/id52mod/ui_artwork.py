@@ -120,6 +120,10 @@ def compile_artwork(layout, recipe, directory):
             if set(edit) not in ({"selector", "va"}, {"selector", "va", "length"}):
                 raise ValueError("A string pointer edit requires a target VA")
             yield selector, target.encode(edit["va"], edit.get("length"))
+        elif selector["kind"] == "glyph-width":
+            if set(edit) != {"selector", "width"}:
+                raise ValueError("A glyph-width edit requires an integer width")
+            yield selector, target.encode(edit["width"])
         elif selector["kind"] == "ramp":
             if set(edit) != {"selector", "ink", "paper"}:
                 raise ValueError("A text ramp requires ink and paper colors")

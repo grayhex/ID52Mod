@@ -6,19 +6,19 @@ from id52mod.localization import RUSSIAN
 
 
 ASCII_PRINTABLE = "".join(chr(code) for code in range(0x21, 0x7F))
-# Baseline-locked Inter-SemiBold sizes matched to each stock UI font's
-# cap-height, x-height and descender metrics (verified on ID-52 1.26 and 1.27).
-# Font 0 (34 px gray2) covers Power OFF, Charging, FM/DR headings & large dialogs;
-# Cyrillic cells in stock Fonts 0/3/4 are ~28% wider than ASCII, so RUSSIAN uses a
-# sleeker point size (22.0 pt in Font 0, 14.5 pt in Font 3, 18.5 pt in Font 4).
+# Unified baseline-locked Inter-SemiBold sizes across ASCII and RUSSIAN so mixed
+# English+Russian labels ("Громкость FM-радио", "Связь BEEP и VOL") match seamlessly
+# in cap-height, x-height, baseline and stroke weight.
+# Russian glyphs shrink their GLYPH_RECORD.width in-place (verified dynamic in 0xfff10802)
+# to true proportional Inter advances, eliminating stretched Cyrillic letter spacing.
 UI_FONT_SPECS = (
-    (0, 26.0, 28, ASCII_PRINTABLE),
-    (0, 22.0, 28, RUSSIAN),
-    (2, 14.0, 15, ASCII_PRINTABLE),
-    (3, 18.0, 18, ASCII_PRINTABLE),
-    (3, 14.5, 17, RUSSIAN),
-    (4, 22.0, 23, ASCII_PRINTABLE),
-    (4, 18.5, 22, RUSSIAN),
+    (0, 25.0, 28, ASCII_PRINTABLE, False),
+    (0, 25.0, 28, RUSSIAN, True),
+    (2, 14.0, 15, ASCII_PRINTABLE, False),
+    (3, 16.5, 17, ASCII_PRINTABLE, False),
+    (3, 16.5, 17, RUSSIAN, True),
+    (4, 20.5, 22, ASCII_PRINTABLE, False),
+    (4, 20.5, 22, RUSSIAN, True),
 )
 
 
@@ -59,11 +59,11 @@ def frequency_edits(outdir, layout, font_path):
                    "png": name}
 
 
-def render_native_glyph(ttf_4x, character, line_height, baseline, glyph):
-    """Render one glyph on a fixed baseline without per-character vertical scaling."""
+def render_native_glyph(ttf_4x, character, line_height, baseline, glyph, proportional=False):
+    """Render one glyph on a fixed baseline, optionally narrowing width to proportional Inter advance."""
     scale = 4
-    width, height = glyph.raster.width, glyph.raster.height
-    pad_x = max(width, line_height) * scale
+    stock_w, height = glyph.raster.width, glyph.raster.height
+    pad_x = max(stock_w, line_height) * scale
     canvas_w = pad_x * 3
     canvas_h = (line_height + 8) * scale
     origin_y = (baseline + 4) * scale
@@ -71,11 +71,16 @@ def render_native_glyph(ttf_4x, character, line_height, baseline, glyph):
     ImageDraw.Draw(high).text((pad_x, origin_y), character, font=ttf_4x, fill=0, anchor="ls")
     bbox = high.point(lambda value: 255 - value).getbbox()
     if bbox is None:
-        return Image.new("L", (width, height), 255)
+        return Image.new("L", (stock_w, height), 255), stock_w
     left, top, right, bottom = bbox
     ink_w = right - left
     band = high.crop((left, 4 * scale, right, (4 + line_height) * scale))
     target_w = max(1, round(ink_w / scale))
+    if proportional:
+        nat_adv = max(1, round(ttf_4x.getlength(character) / scale))
+        width = min(stock_w, max(target_w + 1, nat_adv))
+    else:
+        width = stock_w
     max_w = max(1, width - (1 if width >= 6 else 0))
     if target_w > max_w:
         target_w = max_w
@@ -95,25 +100,33 @@ def render_native_glyph(ttf_4x, character, line_height, baseline, glyph):
                 sub = sub.resize((target_w, sub_h), Image.Resampling.LANCZOS)
                 cell = Image.new("L", (width, height), 255)
                 cell.paste(sub, ((width - target_w) // 2, (height - sub_h) // 2))
-                return cell
+                return cell, width
     line_img = Image.new("L", (width, line_height), 255)
     line_img.paste(resized, ((width - target_w) // 2, shift_y))
-    return line_img.crop((0, glyph.top, width, glyph.top + height))
+    return line_img.crop((0, glyph.top, width, glyph.top + height)), width
 
 
 def ui_font_edits(outdir, layout, font_path):
-    """Generate baseline-locked Inter-SemiBold glyphs for Fonts 2, 3 and 4."""
+    """Generate baseline-locked proportional Inter-SemiBold glyphs for Fonts 0, 2, 3 and 4."""
     pixels = layout.originals["component4"]
-    for font_id, point_size, baseline, characters in UI_FONT_SPECS:
+    for font_id, point_size, baseline, characters, proportional in UI_FONT_SPECS:
         font = layout.fonts[font_id]
         ttf_4x = ImageFont.truetype(str(font_path), round(point_size * 4))
         for character in characters:
             glyph = font.glyph(pixels, character)
             if glyph is None or glyph.raster is None:
                 continue
+            cell, new_width = render_native_glyph(
+                ttf_4x, character, font.line_height, baseline, glyph, proportional=proportional,
+            )
             selector = {"kind": "glyph", "font": font_id, "character": character}
+            if new_width < glyph.raster.width:
+                selector["width"] = new_width
             layout.resolve(selector)
-            cell = render_native_glyph(ttf_4x, character, font.line_height, baseline, glyph)
             name = f"glyph-f{font_id}-{ord(character):04x}.png"
             cell.save(outdir / name)
             yield {"selector": selector, "png": name}
+            if new_width < glyph.raster.width:
+                w_sel = {"kind": "glyph-width", "font": font_id, "character": character}
+                layout.resolve(w_sel)
+                yield {"selector": w_sel, "width": new_width}

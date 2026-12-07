@@ -32,25 +32,29 @@ class Font:
     pixel_format: str
     groups: tuple[tuple[int, int, int], ...]
 
-    def glyph(self, component, character):
+    def descriptor_offset(self, character):
         try:
             code = int.from_bytes(character.encode("shift_jis"), "big")
         except UnicodeEncodeError:
             return None
         for first, last, start in self.groups:
-            if not first <= code <= last:
-                continue
-            descriptor = start + (code - first) * GLYPH_RECORD.size
-            width, top, bottom, height, pointer = GLYPH_RECORD.unpack_from(component, descriptor)
-            if pointer == 0:
-                return Glyph(width, top, bottom, None) if width and height == 0 else None
-            raster = Raster(pointer - RESOURCE_BASE, width, height, self.pixel_format)
-            end = raster.offset + raster.row_size * height
-            if (not width or not height or top + height + bottom != self.line_height
-                    or raster.offset < GLYPH_PIXELS.start or end > GLYPH_PIXELS.stop):
-                raise ValueError(f"Invalid glyph geometry or pixel interval at descriptor 0x{descriptor:x}")
-            return Glyph(width, top, bottom, raster)
+            if first <= code <= last:
+                return start + (code - first) * GLYPH_RECORD.size
         return None
+
+    def glyph(self, component, character):
+        descriptor = self.descriptor_offset(character)
+        if descriptor is None:
+            return None
+        width, top, bottom, height, pointer = GLYPH_RECORD.unpack_from(component, descriptor)
+        if pointer == 0:
+            return Glyph(width, top, bottom, None) if width and height == 0 else None
+        raster = Raster(pointer - RESOURCE_BASE, width, height, self.pixel_format)
+        end = raster.offset + raster.row_size * height
+        if (not width or not height or top + height + bottom != self.line_height
+                or raster.offset < GLYPH_PIXELS.start or end > GLYPH_PIXELS.stop):
+            raise ValueError(f"Invalid glyph geometry or pixel interval at descriptor 0x{descriptor:x}")
+        return Glyph(width, top, bottom, raster)
 
 
 def read_fonts(component1, component4):
