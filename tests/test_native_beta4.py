@@ -19,6 +19,10 @@ from id52mod.beta5_assets import (
     RGB565_FM_NIGHT_BAR_ON,
     RGB565_FM_NIGHT_CONSOLE,
     RGB565_HUB_SEL_NIGHT,
+    RGB565_LIST_HDR_DAY,
+    RGB565_LIST_HDR_NIGHT,
+    RGB565_LIST_SEL_DAY,
+    RGB565_LIST_SEL_NIGHT,
     RGB565_SM_PEAK_DAY,
     RGB565_SM_PEAK_NIGHT,
 )
@@ -38,6 +42,8 @@ from id52mod.native_rx import (
     MOD_OFF_CFG_BATT_RATE,
     MOD_OFF_CFG_FM_BAND,
     MOD_OFF_CFG_FM_UI,
+    MOD_OFF_CFG_MM_LIST,
+    MOD_OFF_CFG_QM_THEME,
     MOD_OFF_CFG_SCOPE_DAY,
     MOD_OFF_CFG_SCOPE_PILL,
     MOD_OFF_CFG_SMETER_DEC,
@@ -45,18 +51,25 @@ from id52mod.native_rx import (
     MOD_OFF_FLAGS,
     MOD_OFF_HUB_BATT_SIG,
     MOD_OFF_HUB_SEL,
+    MOD_OFF_HUB_TOP,
     MOD_OFF_MAGIC,
+    MOD_OFF_MM_DRAWN,
+    MOD_OFF_MM_TOP,
     MOD_OFF_OPT_SEL,
+    MOD_OFF_PROFILE_IDX,
     MOD_OFF_REDRAW_MM,
     MOD_OFF_SAFE_MODE,
     MOD_OFF_SM_A_CURR,
     MOD_OFF_SM_A_PEAK,
     MOD_OFF_SM_B_CURR,
     MOD_OFF_SM_B_PEAK,
+    MOD_OFF_SM_RX_HITS,
     MOD_OFF_STUB_OPEN,
     MOD_OFF_SUB_PAGE,
+    MOD_QM_THEME_ID,
     MOD_RAM_BASE,
     MOD_RAM_MAGIC,
+    MR_MW_CODE_JP_SITES,
     NATIVE_FLASH_OFFSET,
     NATIVE_FLASH_VA,
     NAV_TABLE_11,
@@ -70,6 +83,7 @@ from id52mod.native_rx import (
     VA_DRAW_MM_TILE_CONT,
     VA_DRAW_MM_TILE_NEXT,
     VA_DRAW_TEXT,
+    VA_EDITOR_LANG_HOOK,
     VA_FILL_RECT_THEME,
     VA_FM_ALT_BAR,
     VA_FM_DRAW_EPILOGUE,
@@ -79,7 +93,12 @@ from id52mod.native_rx import (
     VA_FRAMEBUFFER,
     VA_GET_BATT_ADC,
     VA_GET_POWER_SRC,
+    VA_GET_SYS_LANG,
     VA_IS_CHARGING,
+    VA_LANG_EFF_CONT,
+    VA_LANG_HIDE_CONT,
+    VA_LANG_HIDE_NOT_D1,
+    VA_LANG_HIDE_RET,
     VA_LEAF_TABLE,
     VA_MENU_LIST_TABLE,
     VA_MM_CHK_ENABLED,
@@ -92,6 +111,15 @@ from id52mod.native_rx import (
     VA_MM_SAVE_SEL,
     VA_MM_TOP_RAM,
     VA_POS_TABLE,
+    VA_QM1_VIS_CONT,
+    VA_QM2_VIS_CONT,
+    VA_QM_CLOSE,
+    VA_QM_DRAW_CONT,
+    VA_QM_DRAW_DEREF,
+    VA_QM_EXEC_CONT,
+    VA_QM_EXEC_DONE,
+    VA_RAM_BG_COLOR,
+    VA_RAM_DISP_LANG,
     VA_RAM_FM_FLAGS,
     VA_RAM_KEY_CODE,
     VA_RAM_KEY_MATRIX_ROW0,
@@ -100,6 +128,7 @@ from id52mod.native_rx import (
     VA_RAM_SNAP_CURR,
     VA_RAM_SNAP_PREV,
     VA_RAM_SNAP_PREV_B1,
+    VA_RAM_SYS_LANG,
     VA_RAM_THEME_BANK,
     VA_REQ_REDRAW,
     VA_SCOPE_EDGE_LEFT_HOOK,
@@ -137,16 +166,27 @@ def _find_test_font() -> Path:
 
 
 def _make_synthetic_comp1_127() -> bytes:
-    """Create a 2 MiB component1.bin stub with all 15 verified 1.27 hook sites & stock MM table."""
+    """Create a 2 MiB component1.bin stub with all 29 verified 1.27 hook sites, MR/MW strings & QM/MM tables."""
     logical = bytearray(b"\xff" * 0x200000)
-    # Place exact stock logical bytes at each of the 15 hook sites
+    # Place exact stock logical bytes at each of the 29 hook sites
     for site in BETA4_HOOK_SITES:
         off = site.va - RX_FLASH_BASE
         logical[off:off + len(site.expected_logical)] = site.expected_logical
+    # Place exact stock MOV.L #stock_va, R<reg> instructions for all 17 MR/MW code string sites
+    for instr_va, reg_num, stock_target_va, _ in MR_MW_CODE_JP_SITES:
+        off = instr_va - RX_FLASH_BASE
+        logical[off:off + 6] = bytes([0xFB, ((reg_num & 0xF) << 4) | 0x02]) + struct.pack("<I", stock_target_va)
     raw = bytearray(word_swap_rx_be(bytes(logical)))
     # Place stock 10-item Main Menu children array at 0x2076 (raw big-endian data!)
     stock_10 = bytes([0x01, 0x00, 0x03]) + bytes(range(3, 30))
     raw[0x2076:0x2076 + 30] = stock_10
+    # Place stock QM[1] (32 items @ 0x9532) & QM[2] (25 items @ 0x9572) headers & ID arrays
+    raw[0x1B931] = 0x1F
+    struct.pack_into(">I", raw, 0x1B968, 0xFFE09532)
+    raw[0x1B96D] = 0x18
+    struct.pack_into(">I", raw, 0x1B9A4, 0xFFE09572)
+    raw[0x9532:0x9532 + 64] = b"".join(struct.pack(">H", 30 + i) for i in range(32))
+    raw[0x9572:0x9572 + 50] = b"".join(struct.pack(">H", 50 + i) for i in range(25))
     # Place non-FF sentinel in boot block 0x1FE000 to verify immutability
     raw[0x1FE000:0x1FE010] = b"BOOTBLOCK_KEEP!!"
     return bytes(raw)
@@ -505,6 +545,8 @@ class TestNativeBeta4(unittest.TestCase):
         cpu, mem = self._new_cpu(hooks=hooks)
         mem.write_u8(MOD_RAM_BASE + MOD_OFF_SAFE_MODE, 0)
         mem.write_u8(MOD_RAM_BASE + MOD_OFF_STUB_OPEN, 0)
+        # Test 1: Classic 3x3 Grid mode (CFG_MM_LIST == 0) — all 44 NAV_TABLE_11 transitions!
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_CFG_MM_LIST, 0)
 
         for d in range(4):
             for cur in range(11):
@@ -522,28 +564,52 @@ class TestNativeBeta4(unittest.TestCase):
                 self.assertEqual(mem.read_u16_be(VA_MM_TOP_RAM), 0)
                 self.assertEqual(calls, [("sound", 1), ("save",), ("redraw",)])
 
-        # Essentials 2x2 Icon Hub open (sub_page==0): arrows navigate 2x2 grid (0..3) & keep MM cursor at 10!
+        # Test 2: Scrollable Main Menu List mode (CFG_MM_LIST == 1) — 0..10 wrap & viewport mm_top (0..5)!
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_CFG_MM_LIST, 1)
+        mem.write_u16_be(VA_MM_CURSOR_RAM, 0)
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_MM_TOP, 0)
+        # UP (dir 1) wraps 0 -> 10 & scrolls viewport mm_top -> 5!
+        cpu.call(self.syms["fn_mm_nav"], args=(1,))
+        self.assertEqual(mem.read_u16_be(VA_MM_CURSOR_RAM), 10)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_MM_TOP), 5)
+        # DOWN (dir 0) wraps 10 -> 0 & scrolls viewport mm_top -> 0!
+        cpu.call(self.syms["fn_mm_nav"], args=(0,))
+        self.assertEqual(mem.read_u16_be(VA_MM_CURSOR_RAM), 0)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_MM_TOP), 0)
+        # Scroll down 7 times (0 -> 7): mm_top adjusts to 2 so rows 2..7 are visible!
+        for _ in range(7):
+            cpu.call(self.syms["fn_mm_nav"], args=(0,))
+        self.assertEqual(mem.read_u16_be(VA_MM_CURSOR_RAM), 7)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_MM_TOP), 2)
+
+        # Test 3: 9-item Scrollable Essentials List open (sub_page==0): UP/DOWN scrolls 0..8, LEFT/RIGHT toggles 0..2!
         calls.clear()
         mem.write_u8(MOD_RAM_BASE + MOD_OFF_STUB_OPEN, 1)
         mem.write_u8(MOD_RAM_BASE + MOD_OFF_SUB_PAGE, 0)
         mem.write_u8(MOD_RAM_BASE + MOD_OFF_HUB_SEL, 0)
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_HUB_TOP, 0)
+        mem.write_u8(VA_RAM_BG_COLOR, 1)  # Daylight
         mem.write_u16_be(VA_MM_CURSOR_RAM, 10)
-        # RIGHT (dir 3): 0 -> 1
+        # RIGHT (dir 3) on row 0 (Theme): toggles VA_RAM_BG_COLOR 1 -> 0 (Night) immediately!
         res = cpu.call(self.syms["fn_mm_nav"], args=(3,))
         self.assertTrue(res.halted_by_rts)
         self.assertEqual(res.returned_r1, 5)
         self.assertEqual(mem.read_u16_be(VA_MM_CURSOR_RAM), 10)
-        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_HUB_SEL), 1)
+        self.assertEqual(mem.read_u8(VA_RAM_BG_COLOR), 0)
         self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_STUB_OPEN), 2)
-        # DOWN (dir 0): 1 -> 3
-        res = cpu.call(self.syms["fn_mm_nav"], args=(0,))
-        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_HUB_SEL), 3)
-        # LEFT (dir 2): 3 -> 2
-        res = cpu.call(self.syms["fn_mm_nav"], args=(2,))
-        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_HUB_SEL), 2)
-        # UP (dir 1): 2 -> 0
-        res = cpu.call(self.syms["fn_mm_nav"], args=(1,))
+        # UP (dir 1) wraps 0 -> 8 & scrolls hub_top -> 3 (rows 3..8 visible)!
+        cpu.call(self.syms["fn_mm_nav"], args=(1,))
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_HUB_SEL), 8)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_HUB_TOP), 3)
+        # DOWN (dir 0) wraps 8 -> 0 & scrolls hub_top -> 0!
+        cpu.call(self.syms["fn_mm_nav"], args=(0,))
         self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_HUB_SEL), 0)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_HUB_TOP), 0)
+        # Move DOWN to row 1 (Main Menu) and toggle RIGHT: List(1) -> Grid(0)
+        cpu.call(self.syms["fn_mm_nav"], args=(0,))
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_HUB_SEL), 1)
+        cpu.call(self.syms["fn_mm_nav"], args=(3,))
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_CFG_MM_LIST), 0)
 
         # Module Page 1 (Battery Pro): DOWN moves opt_sel 0->1, RIGHT cycles CFG_BATT_RATE 0->1->2->0!
         mem.write_u8(MOD_RAM_BASE + MOD_OFF_SUB_PAGE, 1)
@@ -601,7 +667,7 @@ class TestNativeBeta4(unittest.TestCase):
         self.assertEqual(mem.read_u8(VA_RAM_SNAP_PREV_B1), 0x11)
         self.assertEqual(events, [("req_redraw",)])
 
-        # fn_draw_stub_check with stub_open==2, sub_page==0 (2x2 Icon Hub), Night (1) + Russian (1)
+        # fn_draw_stub_check with stub_open==2, sub_page==0 (9-item Essentials List), Night (1) + Russian (1)
         events.clear()
         mem.write_u8(VA_RAM_THEME_BANK, 1)
         mem.write_u8(VA_RAM_LANG, 1)
@@ -613,12 +679,14 @@ class TestNativeBeta4(unittest.TestCase):
         )
         self.assertEqual(res.pc, VA_DRAW_MM_EPILOGUE)
         self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_STUB_OPEN), 1)
-        self.assertEqual(events[0][0], "fill_rect")
-        # Tile 0 (12,46) Night selection border RGB565_HUB_SEL_NIGHT drawn cleanly!
-        self.assertEqual(mem.read_u16_be(VA_FRAMEBUFFER + (46 * 320 + 20) * 2), RGB565_HUB_SEL_NIGHT)
+        # Header (0,0) & selected row 0 (0,36) filled in Night Amber RGB565_LIST_HDR_NIGHT / RGB565_LIST_SEL_NIGHT!
+        self.assertEqual(mem.read_u16_be(VA_FRAMEBUFFER + (10 * 320 + 20) * 2), RGB565_LIST_HDR_NIGHT)
+        self.assertEqual(mem.read_u16_be(VA_FRAMEBUFFER + (42 * 320 + 200) * 2), RGB565_LIST_SEL_NIGHT)
+        self.assertTrue(any(e[0] == "draw_text" and e[1] == b"ID52Mod" for e in events))
 
-        # Press ENT on Hub Tile 0 -> opens Page 1 (Battery Pro) & sets stub_open=2!
+        # Press ENT on Essentials List row 3 (Battery Pro) -> opens Page 1 (Battery Pro) & sets stub_open=2!
         events.clear()
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_HUB_SEL, 3)
         cpu.regs[14] = MOD_LEAF_ID
         res = cpu.call(self.syms["fn_mm_ent"], stop_at={VA_MM_ENT_EPILOGUE, VA_MM_ENT_STOCK_CONT})
         self.assertEqual(res.pc, VA_MM_ENT_EPILOGUE)
@@ -729,9 +797,10 @@ class TestNativeBeta4(unittest.TestCase):
         self.assertEqual(mem2.read_u8(MOD_RAM_BASE + MOD_OFF_REDRAW_MM), 1)
         self.assertEqual(events, [("req_redraw",)])
 
-        # Next draw_main_menu tick with stub_open==0 & need_mm_redraw==1 -> forces R1=1 & 0x4[SP]=1!
+        # Next draw_main_menu tick with stub_open==0, CFG_MM_LIST==0 (Grid) & need_mm_redraw==1 -> forces R1=1 & 0x4[SP]=1!
         cpu3, mem3 = self._new_cpu()
         mem3.write_u8(MOD_RAM_BASE + MOD_OFF_STUB_OPEN, 0)
+        mem3.write_u8(MOD_RAM_BASE + MOD_OFF_CFG_MM_LIST, 0)
         mem3.write_u8(MOD_RAM_BASE + MOD_OFF_REDRAW_MM, 1)
         # Note: call() pushes sentinel LR (4 bytes), so set [SP+4] after pushing or run direct
         cpu3.regs[1] = 0
@@ -1040,6 +1109,153 @@ class TestNativeBeta4(unittest.TestCase):
         res = cpu.call(self.syms["fn_smeter_pro_draw"], args=(14,), max_steps=4096)
         self.assertTrue(res.halted_by_rts)
         self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SM_A_PEAK), 11)  # untouched in Safe Mode!
+
+    def test_beta5_final_language_editor_quick_theme_profiles_and_mm_list(self):
+        events = []
+
+        def _hook_draw_text(c):
+            s_ptr, ln, fid = c.regs[1], c.regs[2], c.regs[3]
+            events.append(("draw_text", c.mem.read_bytes(s_ptr, ln), fid))
+
+        hooks = {
+            VA_QM_CLOSE: lambda c: events.append(("qm_close",)),
+            VA_REQ_REDRAW: lambda c: events.append(("req_redraw",)),
+            VA_DIRTY_RECT_MARK: lambda c: events.append(("dirty",)),
+            VA_DRAW_TEXT: _hook_draw_text,
+            VA_GET_SYS_LANG: lambda c: setattr(c, "regs", [c.regs[0], 1] + c.regs[2:]),
+            VA_SMETER_DRAW_STOCK: lambda c: events.append(("sm_stock", c.regs[1])),
+            VA_FILL_RECT_THEME: lambda c: events.append(("fill_rect",)),
+        }
+        cpu, mem = self._new_cpu(hooks=hooks)
+        cpu.call(self.syms["fn_boot_init"], stop_at={VA_STOCK_PRE_RTOS_INIT})
+
+        # 1. Unified Language: fn_lang_hide_disp hides 0xd1 in Normal Mode, bypasses in Safe Mode!
+        cpu.regs[14] = 0xD1
+        res = cpu.call(self.syms["fn_lang_hide_disp"], stop_at={VA_LANG_HIDE_RET, VA_LANG_HIDE_CONT, VA_LANG_HIDE_NOT_D1})
+        self.assertEqual(res.pc, VA_LANG_HIDE_RET)
+        self.assertEqual(cpu.regs[1], 1)
+        cpu.regs[14] = 0xD2
+        res = cpu.call(self.syms["fn_lang_hide_disp"], stop_at={VA_LANG_HIDE_RET, VA_LANG_HIDE_CONT, VA_LANG_HIDE_NOT_D1})
+        self.assertEqual(res.pc, VA_LANG_HIDE_NOT_D1)
+        # fn_lang_eff_sync returns System Language (0x3D684) directly & syncs Display Language (0x3D683)!
+        mem.write_u8(VA_RAM_SYS_LANG, 1)
+        mem.write_u8(VA_RAM_DISP_LANG, 0)
+        res = cpu.call(self.syms["fn_lang_eff_sync"], stop_at={VA_LANG_EFF_CONT})
+        self.assertTrue(res.halted_by_rts)
+        self.assertEqual(res.returned_r1, 1)
+        self.assertEqual(mem.read_u8(VA_RAM_DISP_LANG), 1)
+        # Safe Mode bypasses both language hooks to stock
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_SAFE_MODE, 1)
+        cpu.regs[14] = 0xD1
+        res = cpu.call(self.syms["fn_lang_hide_disp"], stop_at={VA_LANG_HIDE_RET, VA_LANG_HIDE_CONT})
+        self.assertEqual(res.pc, VA_LANG_HIDE_CONT)
+        res = cpu.call(self.syms["fn_lang_eff_sync"], stop_at={VA_LANG_EFF_CONT})
+        self.assertEqual(res.pc, VA_LANG_EFF_CONT)
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_SAFE_MODE, 0)
+
+        # 2. Channel Name Editor: fn_editor_force_en forces 0 (English ABC) in Normal, calls stock in Safe Mode!
+        res = cpu.call(self.syms["fn_editor_force_en"])
+        self.assertTrue(res.halted_by_rts)
+        self.assertEqual(res.returned_r1, 0)
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_SAFE_MODE, 1)
+        res = cpu.call(self.syms["fn_editor_force_en"])
+        self.assertTrue(res.halted_by_rts)
+        self.assertEqual(res.returned_r1, 1)  # hooked VA_GET_SYS_LANG returned 1
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_SAFE_MODE, 0)
+
+        # 3. Quick Menu Theme Switch (QM[1] & QM[2]): visibility, dynamic EN/RU draw, & 1-tap toggle exec!
+        res = cpu.call(self.syms["fn_qm1_vis"], args=(0,), stop_at={VA_QM1_VIS_CONT})
+        self.assertTrue(res.halted_by_rts)
+        self.assertEqual(res.returned_r1, 0)  # 0 = VISIBLE
+        res = cpu.call(self.syms["fn_qm1_vis"], args=(5,), stop_at={VA_QM1_VIS_CONT})
+        self.assertEqual(res.pc, VA_QM1_VIS_CONT)
+        self.assertEqual(cpu.regs[6], 4)      # shifted ext index 5 -> stock index 4!
+        # Disabled via CFG_QM_THEME=0 -> HIDDEN (1)
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_CFG_QM_THEME, 0)
+        res = cpu.call(self.syms["fn_qm2_vis"], args=(0,), stop_at={VA_QM2_VIS_CONT})
+        self.assertEqual(res.returned_r1, 1)
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_CFG_QM_THEME, 1)
+        # Dynamic Quick Menu draw label for MOD_QM_THEME_ID (0x01FE): Daylight -> shows "<<Theme: Night>>" / "<<Тема: Темная>>"
+        snap_r8 = 0x00018000
+        mem.write_u8(snap_r8 + 3, 0)          # English
+        mem.write_u8(VA_RAM_BG_COLOR, 1)      # Currently Daylight -> offer Night
+        cpu.regs[8] = snap_r8
+        cpu.regs[14] = MOD_QM_THEME_ID
+        res = cpu.call(self.syms["fn_qm_draw"], stop_at={VA_QM_DRAW_DEREF, VA_QM_DRAW_CONT})
+        self.assertEqual(res.pc, VA_QM_DRAW_DEREF)
+        str_va = mem.read_u32_be(cpu.regs[14])
+        self.assertEqual(mem.read_bytes(str_va, 16), b"<<Theme: Night>>")
+        # Execute MOD_QM_THEME_ID: flips VA_RAM_BG_COLOR 1 -> 0 (Night), calls VA_QM_CLOSE & VA_REQ_REDRAW!
+        events.clear()
+        cpu.regs[7] = MOD_QM_THEME_ID
+        res = cpu.call(self.syms["fn_qm_exec"], stop_at={VA_QM_EXEC_DONE, VA_QM_EXEC_CONT})
+        self.assertEqual(res.pc, VA_QM_EXEC_DONE)
+        self.assertEqual(mem.read_u8(VA_RAM_BG_COLOR), 0)
+        self.assertEqual(events, [("qm_close",), ("req_redraw",)])
+
+        # 4. Radio Profiles (0..3) & Procedural Renderers (Main Menu List, Profiles, About)!
+        res = cpu.call(self.syms["fn_apply_profile"], args=(2,))  # Bench Monitor -> Daylight, S-Meter HOLD
+        self.assertTrue(res.halted_by_rts)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_PROFILE_IDX), 2)
+        self.assertEqual(mem.read_u8(VA_RAM_BG_COLOR), 1)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_CFG_SMETER_DEC), 2)
+        res = cpu.call(self.syms["fn_apply_profile"], args=(1,))  # Night Stealth -> Night, Batt 10s
+        self.assertEqual(mem.read_u8(VA_RAM_BG_COLOR), 0)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_CFG_BATT_RATE), 1)
+
+        # Render Scrollable Main Menu List (Daylight + English) -> header teal & 6 visible rows + idle skip!
+        events.clear()
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_STUB_OPEN, 0)
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_CFG_MM_LIST, 1)
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_MM_DRAWN, 0xFF)
+        mem.write_u8(VA_RAM_THEME_BANK, 0)
+        mem.write_u8(VA_RAM_LANG, 0)
+        mem.write_u16_be(VA_MM_CURSOR_RAM, 0)
+        res = cpu.call(self.syms["fn_draw_stub_check"], args=(1,), max_steps=900000, stop_at={VA_DRAW_MM_EPILOGUE, VA_DRAW_MM_STOCK_CONT})
+        self.assertEqual(res.pc, VA_DRAW_MM_EPILOGUE)
+        self.assertEqual(mem.read_u16_be(VA_FRAMEBUFFER + (10 * 320 + 10) * 2), RGB565_LIST_HDR_DAY)
+        self.assertEqual(mem.read_u16_be(VA_FRAMEBUFFER + (45 * 320 + 200) * 2), RGB565_LIST_SEL_DAY)
+        self.assertTrue(any(e[0] == "draw_text" and e[1] == b"Main Menu" for e in events))
+        self.assertTrue(any(e[0] == "draw_text" and e[1] == b"01/11" for e in events))
+        # Idle tick (full_redraw=0, unchanged cursor/theme/lang) -> 0 draws!
+        events.clear()
+        res = cpu.call(self.syms["fn_draw_stub_check"], args=(0,), max_steps=512, stop_at={VA_DRAW_MM_EPILOGUE, VA_DRAW_MM_STOCK_CONT})
+        self.assertEqual(res.pc, VA_DRAW_MM_EPILOGUE)
+        self.assertEqual(events, [])
+
+        # Render Radio Profiles (sub_page==5) & About (sub_page==6) cleanly!
+        for sub_p, expected_txt in ((5, b"Radio Profiles"), (6, b"RX Hits: 000")):
+            events.clear()
+            mem.write_u8(MOD_RAM_BASE + MOD_OFF_STUB_OPEN, 2)
+            mem.write_u8(MOD_RAM_BASE + MOD_OFF_SUB_PAGE, sub_p)
+            res = cpu.call(self.syms["fn_draw_stub_check"], args=(0,), max_steps=900000, stop_at={VA_DRAW_MM_EPILOGUE, VA_DRAW_MM_STOCK_CONT})
+            self.assertEqual(res.pc, VA_DRAW_MM_EPILOGUE)
+            self.assertTrue(any(e[0] == "draw_text" and e[1] == expected_txt for e in events))
+
+        # 5. S-Meter Pro RX Hit Counter: 0 -> 8 increments hit count once, steady 8 keeps 1, 0 -> 6 increments to 2!
+        rect_a = 0x00018100
+        mem.write_u16_be(rect_a, 58)
+        mem.write_u16_be(rect_a + 2, 100)
+        cpu.regs[7] = rect_a
+        cpu.call(self.syms["fn_smeter_pro_draw"], args=(8,), max_steps=4096)
+        self.assertEqual(mem.read_u16_be(MOD_RAM_BASE + MOD_OFF_SM_RX_HITS), 1)
+        cpu.call(self.syms["fn_smeter_pro_draw"], args=(8,), max_steps=4096)
+        self.assertEqual(mem.read_u16_be(MOD_RAM_BASE + MOD_OFF_SM_RX_HITS), 1)
+        mem.write_u8(0x00018120, 0x00)
+        cpu.regs[6] = 0x00018120
+        cpu.call(self.syms["fn_smeter_pro_clear"], args=(2, rect_a), max_steps=4096)
+        cpu.call(self.syms["fn_smeter_pro_draw"], args=(6,), max_steps=4096)
+        self.assertEqual(mem.read_u16_be(MOD_RAM_BASE + MOD_OFF_SM_RX_HITS), 2)
+
+        # 6. Verify all 17 MR/MW Russian code string MOV.L immediates point into .rodata Shift-JIS strings!
+        logical_patched = word_unswap_rx_be(self.patched_c1)
+        for instr_va, reg_num, _, _ in MR_MW_CODE_JP_SITES:
+            off = instr_va - RX_FLASH_BASE
+            self.assertEqual(logical_patched[off], 0xFB)
+            self.assertEqual(logical_patched[off + 1], ((reg_num & 0xF) << 4) | 0x02)
+            new_va = struct.unpack_from("<I", logical_patched, off + 2)[0]
+            self.assertGreaterEqual(new_va, self.ro_va)
+            self.assertLess(new_va, self.ro_va + len(self.ro_raw))
 
     def test_safety_gates_refuse_126_and_preserve_boot_block(self):
         with self.assertRaises(ValueError):

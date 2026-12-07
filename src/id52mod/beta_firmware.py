@@ -708,6 +708,7 @@ def build_beta_dat(
             raise ValueError("--native-beta4 requires font_path to render Menu-11 & Native Stub assets")
         from .native_rx import (
             BETA4_HOOK_SITES,
+            MR_MW_CODE_JP_SITES,
             NATIVE_FLASH_OFFSET,
             RX_FLASH_BASE,
             build_beta4_native_overlay,
@@ -720,13 +721,24 @@ def build_beta_dat(
             beta_label=beta_label,
         )
         # Every modified byte in component1 must lie within UI spans, Bank markers,
-        # the 4-byte-aligned RX fetch words of the 15 verified hook sites, or the
-        # 0x1A0000..flash_total_end native slab.
-        native_spans = [(NATIVE_FLASH_OFFSET, int(native_audit["flash_total_end"], 16))]
+        # the 4-byte-aligned RX fetch words of verified hook & MR/MW string sites,
+        # the QM[1]/QM[2] Quick Menu header fields, or the 0x1A0000..flash_total_end native slab.
+        native_spans = [
+            (NATIVE_FLASH_OFFSET, int(native_audit["flash_total_end"], 16)),
+            (0x1B931, 0x1B932),  # QM[1] cnt_m1 (0x1F -> 0x20)
+            (0x1B968, 0x1B96C),  # QM[1] items_ptr (-> qm1_ext_ids_va)
+            (0x1B96D, 0x1B96E),  # QM[2] cnt_m1 (0x18 -> 0x19)
+            (0x1B9A4, 0x1B9A8),  # QM[2] items_ptr (-> qm2_ext_ids_va)
+        ]
         for site in BETA4_HOOK_SITES:
             off = site.va - RX_FLASH_BASE
             w_start = off & ~3
             w_end = ((off + len(site.expected_logical) + 3) & ~3)
+            native_spans.append((w_start, w_end))
+        for instr_va, _, _, _ in MR_MW_CODE_JP_SITES:
+            off = instr_va - RX_FLASH_BASE
+            w_start = off & ~3
+            w_end = ((off + 6 + 3) & ~3)
             native_spans.append((w_start, w_end))
         _allowed_diff_check(
             stock_images["component1.bin"],

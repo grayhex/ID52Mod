@@ -31,18 +31,18 @@
       "base_release": "1.27",
       "profile": "current",
       "native_beta4": true,
-      "bank0_version": "1.88",
-      "bank1_version": "3.39",
+      "bank0_version": "1.89",
+      "bank1_version": "3.40",
       "dat_filename": "52E12750.dat",
       "patch_filename": "id52mod-beta5-1.27.id52patch",
       "safe_mode_key": "SQL",
       "hardware_status": "pending_hardware_test",
       "modifications": [
-        "Interactive 2x2 Essentials Icon Submenu inside 11th Main Menu (ID52Mod / Мод) in Daylight/Night & EN/RU with live runtime controls",
-        "Battery Pro settings (Status Bar Voltage ON/OFF, Live/10 sec/1 min refresh cadence, Reset Min/Max) + live telemetry card",
-        "Native S-Meter Pro peak-hold marker for VFO A & VFO B with ON/OFF toggle, 1 sec/3 sec/Hold decay and peak reset",
-        "FM Radio Mode entry inversion (FM Radio ON stays 100% stock; FM Radio Mode opens redesigned retro UI), Light Daylight console, and live exact-Hz interactive RED moving tuning needle (88-108 & 76-108 MHz)",
-        "Scope & Display runtime toggles (Daylight Light Waterfall ON/OFF, Dual-Watch Edge-Frequency Pills ON/OFF) + [SQL] Safe Mode kill-switch"
+        "Scrollable 11-item Main Menu List (6 visible rows + scrollbar, toggleable List/Grid) & scalable 9-item ID52Mod Essentials List in Daylight/Night & EN/RU",
+        "1-tap [QUICK] Menu Daylight/Night Theme Switch (VFO/MR & DR) + inline Theme toggle in ID52Mod",
+        "Unified single Language setting in SET -> Display (hides redundant Display Language) + clean English ABC Channel Name editor (no Kanji/Kana) + 17 MR/MW Russian fixes",
+        "Radio Profiles (4 one-tap non-TX presets: Daylight Field, Night Stealth, Bench Monitor, Classic Minimal) + About & Safe Mode info page",
+        "Battery Pro (Status Bar ON/OFF, Live/10s/1m cadence, Min/Max), S-Meter Pro (VFO A/B peak-hold + RX Hits counter), FM Radio Mode retro UI (0xFFF1CD23) with light Daylight console & live red needle, and Scope toggles"
       ]
     },
     {
