@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "enabled": false,
+  "sources": [
+    {
+      "version": "1.26",
+      "sha256": "34be0c4eeb755e3c42dc4822c1b94e566327359fe30a4704f353075ee19dc8f2",
+      "download": "https://www.icomjapan.com/support/firmware_driver/4247/"
+    },
+    {
+      "version": "1.27",
+      "sha256": "e89a917dc934fcb975f1021babf449006901f464fd0816d8a2c564403b67c9ce",
+      "download": "https://www.icomjapan.com/support/firmware_driver/4273/"
+    }
+  ],
+  "releases": []
+}
