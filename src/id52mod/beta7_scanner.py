@@ -49,6 +49,11 @@ COORD_OFF_MS_PREV_CH_A = 0x2A  # u16 BE: Memory Scope previous center ch Band A 
 COORD_OFF_MS_PREV_CH_B = 0x2C  # u16 BE: Memory Scope previous center ch Band B (0xFFFF=none)
 COORD_OFF_MS_MODE_A = 0x2E     # u8: Memory Scope mode Band A (0=off, 1=MR, 2=DR)
 COORD_OFF_MS_MODE_B = 0x2F     # u8: Memory Scope mode Band B (0=off, 1=MR, 2=DR)
+COORD_OFF_LAST_VOL = 0x30      # u8: last observed 0x00FF895F volume level (0xFF=uninit)
+COORD_OFF_VOL_TMR = 0x31       # u8: remaining volume-bar overlay ticks (0=hidden)
+COORD_OFF_GL_SAVED = 0x32      # u8: bit0=Band A orig group link saved, bit1=Band B saved
+COORD_OFF_GL_ORIG_A = 0x34     # 13 B (0x34..0x40): saved stock Band A MR Group Link mask
+COORD_OFF_GL_ORIG_B = 0x44     # 13 B (0x44..0x50): saved stock Band B MR Group Link mask
 
 # SC-06 Spectrum Pro + #62 Memory Scope Static SRAM Map: 0x00060100..0x000603FF (768 B)
 # Per-band 41 x 4 B = 164 B entry: {u8 grp, u8 flags, u16 ch_idx}
@@ -59,6 +64,7 @@ MOD_MEMSCOPE_BASE = 0x00060100
 MOD_MEMSCOPE_SIZE = 0x300
 MOD_MEMSCOPE_BAND_STRIDE = 164         # 41 * 4 B
 MOD_MEMSCOPE_DR_FREQ_BASE = 0x00060248 # 2 * 41 * 4 B = 328 B cached DR freqs (ends 0x0006038F)
+MOD_MEMSCOPE_DR_SCRATCH = 0x00060390   # 80 B scratch for VA_DR_READ_REC (0x00060390..0x000603DF, 0 extra stack!)
 
 # Control-block extensions inside existing MOD_RAM_BASE (0x0005F000..0x0005F07F)
 MOD_OFF_CFG_MEMSCOPE = 0x4D    # u8: Scope & UI toggle: Memory Scope in MR/DR (1=ON, 0=OFF)
@@ -80,9 +86,12 @@ VA_SCOPE_GET_MOD_CONT = 0xFFEFC854     # stock: MUL #0x78,R14
 
 VA_SCOPE_IS_41 = 0xFFEB5825            # () -> R1 = 1 if 41-bin, 0 if 31-bin
 VA_SCOPE_WF_CLEAR = 0xFFEB5A6C         # () -> clears 0x00FF9471 40x123 B waterfall ring
-VA_SCOPE_WF_SHIFT = 0xFFEB5A8C         # (dir=R1, shift=R2, start=R3, end=R4) -> pans 0x00FF9471 waterfall!
+VA_SCOPE_WF_SHIFT = 0xFFEB5A8C         # (dir=R1 [0=RIGHT,1=LEFT], shift=R2, start=R3, end=R4 inclusive) -> pans 0x00FF9471!
 VA_SCOPE_HW_GATE = 0xFFEB1D0E          # (band=R1, mode=R2, freq=R3) -> 0=allowed, nonzero=blocked (Band B AM / WFM)
+VA_SCOPE_IS_CENTER_OPT = 0xFFEB5FD1    # () -> R1 = 1 if center scope option set (used for 0x40118+0x3D)
 VA_RAM_SCOPE_STRUCT = 0x00040118       # per-band scope struct (stride 0x4C; +0x01=cursor, +0x02=sweep_bin, +0x12=41B RSSI)
+VA_RAM_SCOPE_DISP = 0x0004BDA3         # scope display sync block (+0x55=dirty, +0x56=wf_shift_flag, +0x57=wf_init)
+VA_RAM_SCOPE_LOCK_UI = 0x0004B3E9      # cleared to 0 on scope tune/pan before 0xFFE89B03
 SCOPE_STRUCT_STRIDE = 0x4C
 
 VA_GET_MR_FREQ = 0xFFE9BAD2            # (grp=R1, ch=R2) -> R1 = u32 freq_hz (0 if empty) [O(1) RAM]
@@ -94,11 +103,20 @@ VA_APPLY_MR_TUNE = 0xFFEB1E2C          # (band=R1) -> commits MR/DR channel & re
 
 VA_GET_ACTIVE_DR_IDX = 0xFFEEE402      # (band=R1) -> R1 = u16 active DR repeater index
 VA_GET_DR_COUNT = 0xFFEECFED           # () -> R1 = u16 total DR repeater count
+VA_DR_READ_REC = 0xFFEED438            # (out_64B_buf=R1, dr_idx=R2) -> unpacks DR repeater (+0x00=u32 freq_hz)
 
 VA_FREQ_IN_BAND_CHK = 0xFFE6D673       # (freq=R1, band=R2, flag3=R3, flag4=R4) -> 0=valid in band!
 VA_SET_VFO_FREQ = 0xFFE98B90           # (freq_hz=R1, step=R2, band=R3) -> updates VFO freq & scope
 VA_COMMIT_VFO_FREQ = 0xFFEB31A6        # (freq_hz=R1, band=R2) -> updates VFO DSP/band cache
 VA_APPLY_RF_TUNE = 0xFFF05D74          # (band=R1) -> programs RF PLL/hardware
+VA_GET_BAND_FREQ_STEP = 0xFFE98A63     # (R1=&freq, R2=&step, R3=band) -> reads live freq & step_idx
+VA_STEP_IDX_TO_HZ = 0xFFE6D68C         # (R1=step_idx, R2=0) -> R1 = step_hz
+VA_GET_FREQ_BAND = 0xFFE99689          # (R1=freq_hz) -> R1 = band_id
+VA_SET_SCAN_DIR = 0xFFE9B141           # (R1=dir 0=UP/1=DN, R2=band) -> sets stock scan direction
+VA_READ_PROG_EDGE = 0xFFE9B246         # (R1=&freq, R2=&mode, R3=&step, R4=p_idx, [SP]=edge0/1, 1[SP]=band)
+VA_RAM_GROUP_LINK_BASE = 0x0004B9A8    # 0x0004B524 + 0x484 (+ band*13): real stock 13-byte MR Group Link bitmask
+VA_RAM_VOL_LEVEL = 0x00FF895F          # live volume level 0..39 (0x00..0x27)
+VA_SCOPE_EDGE_FORCE_CONT = 0xFFF0B6BC  # stock: CMP #0,R1; MOV.L 0x30[SP],R6 (after PUSHM R6-R13; SUB #0xC,SP)
 
 VA_TEMP_SKIP_CANCEL = 0xFFE72333       # (band=R1) -> clears all 3 Temp Skip lists & shows toast 0x62
 VA_GET_TONE_MODE = 0xFFE988D0          # (band=R1) -> R1 = 0=OFF, 1=TONE, 2=TSQL, 3=DTCS, ...
@@ -123,14 +141,15 @@ def emit_beta7_init(a, mod_ram_base: int) -> None:
     a.mov_b_store(15, 14, MOD_OFF_CFG_MEMSCOPE)  # Memory Scope ON by default
     a.mov_l_imm(0, 15)
     a.mov_b_store(15, 14, MOD_OFF_MEMSCOPE_ACT)  # inactive until MR/DR scope starts
-    # Zero key coordinator fields (0x00..0x2F = 48 B -> 12 x u32; fast & deterministic!)
+    # Zero coordinator fields (0x00..0x53 = 84 B -> 21 x u32; fast & deterministic!)
     a.mov_l_imm(MOD_COORD_BASE, 1)
-    for off in range(0, 0x30, 4):
+    for off in range(0, 0x54, 4):
         a.mov_l_store(15, 1, off)
-    # Sentinels for Memory Scope previous MR group (0xFF) & ch (0xFFFF)
+    # Sentinels for Memory Scope previous MR group (0xFF), ch (0xFFFF), and last_vol (0xFF)
     a.mov_l_imm(0xFF, 2)
     a.mov_b_store(2, 1, COORD_OFF_MS_PREV_GRP_A)
     a.mov_b_store(2, 1, COORD_OFF_MS_PREV_GRP_B)
+    a.mov_b_store(2, 1, COORD_OFF_LAST_VOL)
     a.mov_l_imm(0xFFFF, 2)
     a.mov_w_store(2, 1, COORD_OFF_MS_PREV_CH_A)
     a.mov_w_store(2, 1, COORD_OFF_MS_PREV_CH_B)
@@ -149,6 +168,7 @@ def emit_beta7_scope_and_coordinator(
     va_get_band_mem_grp: int,
     va_get_band_mem_ch: int,
     va_scope_sweep_mode: int,
+    va_req_redraw: int = 0xFFE89B03,
 ) -> None:
     """Emit P0 Unified Scan/Sweep Coordinator & SC-06 / #62 MR/DR Memory Scope hooks."""
 
@@ -265,9 +285,13 @@ def emit_beta7_scope_and_coordinator(
 
     # -----------------------------------------------------------------------
     # Helper: fn_b7_shift_scope_bars_wf(R1=band, R2=delta_signed, R3=bin_count)
-    # delta > 0: new center was to the RIGHT -> shift bars & waterfall LEFT by delta (dir=0)
-    # delta < 0: new center was to the LEFT  -> shift bars & waterfall RIGHT by -delta (dir=1)
-    # Shifts both 0x00040118[band]+0x12 (RSSI bars) and 0x00FF9471 (40x123B waterfall via 0xFFEB5A8C)!
+    # Exact stock 1.27 0xFFEB641F..0xFFEB6438 waterfall geometry & shift semantics:
+    # - 0x00FF9471 is 40 rows x 123 cols (visible window = cols 41..81, stride 0x7B=123).
+    # - 41-bin: start = 0x00 (0), end = 0x7A (122) inclusive.
+    # - 31-bin: start = 0x0A (10), end = 0x66 (102) inclusive.
+    # - delta > 0 (tuned RIGHT to higher neighbor): shift bars & wf LEFT -> VA_SCOPE_WF_SHIFT(dir=1, shift=delta, start, end)
+    # - delta < 0 (tuned LEFT to lower neighbor):  shift bars & wf RIGHT -> VA_SCOPE_WF_SHIFT(dir=0, shift=-delta, start, end)
+    # - delta == 0x7FFF or |delta| >= bin_count: full reset (clear 41 bars + VA_SCOPE_WF_CLEAR)
     # -----------------------------------------------------------------------
     a.align(4)
     a.label("fn_b7_shift_scope_bars_wf")
@@ -283,11 +307,11 @@ def emit_beta7_scope_and_coordinator(
     a.beq_b("b7_ssbw_base_ok")
     a.mov_l_imm(VA_RAM_SCOPE_STRUCT + SCOPE_STRUCT_STRIDE + 0x12, 9)
     a.label("b7_ssbw_base_ok")
-    # Test sign of R7 (bit 31 -> if >= 0x80000000, negative!)
+    # Test sign of R7 (bit 31 -> if > 0x7FFF unsigned, negative!)
     a.mov_l_imm(0x7FFF, 14)
-    a.cmp_reg(14, 7)                      # R7 > 0x7FFF (unsigned) => negative!
+    a.cmp_reg(14, 7)
     a.bgtu_b("b7_ssbw_neg")
-    # Positive delta (R7 = 1..40): shift bars LEFT: dst[i] = src[i + delta] for i = 0 .. N-1-delta
+    # Positive delta (R7 = 1..40): shift bars LEFT: dst[i] = src[i + delta]
     a.cmp_reg(8, 7)
     a.bgeu_b("b7_ssbw_clear_all")
     a.mov_l_imm(0, 10)                    # i = 0
@@ -307,11 +331,16 @@ def emit_beta7_scope_and_coordinator(
     a.add_imm(1, 10)
     a.cmp_reg(8, 10)
     a.bltu_b("b7_ssbw_l_loop")
-    # Call stock VA_SCOPE_WF_SHIFT(dir=0, shift=delta, start=0, end=bin_count)
-    a.mov_l_imm(0, 1)
-    a.mov_l_reg(7, 2)
-    a.mov_l_imm(0, 3)
-    a.mov_l_reg(8, 4)
+    # Call stock VA_SCOPE_WF_SHIFT(dir=1 [LEFT], shift=delta, start=0/10, end=122/102)
+    a.mov_l_imm(1, 1)                     # dir = 1 => SHIFT LEFT (matches 0xFFEB5AD1 & 0xFFEB6438!)
+    a.mov_l_reg(7, 2)                     # shift = delta
+    a.mov_l_imm(0x0A, 3)                  # 31-bin start = 10
+    a.mov_l_imm(0x66, 4)                  # 31-bin end   = 102 (inclusive)
+    a.cmp_imm(41, 8)
+    a.bne_b("b7_ssbw_l_wf")
+    a.mov_l_imm(0x00, 3)                  # 41-bin start = 0
+    a.mov_l_imm(0x7A, 4)                  # 41-bin end   = 122 (inclusive)
+    a.label("b7_ssbw_l_wf")
     a.bsr_a(VA_SCOPE_WF_SHIFT)
     a.label("b7_ssbw_done_t")
     a.rtsd(0x14, 6, 10)
@@ -344,11 +373,16 @@ def emit_beta7_scope_and_coordinator(
     a.sub_imm(1, 10)
     a.bra_b("b7_ssbw_r_loop")
     a.label("b7_ssbw_r_wf")
-    # Call stock VA_SCOPE_WF_SHIFT(dir=1, shift=abs_delta, start=0, end=bin_count)
-    a.mov_l_imm(1, 1)
-    a.mov_l_reg(7, 2)
-    a.mov_l_imm(0, 3)
-    a.mov_l_reg(8, 4)
+    # Call stock VA_SCOPE_WF_SHIFT(dir=0 [RIGHT], shift=abs_delta, start=0/10, end=122/102)
+    a.mov_l_imm(0, 1)                     # dir = 0 => SHIFT RIGHT (matches 0xFFEB5A9B & 0xFFEB6438!)
+    a.mov_l_reg(7, 2)                     # shift = abs_delta
+    a.mov_l_imm(0x0A, 3)                  # 31-bin start = 10
+    a.mov_l_imm(0x66, 4)                  # 31-bin end   = 102 (inclusive)
+    a.cmp_imm(41, 8)
+    a.bne_b("b7_ssbw_r_call")
+    a.mov_l_imm(0x00, 3)                  # 41-bin start = 0
+    a.mov_l_imm(0x7A, 4)                  # 41-bin end   = 122 (inclusive)
+    a.label("b7_ssbw_r_call")
     a.bsr_a(VA_SCOPE_WF_SHIFT)
     a.rtsd(0x14, 6, 10)
 
@@ -364,6 +398,43 @@ def emit_beta7_scope_and_coordinator(
     a.bltu_b("b7_ssbw_clr_loop")
     a.bsr_a(VA_SCOPE_WF_CLEAR)
     a.rtsd(0x14, 6, 10)
+
+    # -----------------------------------------------------------------------
+    # Helper: fn_b7_reset_ms_band(R1=band)
+    # Resets Memory Scope mode/group/ch sentinels & clears waterfall if previously active!
+    # -----------------------------------------------------------------------
+    a.align(4)
+    a.label("fn_b7_reset_ms_band")
+    a.push_l(6)
+    a.and_imm(1, 1)
+    a.mov_l_reg(1, 6)
+    a.mov_l_imm(MOD_COORD_BASE, 14)
+    a.mov_l_imm(0, 15)
+    a.mov_l_imm(0xFF, 2)
+    a.mov_l_imm(0xFFFF, 3)
+    a.cmp_imm(0, 6)
+    a.bne_b("b7_rmb_b")
+    a.movu_b_ind(14, 4, COORD_OFF_MS_MODE_A)
+    a.mov_b_store(15, 14, COORD_OFF_MS_MODE_A)
+    a.mov_b_store(2, 14, COORD_OFF_MS_PREV_GRP_A)
+    a.mov_w_store(3, 14, COORD_OFF_MS_PREV_CH_A)
+    a.bra_b("b7_rmb_chk")
+    a.label("b7_rmb_b")
+    a.movu_b_ind(14, 4, COORD_OFF_MS_MODE_B)
+    a.mov_b_store(15, 14, COORD_OFF_MS_MODE_B)
+    a.mov_b_store(2, 14, COORD_OFF_MS_PREV_GRP_B)
+    a.mov_w_store(3, 14, COORD_OFF_MS_PREV_CH_B)
+    a.label("b7_rmb_chk")
+    a.mov_l_reg(6, 1)
+    a.mov_l_imm(0, 2)
+    a.bsr_a("fn_b7_set_ms_act")
+    a.cmp_imm(0, 4)                       # was Memory Scope previously active on this band?
+    a.beq_b("b7_rmb_done")
+    a.bsr_a(VA_SCOPE_WF_CLEAR)            # clear stale Memory Scope waterfall on source switch / disable!
+    a.label("b7_rmb_done")
+    a.mov_l_reg(6, 1)
+    a.pop_l(6)
+    a.rts()
 
     # -----------------------------------------------------------------------
     # Hook #39: fn_memscope_on_tune (hooks 0xFFEB6164: scope_on_tune_or_start(R1=band))
@@ -393,18 +464,13 @@ def emit_beta7_scope_and_coordinator(
 
     a.label("b7_mot_not_mem")
     a.mov_l_reg(6, 1)
-    a.mov_l_imm(0, 2)
-    a.bsr_a("fn_b7_set_ms_act")
-    a.mov_l_reg(6, 1)
+    a.bsr_a("fn_b7_reset_ms_band")
     a.add_simm8(0x10, 0, 0)
     a.popm(6, 13)
     a.bra_b("b7_mot_stock_fast")
 
     a.label("b7_mot_clear_stock")
-    a.push_l(1)
-    a.mov_l_imm(0, 2)
-    a.bsr_a("fn_b7_set_ms_act")
-    a.pop_l(1)
+    a.bsr_a("fn_b7_reset_ms_band")
     a.label("b7_mot_stock_fast")
     a.pushm(6, 13)                        # stock prologue 0xFFEB6164
     a.add_simm8(-0x24, 0, 0)
@@ -568,21 +634,50 @@ def emit_beta7_scope_and_coordinator(
     a.mov_l_reg(6, 1)                     # R1 = band
     a.mov_l_reg(7, 3)                     # R3 = bin_count
     a.bsr_a("fn_b7_shift_scope_bars_wf")
-    # Update stock scope struct 0x00040118 + band*0x4C (+0x01=center, +0x04=freq, +0x0C=freq)
+    # Update stock scope struct 0x00040118 + band*0x4C AND display sync flags (0x4BDA3, 0xFFE89B03)!
     a.mov_l_reg(6, 1)
     a.bsr_a(va_get_band_freq)
-    a.mov_l_imm(VA_RAM_SCOPE_STRUCT, 14)
+    a.mov_l_reg(1, 9)                     # R9 = active freq_hz
+    a.mov_l_imm(VA_RAM_SCOPE_STRUCT, 11)
     a.cmp_imm(0, 6)
     a.beq_b("b7_mot_st_ok")
-    a.mov_l_imm(VA_RAM_SCOPE_STRUCT + SCOPE_STRUCT_STRIDE, 14)
+    a.mov_l_imm(VA_RAM_SCOPE_STRUCT + SCOPE_STRUCT_STRIDE, 11)
     a.label("b7_mot_st_ok")
-    a.mov_b_store(8, 14, 0x01)            # cursor bin = center
-    a.mov_l_store(1, 14, 0x04)            # base freq
-    a.mov_l_store(1, 14, 0x0C)            # tuned freq
+    a.mov_b_store(8, 11, 0x01)            # cursor bin = center (15 or 20 -> stock center highlight!)
+    a.mov_l_store(9, 11, 0x04)            # base freq
+    a.mov_l_store(9, 11, 0x0C)            # tuned freq
+    # Exact stock 0xFFEB643B..0xFFEB64D1 display sync: copy shifted 0x00FF9471 -> 0x00FF82CF & repaint!
+    a.mov_l_imm(VA_RAM_SCOPE_DISP, 14)
+    a.movu_b_ind(14, 15, 0x57)
+    a.cmp_imm(0, 15)
+    a.bne_b("b7_mot_disp_init")
+    a.mov_l_imm(2, 15)
+    a.mov_b_store(15, 14, 0x56)           # wf_shift_flag = 2 (syncs shifted waterfall!)
+    a.bra_b("b7_mot_disp_dirty")
+    a.label("b7_mot_disp_init")
+    a.mov_l_imm(0, 15)
+    a.mov_w_store(15, 14, 0x56)
+    a.label("b7_mot_disp_dirty")
+    a.mov_l_imm(1, 15)
+    a.mov_b_store(15, 14, 0x55)           # scope display dirty = 1
+    a.mov_l_imm(VA_RAM_SCOPE_LOCK_UI, 14)
+    a.mov_l_imm(0, 15)
+    a.mov_b_store(15, 14, 0)
+    a.bsr_a(VA_SCOPE_IS_CENTER_OPT)
+    a.mov_l_imm(1, 15)
+    a.cmp_imm(0, 1)
+    a.beq_b("b7_mot_3d_ok")
+    a.mov_l_imm(2, 15)
+    a.label("b7_mot_3d_ok")
+    a.mov_b_store(15, 11, 0x3D)
+    a.mov_l_reg(6, 1)
+    a.bsr_a("fn_memscope_bin_valid")
+    a.mov_b_store(1, 11, 0x3C)
+    a.bsr_a(va_req_redraw)
     a.add_simm8(0x10, 0, 0)
     a.rtsd(0x20, 6, 13)
 
-    # --- DR Memory Scope table builder (opmode == 0) ---
+    # --- DR Memory Scope table builder (opmode == 0): populates center + REAL neighbor DR repeaters! ---
     a.label("b7_mot_is_dr")
     a.mov_l_reg(6, 1)
     a.mov_l_imm(1, 2)
@@ -606,55 +701,171 @@ def emit_beta7_scope_and_coordinator(
     a.mov_l_reg(6, 1)
     a.bsr_a("fn_b7_ms_dr_base")
     a.mov_l_reg(1, 12)                    # R12 = &MOD_MEMSCOPE_DR_FREQ_BASE[band][0]
-    # Compute delta vs previous DR center if already in DR mode
+    # Compute delta vs previous DR table (find active_dr_idx in old table for exact pan!)
     a.mov_l_imm(0x7FFF, 14)
     a.mov_l_store(14, 0, 0x00)
     a.mov_l_imm(MOD_COORD_BASE, 14)
     a.movu_b_ind(14, 15, COORD_OFF_MS_MODE_A)
-    a.movu_w_ind(14, 4, COORD_OFF_MS_PREV_CH_A)
     a.cmp_imm(0, 6)
     a.beq_b("b7_mot_dr_pm")
     a.movu_b_ind(14, 15, COORD_OFF_MS_MODE_B)
-    a.movu_w_ind(14, 4, COORD_OFF_MS_PREV_CH_B)
     a.label("b7_mot_dr_pm")
     a.cmp_imm(2, 15)                      # was already DR Memory Scope?
     a.bne_b("b7_mot_dr_fill")
-    a.mov_l_reg(10, 14)
-    a.sub_reg(4, 14)                      # delta = new_dr_idx - old_dr_idx
-    a.mov_l_store(14, 0, 0x00)
-    a.label("b7_mot_dr_fill")
-    # Clear 41 entries to empty & cache center active DR repeater frequency honestly!
     a.mov_l_imm(0, 13)
-    a.mov_l_imm(0xFF80FFFF, 15)
-    a.label("b7_mot_dr_clr")
+    a.label("b7_mot_dr_find_old")
     a.mov_l_reg(13, 14)
     a.shll_imm(2, 14)
     a.add_reg(11, 14)
+    a.movu_w_ind(14, 15, 2)
+    a.cmp_reg(10, 15)
+    a.bne_b("b7_mot_dr_fo_nx")
+    a.mov_l_reg(13, 14)
+    a.sub_reg(8, 14)                      # delta = old_bin - center
+    a.mov_l_store(14, 0, 0x00)
+    a.bra_b("b7_mot_dr_fill")
+    a.label("b7_mot_dr_fo_nx")
+    a.add_imm(1, 13)
+    a.cmp_reg(7, 13)
+    a.bltu_b("b7_mot_dr_find_old")
+
+    a.label("b7_mot_dr_fill")
+    # Clear 41 entries to empty sentinel {0xFF, 0x80, 0xFFFF} and DR freq cache to 0
+    a.mov_l_imm(0, 13)
+    a.mov_l_imm(0xFF80FFFF, 15)
+    a.mov_l_imm(0, 4)
+    a.label("b7_mot_dr_clr")
+    a.mov_l_reg(13, 14)
+    a.shll_imm(2, 14)
+    a.mov_l_reg(14, 5)
+    a.add_reg(11, 14)
     a.mov_l_store(15, 14, 0)
+    a.add_reg(12, 5)
+    a.mov_l_store(4, 5, 0)
     a.add_imm(1, 13)
     a.cmp_imm(41, 13)
     a.bltu_b("b7_mot_dr_clr")
-    # Populate center bin R8 with active DR repeater (flags=0x01 if freq valid, else 0x81)
+
+    # Populate center bin R8 with active DR repeater
     a.mov_l_reg(6, 1)
     a.bsr_a(va_get_band_freq)
     a.mov_l_reg(1, 5)                     # R5 = active DR freq_hz
     a.mov_l_reg(8, 14)
     a.shll_imm(2, 14)
     a.add_reg(12, 14)
-    a.mov_l_store(5, 14, 0)               # cache DR freq at [center]
+    a.mov_l_store(5, 14, 0)
     a.mov_l_reg(8, 14)
     a.shll_imm(2, 14)
     a.add_reg(11, 14)
     a.mov_l_imm(0, 15)
-    a.mov_b_store(15, 14, 0)              # grp = 0
-    a.mov_l_imm(0x01, 15)                 # flags = DR valid
+    a.mov_b_store(15, 14, 0)
+    a.mov_l_imm(0x01, 15)
     a.cmp_imm(0, 5)
     a.bne_b("b7_mot_dr_cf")
-    a.mov_l_imm(0x81, 15)                 # DR empty/invalid
+    a.mov_l_imm(0x81, 15)
     a.label("b7_mot_dr_cf")
     a.mov_b_store(15, 14, 1)
-    a.mov_w_store(10, 14, 2)              # ch_idx = active_dr_idx
-    # Store mode=2 (DR) & prev_ch=active_dr_idx, then pan & update scope struct!
+    a.mov_w_store(10, 14, 2)
+
+    # Walk LEFT from center-1 down to 0: probe real neighbor DR repeaters via VA_DR_READ_REC (0xFFEED438)!
+    # [0x04+SP] = bin_cursor, [0x08+SP] = probe_budget (max 40 per side -> bounded O(1) latency!)
+    a.mov_l_store(8, 0, 0x04)             # bin = center
+    a.mov_l_imm(40, 14)
+    a.mov_l_store(14, 0, 0x08)            # probe_budget = 40
+    a.mov_l_reg(10, 13)                   # R13 = cand_dr_idx
+    a.label("b7_mot_dr_l_loop")
+    a.mov_l_ind(0, 14, 0x04)
+    a.cmp_imm(0, 14)
+    a.beq_b("b7_mot_dr_r_start")
+    a.cmp_imm(0, 13)
+    a.beq_b("b7_mot_dr_r_start")
+    a.mov_l_ind(0, 14, 0x08)
+    a.cmp_imm(0, 14)
+    a.beq_b("b7_mot_dr_r_start")
+    a.sub_imm(1, 14)
+    a.mov_l_store(14, 0, 0x08)
+    a.sub_imm(1, 13)
+    a.mov_l_imm(MOD_MEMSCOPE_DR_SCRATCH, 1)
+    a.mov_l_imm(0, 15)
+    a.mov_l_store(15, 1, 0)               # clear freq_hz before read
+    a.mov_l_reg(13, 2)
+    a.bsr_a(VA_DR_READ_REC)
+    a.mov_l_imm(MOD_MEMSCOPE_DR_SCRATCH, 14)
+    a.mov_l_ind(14, 5, 0)                 # R5 = repeater freq_hz
+    a.cmp_imm(0, 5)
+    a.beq_b("b7_mot_dr_l_loop")
+    a.mov_l_reg(6, 1)
+    a.mov_l_imm(5, 2)                     # mode 5 = DV
+    a.mov_l_reg(5, 3)                     # freq_hz
+    a.bsr_a(VA_SCOPE_HW_GATE)
+    a.cmp_imm(0, 1)
+    a.bne_b("b7_mot_dr_l_loop")
+    a.mov_l_ind(0, 14, 0x04)
+    a.sub_imm(1, 14)
+    a.mov_l_store(14, 0, 0x04)            # bin -= 1
+    a.shll_imm(2, 14)
+    a.mov_l_reg(14, 15)
+    a.add_reg(12, 15)
+    a.mov_l_store(5, 15, 0)               # cache DR freq
+    a.add_reg(11, 14)
+    a.mov_l_imm(0, 15)
+    a.mov_b_store(15, 14, 0)
+    a.mov_l_imm(0x01, 15)
+    a.mov_b_store(15, 14, 1)
+    a.mov_w_store(13, 14, 2)
+    a.bra_b("b7_mot_dr_l_loop")
+
+    # Walk RIGHT from center+1 up to bin_count-1: probe cand_dr_idx = active_dr_idx + 1 .. dr_count - 1!
+    a.label("b7_mot_dr_r_start")
+    a.add_simm8(1, 8, 14)
+    a.mov_l_store(14, 0, 0x04)            # bin = center + 1
+    a.mov_l_imm(40, 14)
+    a.mov_l_store(14, 0, 0x08)            # probe_budget = 40
+    a.mov_l_reg(10, 13)                   # R13 = cand_dr_idx
+    a.label("b7_mot_dr_r_loop")
+    a.mov_l_ind(0, 14, 0x04)
+    a.cmp_reg(7, 14)
+    a.bgeu_b("b7_mot_dr_commit")
+    a.add_imm(1, 13)
+    a.cmp_reg(9, 13)
+    a.bgeu_b("b7_mot_dr_commit")
+    a.mov_l_ind(0, 14, 0x08)
+    a.cmp_imm(0, 14)
+    a.beq_b("b7_mot_dr_commit")
+    a.sub_imm(1, 14)
+    a.mov_l_store(14, 0, 0x08)
+    a.mov_l_imm(MOD_MEMSCOPE_DR_SCRATCH, 1)
+    a.mov_l_imm(0, 15)
+    a.mov_l_store(15, 1, 0)
+    a.mov_l_reg(13, 2)
+    a.bsr_a(VA_DR_READ_REC)
+    a.mov_l_imm(MOD_MEMSCOPE_DR_SCRATCH, 14)
+    a.mov_l_ind(14, 5, 0)
+    a.cmp_imm(0, 5)
+    a.beq_b("b7_mot_dr_r_loop")
+    a.mov_l_reg(6, 1)
+    a.mov_l_imm(5, 2)
+    a.mov_l_reg(5, 3)
+    a.bsr_a(VA_SCOPE_HW_GATE)
+    a.cmp_imm(0, 1)
+    a.bne_b("b7_mot_dr_r_loop")
+    a.mov_l_ind(0, 14, 0x04)
+    a.add_simm8(1, 14, 4)
+    a.mov_l_store(4, 0, 0x04)             # bin += 1
+    a.shll_imm(2, 14)
+    a.mov_l_reg(14, 15)
+    a.add_reg(12, 15)
+    a.mov_l_store(5, 15, 0)
+    a.add_reg(11, 14)
+    a.mov_l_imm(0, 15)
+    a.mov_b_store(15, 14, 0)
+    a.mov_l_imm(0x01, 15)
+    a.mov_b_store(15, 14, 1)
+    a.mov_w_store(13, 14, 2)
+    a.bra_b("b7_mot_dr_r_loop")
+
+    a.label("b7_mot_dr_commit")
+    # Store mode=2 (DR) & prev_ch=active_dr_idx, then pan & commit scope display!
     a.mov_l_imm(MOD_COORD_BASE, 14)
     a.mov_l_imm(2, 15)
     a.cmp_imm(0, 6)
@@ -954,6 +1165,27 @@ def emit_beta7_scope_and_coordinator(
     a.mov_b_store(3, 9, 5)
     a.rtsd(0x0C, 6, 8)
 
+    # -----------------------------------------------------------------------
+    # Hook #44: fn_scope_edge_force (hooks 0xFFF0B6B8: scope_draw_edges(R1=show, ...))
+    # In stock Center mode, R1==0 skips edge label drawing completely!
+    # When Memory Scope is active (MOD_OFF_MEMSCOPE_ACT != 0 & Normal Mode), forces R1=1
+    # so MGG-CC / DR XXX / --- channel edge labels render in BOTH Center & Fixed modes!
+    # -----------------------------------------------------------------------
+    a.align(4)
+    a.label("fn_scope_edge_force")
+    a.mov_l_imm(mod_ram_base, 14)
+    a.movu_b_ind(14, 15, mod_off_safe_mode)
+    a.cmp_imm(0, 15)
+    a.bne_b("b7_sef_stock")
+    a.movu_b_ind(14, 15, MOD_OFF_MEMSCOPE_ACT)
+    a.cmp_imm(0, 15)
+    a.beq_b("b7_sef_stock")
+    a.mov_l_imm(1, 1)                     # force show=1 -> draws MGG-CC / DR XXX edge labels!
+    a.label("b7_sef_stock")
+    a.pushm(6, 13)                        # stock prologue 0xFFF0B6B8
+    a.add_simm8(-0x0C, 0, 0)              # stock SUB #0xC, SP
+    a.bra_a(VA_SCOPE_EDGE_FORCE_CONT)
+
 
 def emit_beta7_productivity_pages(
     a,
@@ -980,53 +1212,510 @@ def emit_beta7_productivity_pages(
     va_switch_opmode: int,
     va_is_squelch_open: int,
     va_set_mr_scan_type: int,
+    va_get_vfo_scan_type: int = 0xFFE9B0E2,
+    va_is_scanning: int = 0xFFE70B53,
+    va_is_scan_active_run: int = 0xFFE70B76,
+    va_mm_nav_stock: int = 0xFFE9F713,
+    mod_off_safe_mode: int = 0x04,
+    mod_off_scan_sig: int = 0x3A,
+    mod_off_sm_a_curr: int = 0x22,
+    mod_off_sm_b_curr: int = 0x24,
     list_meta_va: int,
     b7_meta_va: int,
     rect_full_va: int,
 ) -> None:
     """Emit P1 Beta 7 Productivity Screens & Actions:
-    - SC-03 Smart Scan Quick Groups & Temp Avoid Cancel
+    - SC-03 Smart Scan Quick Groups (real 1.27 MR Group Link bitmask) & Temp Avoid Cancel
+    - Hook #43: fn_mm_dial (0xFFEB281A) — Ready VFO/MR start tuning, active-sweep dir, Hold lock
+    - Volume change overlay (0x00FF895F)
     - UX-05 Channel Browser Pro (sub_page 10)
     - UX-06 Frequency Editor (sub_page 11)
-    - UX-07 Tone & Squelch Panel (sub_page 12)
-    - SC-05 Instant Replay Lite (#32)
+    - UX-07 RX Tone & Squelch Panel (sub_page 12)
+    - SC-05 Voice Player shortcut (#32)
     """
 
     # -----------------------------------------------------------------------
     # SC-03 Helper: fn_b7_smart_grp_cycle(R1=band)
-    # Cycles COORD_OFF_SMART_GRP 0(All)->1(Lnk1:G00-03)->2(Lnk2:G04-07)->3(Lnk3:G08-11)->4(Fav)->0
-    # and configures stock MR scan type cleanly (4 + base_grp for Links, 0=ALL for All/Fav)!
+    # Cycles COORD_OFF_SMART_GRP 0(All)->1(Lnk1:G00-03)->2(Lnk2:G04-07)->3(Lnk3:G08-11)->0
+    # Programs the REAL stock 1.27 13-byte MR Group Link bitmask at 0x0004B9A8 + band*13
+    # and sets stock MR Scan Type = 3 (Group Link Scan), saving/restoring user's original mask!
     # -----------------------------------------------------------------------
     a.align(4)
     a.label("fn_b7_smart_grp_cycle")
-    a.push_l(6)
-    a.mov_l_reg(1, 6)                     # R6 = band
+    a.pushm(6, 9)
+    a.and_imm(1, 1)
+    a.mov_l_reg(1, 6)                     # R6 = band (0|1)
+    # Compute stock 13-byte MR Group Link mask ptr -> R7, backup ptr in MOD_COORD_BASE -> R8
+    a.mov_l_imm(VA_RAM_GROUP_LINK_BASE, 7)
+    a.mov_l_imm(MOD_COORD_BASE + COORD_OFF_GL_ORIG_A, 8)
+    a.cmp_imm(0, 6)
+    a.beq_b("b7_sgc_ptr_ok")
+    a.mov_l_imm(VA_RAM_GROUP_LINK_BASE + 13, 7)
+    a.mov_l_imm(MOD_COORD_BASE + COORD_OFF_GL_ORIG_B, 8)
+    a.label("b7_sgc_ptr_ok")
+    # Advance preset 0..3
     a.mov_l_imm(MOD_COORD_BASE, 14)
-    a.movu_b_ind(14, 2, COORD_OFF_SMART_GRP)
-    a.add_imm(1, 2)
-    a.cmp_imm(5, 2)
+    a.movu_b_ind(14, 9, COORD_OFF_SMART_GRP)
+    a.add_imm(1, 9)
+    a.cmp_imm(4, 9)
     a.bltu_b("b7_sgc_ok")
-    a.mov_l_imm(0, 2)
+    a.mov_l_imm(0, 9)
     a.label("b7_sgc_ok")
-    a.mov_b_store(2, 14, COORD_OFF_SMART_GRP)
-    # Map preset -> stock MR scan type: 0->0(ALL), 1->4(G00), 2->8(G04), 3->12(G08), 4->2(SEL/Fav)
-    a.mov_l_imm(0, 1)
+    a.mov_b_store(9, 14, COORD_OFF_SMART_GRP)
+    # Save original 13-byte stock mask on first Link activation if not yet saved
+    a.movu_b_ind(14, 15, COORD_OFF_GL_SAVED)
+    a.mov_l_imm(1, 3)
+    a.cmp_imm(0, 6)
+    a.beq_b("b7_sgc_bit_ok")
+    a.mov_l_imm(2, 3)
+    a.label("b7_sgc_bit_ok")
+    a.cmp_imm(0, 9)
+    a.beq_b("b7_sgc_restore_all")
+    # Entering Link 1..3: ensure MR opmode (1) and save orig mask if needed
+    a.mov_l_reg(15, 2)
+    a.cmp_imm(0, 6)
+    a.bne_b("b7_sgc_and_b")
+    a.and_imm(1, 2)
+    a.bra_b("b7_sgc_and_ok")
+    a.label("b7_sgc_and_b")
+    a.and_imm(2, 2)
+    a.label("b7_sgc_and_ok")
     a.cmp_imm(0, 2)
-    a.beq_b("b7_sgc_apply")
-    a.mov_l_imm(4, 1)
-    a.cmp_imm(1, 2)
-    a.beq_b("b7_sgc_apply")
-    a.mov_l_imm(8, 1)
-    a.cmp_imm(2, 2)
-    a.beq_b("b7_sgc_apply")
-    a.mov_l_imm(12, 1)
-    a.cmp_imm(3, 2)
-    a.beq_b("b7_sgc_apply")
-    a.mov_l_imm(2, 1)                     # 2 = SEL (favorites/selected)
-    a.label("b7_sgc_apply")
+    a.bne_b("b7_sgc_write_link")
+    a.add_reg(3, 15)
+    a.mov_b_store(15, 14, COORD_OFF_GL_SAVED)
+    a.mov_l_imm(0, 4)
+    a.label("b7_sgc_save_lp")
+    a.movu_b_indexed(4, 7, 5)
+    a.mov_l_reg(8, 1)
+    a.add_reg(4, 1)
+    a.mov_b_store(5, 1, 0)
+    a.add_imm(1, 4)
+    a.cmp_imm(13, 4)
+    a.bltu_b("b7_sgc_save_lp")
+    a.label("b7_sgc_write_link")
+    # Zero all 13 bytes of stock MR Group Link mask, then set the 4-group nibble for Link 1/2/3!
+    a.mov_l_imm(0, 4)
+    a.mov_l_imm(0, 5)
+    a.label("b7_sgc_clr_lp")
+    a.mov_l_reg(7, 1)
+    a.add_reg(4, 1)
+    a.mov_b_store(5, 1, 0)
+    a.add_imm(1, 4)
+    a.cmp_imm(13, 4)
+    a.bltu_b("b7_sgc_clr_lp")
+    a.cmp_imm(1, 9)
+    a.bne_b("b7_sgc_chk2")
+    a.mov_l_imm(0x0F, 5)                  # Link 1 = groups G00..G03 (bits 0..3 of byte 0)
+    a.mov_b_store(5, 7, 0)
+    a.bra_b("b7_sgc_set_type3")
+    a.label("b7_sgc_chk2")
+    a.cmp_imm(2, 9)
+    a.bne_b("b7_sgc_lnk3")
+    a.mov_l_imm(0xF0, 5)                  # Link 2 = groups G04..G07 (bits 4..7 of byte 0)
+    a.mov_b_store(5, 7, 0)
+    a.bra_b("b7_sgc_set_type3")
+    a.label("b7_sgc_lnk3")
+    a.mov_l_imm(0x0F, 5)                  # Link 3 = groups G08..G11 (bits 0..3 of byte 1)
+    a.mov_b_store(5, 7, 1)
+    a.label("b7_sgc_set_type3")
+    # Switch active band to MR mode if not already MR, then set stock MR Scan Type = 3 (GROUP LINK)!
+    a.mov_l_reg(6, 1)
+    a.bsr_a(va_get_band_opmode)
+    a.cmp_imm(2, 1)
+    a.beq_b("b7_sgc_in_mr")
+    a.mov_l_imm(1, 1)                     # 1 = MR opmode
+    a.mov_l_imm(0, 2)
+    a.bsr_a(va_switch_opmode)
+    a.label("b7_sgc_in_mr")
+    a.mov_l_imm(3, 1)                     # 3 = stock MR GROUP LINK SCAN!
     a.mov_l_reg(6, 2)
     a.bsr_a(va_set_mr_scan_type)
-    a.rtsd(4, 6, 6)
+    a.rtsd(0x10, 6, 9)
+
+    a.label("b7_sgc_restore_all")
+    # Preset 0 (All): restore owner's original 13-byte mask (if saved) and set MR Scan Type = 0 (ALL)!
+    a.mov_l_reg(15, 2)
+    a.cmp_imm(0, 6)
+    a.bne_b("b7_sgc_rand_b")
+    a.and_imm(1, 2)
+    a.bra_b("b7_sgc_rand_ok")
+    a.label("b7_sgc_rand_b")
+    a.and_imm(2, 2)
+    a.label("b7_sgc_rand_ok")
+    a.cmp_imm(0, 2)
+    a.beq_b("b7_sgc_set_all")
+    a.sub_reg(3, 15)
+    a.mov_b_store(15, 14, COORD_OFF_GL_SAVED)
+    a.mov_l_imm(0, 4)
+    a.label("b7_sgc_rst_lp")
+    a.movu_b_indexed(4, 8, 5)
+    a.mov_l_reg(7, 1)
+    a.add_reg(4, 1)
+    a.mov_b_store(5, 1, 0)
+    a.add_imm(1, 4)
+    a.cmp_imm(13, 4)
+    a.bltu_b("b7_sgc_rst_lp")
+    a.label("b7_sgc_set_all")
+    a.mov_l_imm(0, 1)                     # 0 = MR ALL
+    a.mov_l_reg(6, 2)
+    a.bsr_a(va_set_mr_scan_type)
+    a.rtsd(0x10, 6, 9)
+
+    # -----------------------------------------------------------------------
+    # Hook #43: fn_mm_dial (hooks 0xFFEB281A: BSR.A 0xFFE9F713 on screen 0x001)
+    # R1 = 3 (CW / UP) or 2 (CCW / DOWN).
+    # - Safe Mode or STUB_OPEN != 2 -> stock 0xFFE9F713 (Main Menu unaffected!)
+    # - Scanner Pro (sub_page == 7):
+    #     * Ready (idle):
+    #         - VFO: tunes start freq by stock step (0xFFE6D68C) respecting active band & PRG Pxx bounds!
+    #         - MR: selects next/prev valid programmed MR channel & tunes via stock MR APIs!
+    #     * Active Sweep (is_scanning && is_active_run): sets scan direction UP/DN (0xFFE9B141); source untouched!
+    #     * Hold / Pause (is_scanning && !is_active_run): safely locked (ignores accidental bumps)!
+    # - Channel Browser (sub_page == 10) / Freq Editor (sub_page == 11): smooth dial scroll / digit adjust!
+    # -----------------------------------------------------------------------
+    a.align(4)
+    a.label("fn_mm_dial")
+    a.mov_l_imm(mod_ram_base, 14)
+    a.movu_b_ind(14, 15, mod_off_safe_mode)
+    a.cmp_imm(0, 15)
+    a.bne_b("b7_md_stock")
+    a.movu_b_ind(14, 15, mod_off_stub_open)
+    a.cmp_imm(0, 15)
+    a.beq_b("b7_md_stock")
+    a.movu_b_ind(14, 15, mod_off_sub_page)
+    a.cmp_imm(7, 15)
+    a.beq_b("b7_md_scanner")
+    a.cmp_imm(SUB_PAGE_CHANNEL_BROWSER, 15)
+    a.beq_b("b7_md_cb")
+    a.cmp_imm(SUB_PAGE_FREQ_EDITOR, 15)
+    a.beq_b("b7_md_fe")
+    a.mov_l_imm(5, 1)                     # consume dial on other mod subpages
+    a.rts()
+    a.label("b7_md_stock")
+    a.bra_a(va_mm_nav_stock)
+
+    a.label("b7_md_cb")
+    # CW (3) -> DOWN (dir=0), CCW (2) -> UP (dir=1)
+    a.cmp_imm(3, 1)
+    a.mov_l_imm(0, 1)
+    a.beq_b("b7_md_cb_go")
+    a.mov_l_imm(1, 1)
+    a.label("b7_md_cb_go")
+    a.bsr_a("fn_b7_cb_nav")
+    a.mov_l_imm(5, 1)
+    a.rts()
+
+    a.label("b7_md_fe")
+    # CW (3) -> UP (+1 digit, dir=1), CCW (2) -> DOWN (-1 digit, dir=0)
+    a.cmp_imm(3, 1)
+    a.mov_l_imm(1, 1)
+    a.beq_b("b7_md_fe_go")
+    a.mov_l_imm(0, 1)
+    a.label("b7_md_fe_go")
+    a.bsr_a("fn_b7_fe_nav")
+    a.mov_l_imm(5, 1)
+    a.rts()
+
+    a.label("b7_md_scanner")
+    a.pushm(6, 12)
+    a.add_simm8(-0x18, 0, 0)              # [0x00]=freq, [0x04]=step, [0x08]=edge_lo, [0x0C]=edge_hi, [0x10]=tmp
+    a.mov_l_imm(1, 6)                     # R6 = is_cw (1=CW/UP, 0=CCW/DOWN)
+    a.cmp_imm(3, 1)
+    a.beq_b("b7_mds_dir_ok")
+    a.mov_l_imm(0, 6)
+    a.label("b7_mds_dir_ok")
+    a.bsr_a(va_get_active_band)
+    a.and_imm(1, 1)
+    a.mov_l_reg(1, 7)                     # R7 = band (0|1)
+    a.bsr_a(va_is_scanning)
+    a.cmp_imm(0, 1)
+    a.beq_b("b7_mds_ready")
+    # Scanning: check if actively stepping or paused/held
+    a.mov_l_reg(7, 1)
+    a.bsr_a(va_is_scan_active_run)
+    a.cmp_imm(0, 1)
+    a.beq_b("b7_mds_ret5_near")           # Hold / RX Pause -> lock dial!
+    # Active sweep: set stock scan direction (0=UP on CW, 1=DOWN on CCW) without changing source!
+    a.mov_l_imm(1, 1)
+    a.sub_reg(6, 1)                       # CW(1)->0(UP), CCW(0)->1(DN)
+    a.mov_l_reg(7, 2)
+    a.bsr_a(VA_SET_SCAN_DIR)
+    a.bra_a("b7_mds_redraw")
+    a.label("b7_mds_ret5_near")
+    a.bra_a("b7_mds_ret5")
+
+    a.label("b7_mds_ready")
+    a.mov_l_reg(7, 1)
+    a.bsr_a(va_get_band_opmode)           # 0=DR, 1=VFO, 2=MR
+    a.cmp_imm(1, 1)
+    a.beq_b("b7_mds_vfo")
+    a.cmp_imm(2, 1)
+    a.beq_b("b7_mds_mr_jump")
+    a.bra_a("b7_mds_ret5")
+    a.label("b7_mds_mr_jump")
+    a.bra_a("b7_mds_mr")
+
+    # Ready VFO dial: tune by stock step respecting active band & Program Scan Pxx bounds!
+    a.label("b7_mds_vfo")
+    a.mov_l_reg(0, 1)                     # &freq at 0x00[SP]
+    a.add_simm8(4, 0, 2)                  # &step at 0x04[SP]
+    a.mov_l_reg(7, 3)                     # band
+    a.bsr_a(VA_GET_BAND_FREQ_STEP)
+    a.mov_l_ind(0, 8, 0x00)               # R8 = old_freq_hz
+    a.movu_b_ind(0, 9, 0x04)              # R9 = step_idx
+    a.mov_l_reg(9, 1)
+    a.mov_l_imm(0, 2)
+    a.bsr_a(VA_STEP_IDX_TO_HZ)            # R1 = step_hz
+    a.cmp_imm(0, 1)
+    a.bne_b("b7_mdv_st_ok")
+    a.mov_l_imm(5000, 1)                  # safe fallback 5 kHz
+    a.label("b7_mdv_st_ok")
+    a.mov_l_reg(8, 10)                    # R10 = candidate new_freq
+    a.cmp_imm(0, 6)
+    a.beq_b("b7_mdv_sub")
+    a.add_reg(1, 10)
+    a.bra_b("b7_mdv_chk_rng")
+    a.label("b7_mdv_sub")
+    a.cmp_reg(1, 10)
+    a.bltu_b("b7_mds_ret5_near")
+    a.sub_reg(1, 10)
+    a.label("b7_mdv_chk_rng")
+    # Check VFO scan range: PRG P00..P24 (0x0C..0x24) vs VFO BND (1) vs VFO ALL (0)
+    a.mov_l_reg(7, 1)
+    a.bsr_a(va_get_vfo_scan_type)
+    a.mov_l_reg(1, 11)                    # R11 = vfo_scan_type
+    a.cmp_imm(0x0C, 11)
+    a.bltu_b("b7_mdv_chk_band")
+    a.cmp_imm(0x24, 11)
+    a.bgtu_b("b7_mdv_chk_band")
+    # Program Scan Pxx: read edge_lo (edge=0) and edge_hi (edge=1) via VA_READ_PROG_EDGE!
+    a.sub_imm(0x0C, 11)                   # R11 = p_idx (0..24)
+    a.add_simm8(-4, 0, 0)
+    a.mov_l_imm(0, 14)
+    a.mov_b_store(14, 0, 0)               # edge = 0 (lo)
+    a.mov_b_store(7, 0, 1)                # band
+    a.add_simm8(0x0C, 0, 1)               # &edge_lo (old 0x08[SP])
+    a.add_simm8(0x14, 0, 2)               # &tmp_mode
+    a.add_simm8(0x15, 0, 3)               # &tmp_step
+    a.mov_l_reg(11, 4)
+    a.bsr_a(VA_READ_PROG_EDGE)
+    a.mov_l_imm(1, 14)
+    a.mov_b_store(14, 0, 0)               # edge = 1 (hi)
+    a.mov_b_store(7, 0, 1)
+    a.add_simm8(0x10, 0, 1)               # &edge_hi (old 0x0C[SP])
+    a.add_simm8(0x14, 0, 2)
+    a.add_simm8(0x15, 0, 3)
+    a.mov_l_reg(11, 4)
+    a.bsr_a(VA_READ_PROG_EDGE)
+    a.add_simm8(4, 0, 0)
+    a.mov_l_ind(0, 14, 0x08)              # R14 = edge_lo
+    a.mov_l_ind(0, 15, 0x0C)              # R15 = edge_hi
+    a.cmp_imm(0, 14)
+    a.beq_b("b7_mdv_chk_band")
+    a.cmp_reg(14, 15)                     # edge_hi >= edge_lo?
+    a.bltu_b("b7_mdv_chk_band")
+    a.cmp_reg(15, 10)                     # new_freq > edge_hi?
+    a.bleu_b("b7_mdv_chk_lo")
+    a.mov_l_reg(14, 10)                   # wrap to edge_lo
+    a.bra_b("b7_mdv_chk_valid")
+    a.label("b7_mdv_chk_lo")
+    a.cmp_reg(14, 10)                     # new_freq < edge_lo?
+    a.bgeu_b("b7_mdv_chk_valid")
+    a.mov_l_reg(15, 10)                   # wrap to edge_hi
+    a.bra_b("b7_mdv_chk_valid")
+
+    a.label("b7_mdv_chk_band")
+    a.cmp_imm(1, 11)                      # VFO BND -> stay inside active band!
+    a.bne_b("b7_mdv_chk_valid")
+    a.mov_l_reg(8, 1)
+    a.bsr_a(VA_GET_FREQ_BAND)
+    a.mov_l_reg(1, 12)
+    a.mov_l_reg(10, 1)
+    a.bsr_a(VA_GET_FREQ_BAND)
+    a.cmp_reg(12, 1)
+    a.bne_b("b7_mds_ret5_mid")            # crossed band edge -> stop at edge!
+
+    a.label("b7_mdv_chk_valid")
+    a.mov_l_reg(10, 1)
+    a.mov_l_reg(7, 2)
+    a.mov_l_imm(0, 3)
+    a.mov_l_imm(0, 4)
+    a.bsr_a(VA_FREQ_IN_BAND_CHK)
+    a.cmp_imm(0, 1)
+    a.bne_b("b7_mds_ret5_mid")            # out of allowed RX range -> ignore
+    a.mov_l_reg(10, 1)
+    a.mov_l_reg(9, 2)
+    a.mov_l_reg(7, 3)
+    a.bsr_a(VA_SET_VFO_FREQ)
+    a.mov_l_reg(10, 1)
+    a.mov_l_reg(7, 2)
+    a.bsr_a(VA_COMMIT_VFO_FREQ)
+    a.mov_l_reg(7, 1)
+    a.bsr_a(VA_APPLY_RF_TUNE)
+    a.bra_a("b7_mds_clear_sm")
+    a.label("b7_mds_ret5_mid")
+    a.bra_a("b7_mds_ret5")
+
+    # Ready MR dial: select next/prev programmed MR channel in active group!
+    a.label("b7_mds_mr")
+    a.mov_l_reg(7, 1)
+    a.bsr_a(va_get_band_mem_grp)
+    a.mov_l_reg(1, 8)                     # R8 = grp
+    a.mov_l_reg(7, 1)
+    a.bsr_a(va_get_band_mem_ch)
+    a.mov_l_reg(1, 9)                     # R9 = cur_ch (0..99)
+    a.mov_l_reg(9, 10)                    # R10 = cand_ch
+    a.mov_l_imm(0, 11)                    # R11 = tries (0..99)
+    a.label("b7_mdm_loop")
+    a.cmp_imm(0, 6)
+    a.beq_b("b7_mdm_dec")
+    a.add_imm(1, 10)
+    a.cmp_imm(100, 10)
+    a.bltu_b("b7_mdm_chk")
+    a.mov_l_imm(0, 10)
+    a.bra_b("b7_mdm_chk")
+    a.label("b7_mdm_dec")
+    a.cmp_imm(0, 10)
+    a.bne_b("b7_mdm_dec2")
+    a.mov_l_imm(99, 10)
+    a.bra_b("b7_mdm_chk")
+    a.label("b7_mdm_dec2")
+    a.sub_imm(1, 10)
+    a.label("b7_mdm_chk")
+    a.mov_l_reg(8, 1)
+    a.mov_l_reg(10, 2)
+    a.bsr_a(VA_GET_MR_FREQ)
+    a.cmp_imm(0, 1)
+    a.bne_b("b7_mdm_found")
+    a.add_imm(1, 11)
+    a.cmp_imm(100, 11)
+    a.bltu_b("b7_mdm_loop")
+    a.bra_b("b7_mds_ret5")
+    a.label("b7_mdm_found")
+    a.mov_l_reg(10, 1)
+    a.mov_l_reg(7, 2)
+    a.bsr_a(VA_SET_MR_CH)
+    a.mov_l_reg(7, 1)
+    a.bsr_a(VA_APPLY_MR_TUNE)
+
+    a.label("b7_mds_clear_sm")
+    # Clear stale S-meter curr/peak on start-channel/freq transition!
+    a.mov_l_imm(mod_ram_base, 14)
+    a.mov_l_imm(0, 15)
+    a.cmp_imm(0, 7)
+    a.bne_b("b7_mds_clb")
+    a.mov_w_store(15, 14, mod_off_sm_a_curr)
+    a.bra_b("b7_mds_redraw")
+    a.label("b7_mds_clb")
+    a.mov_w_store(15, 14, mod_off_sm_b_curr)
+    a.label("b7_mds_redraw")
+    a.mov_l_imm(mod_ram_base, 14)
+    a.mov_l_imm(0xFFFF, 15)
+    a.mov_w_store(15, 14, mod_off_scan_sig)
+    a.bsr_a(va_req_redraw)
+    a.label("b7_mds_ret5")
+    a.mov_l_imm(5, 1)
+    a.add_simm8(0x18, 0, 0)
+    a.rtsd(0x1C, 6, 12)
+
+    # -----------------------------------------------------------------------
+    # Volume Overlay Helper: fn_b7_draw_vol_overlay(R1=theme 0=Day|1=Night, R2=lang 0=EN|1=RU)
+    # Draws a crisp non-destructive volume level bar in footer strip (Y=254..279) when VOL changes!
+    # -----------------------------------------------------------------------
+    a.align(4)
+    a.label("fn_b7_draw_vol_overlay")
+    a.pushm(6, 9)
+    a.mov_l_reg(1, 6)                     # R6 = theme
+    a.mov_l_reg(2, 7)                     # R7 = lang
+    a.mov_l_imm(VA_RAM_VOL_LEVEL, 14)
+    a.movu_b_ind(14, 8, 0)                # R8 = vol (0..39)
+    a.cmp_imm(39, 8)
+    a.bleu_b("b7_dvo_vok")
+    a.mov_l_imm(39, 8)
+    a.label("b7_dvo_vok")
+    # Fill footer strip Y=255..279 with header/accent card bg
+    a.mov_l_imm(0, 1)
+    a.mov_l_imm(255, 2)
+    a.mov_l_imm(320, 3)
+    a.mov_l_imm(25, 4)
+    a.mov_l_imm(RGB565_LIST_HDR_DAY, 5)
+    a.cmp_imm(0, 6)
+    a.beq_b("b7_dvo_bg")
+    a.mov_l_imm(RGB565_LIST_HDR_NIGHT, 5)
+    a.label("b7_dvo_bg")
+    a.bsr_a("fn_fill_fb_rect")
+    # Progress bar track (X=96, Y=262, W=208, H=10): high-contrast dark teal (Day) / dark amber (Night)
+    a.mov_l_imm(96, 1)
+    a.mov_l_imm(262, 2)
+    a.mov_l_imm(208, 3)
+    a.mov_l_imm(10, 4)
+    a.mov_l_imm(0x0A4B, 5)                # dark teal track on #0D7A7A header bar
+    a.cmp_imm(0, 6)
+    a.beq_b("b7_dvo_tr")
+    a.mov_l_imm(0x6280, 5)                # dark amber track on #EE9E1F header bar
+    a.label("b7_dvo_tr")
+    a.bsr_a("fn_fill_fb_rect")
+    # Progress fill width = (vol * 208) / 39 (max 208): crisp White (Day) / Black (Night) matching VOL text!
+    a.cmp_imm(0, 8)
+    a.beq_b("b7_dvo_txt")
+    a.mov_l_reg(8, 3)
+    a.shll_imm(4, 3)
+    a.mul_imm(13, 3)                      # vol * 208 (16 * 13)
+    a.divu_imm(39, 3)
+    a.cmp_imm(2, 3)
+    a.bgeu_b("b7_dvo_w_ok")
+    a.mov_l_imm(2, 3)
+    a.label("b7_dvo_w_ok")
+    a.mov_l_imm(96, 1)
+    a.mov_l_imm(262, 2)
+    a.mov_l_imm(10, 4)
+    a.mov_l_imm(0xFFFF, 5)                # pure white fill on Daylight Teal
+    a.cmp_imm(0, 6)
+    a.beq_b("b7_dvo_fl")
+    a.mov_l_imm(0x0000, 5)                # pure black fill on Night Amber
+    a.label("b7_dvo_fl")
+    a.bsr_a("fn_fill_fb_rect")
+    # Label "VOL 00" (6 ASCII chars at X=12..88, Y=258..276, Font 2, Ramp 12)
+    a.label("b7_dvo_txt")
+    a.add_simm8(-0x24, 0, 0)              # [0x00..0x0F]=draw_text args, [0x10..0x17]=rect, [0x18..0x1F]=buf
+    for ci, ch in enumerate(b"VOL 00"):
+        a.mov_l_imm(ch, 14)
+        a.mov_b_store(14, 0, 0x18 + ci)
+    a.mov_l_reg(8, 14)
+    a.divu_imm(10, 14)
+    a.mov_l_reg(14, 15)
+    a.mul_imm(10, 15)
+    a.sub_reg(15, 8)
+    a.add_simm8(0x30, 14, 14)
+    a.add_simm8(0x30, 8, 8)
+    a.mov_b_store(14, 0, 0x1C)
+    a.mov_b_store(8, 0, 0x1D)
+    # Inline rect (12, 259, 88, 276) at 0x10[SP]
+    a.mov_l_imm(12, 14)
+    a.mov_w_store(14, 0, 0x10)
+    a.mov_l_imm(259, 14)
+    a.mov_w_store(14, 0, 0x12)
+    a.mov_l_imm(88, 14)
+    a.mov_w_store(14, 0, 0x14)
+    a.mov_l_imm(276, 14)
+    a.mov_w_store(14, 0, 0x16)
+    a.mov_l_imm(12, 14)                   # Ramp 12 (high contrast on header bar)
+    a.mov_l_store(14, 0, 0x00)
+    a.mov_l_imm(0, 4)
+    a.mov_b_store(4, 0, 0x04)
+    a.mov_l_imm(1, 14)
+    a.mov_b_store(14, 0, 0x05)
+    a.mov_b_store(4, 0, 0x06)
+    a.add_simm8(0x10, 0, 14)
+    a.mov_l_store(14, 0, 0x08)
+    a.mov_w_store(4, 0, 0x0C)
+    a.add_simm8(0x18, 0, 1)
+    a.mov_l_imm(6, 2)
+    a.mov_l_imm(2, 3)                     # Font 2
+    a.bsr_a(va_draw_text)
+    a.add_simm8(0x24, 0, 0)
+    a.rtsd(0x10, 6, 9)
 
     # -----------------------------------------------------------------------
     # SC-03 Helper: fn_b7_temp_avoid_cancel(R1=band)

@@ -60,6 +60,7 @@ from .beta7_scanner import (
     COORD_OFF_FE_EDIT_HZ,
     COORD_OFF_FE_ERR,
     COORD_OFF_FE_ORIG_HZ,
+    COORD_OFF_LAST_VOL,
     COORD_OFF_MS_MODE_A,
     COORD_OFF_MS_MODE_B,
     COORD_OFF_MS_PREV_CH_A,
@@ -71,6 +72,7 @@ from .beta7_scanner import (
     COORD_OFF_SMART_GRP,
     COORD_OFF_TEMP_AVOID,
     COORD_OFF_TONE_SEL,
+    COORD_OFF_VOL_TMR,
     MOD_COORD_BASE,
     MOD_COORD_SIZE,
     MOD_MEMSCOPE_BAND_STRIDE,
@@ -386,10 +388,26 @@ VA_RXPIC_ZERO3_DONE = 0xFFF370A7    # stock post-loop err check (checks R1; expe
 VA_FATFS_WRITE = 0xFFF353C8         # stock f_write(fh=R1, buf=R2, len=R3, &written=R4) -> R1=err
 VA_STOCK_ZERO_512 = 0xFFE07B4F      # stock 512 B zero buffer in ROM (used for trailing 8 B write)
 
-# Verified 1.27 Language, Channel-Name Editor & Quick Menu addresses
+# Verified 1.27 Language, Channel-Name Editor, GPS & Quick Menu addresses
 VA_RAM_DISP_LANG = 0x0003D683       # Display Language (0=EN, 1=RU/JP slot)
 VA_RAM_SYS_LANG = 0x0003D684        # System Language (0=EN, 1=RU/JP slot)
 VA_RAM_BG_COLOR = 0x0003D686        # Background Color (0=Black/Night, 1=White/Daylight)
+VA_RAM_GPS_SELECT = 0x0003D69A      # 0x3BBD4 + 0x1AC6: GPS Select (0=OFF, 1=Internal GPS, 2=Manual)
+VA_QM1_STOCK_TABLE = 0xFFE09532     # 32 x u16 BE stock VFO/MR Quick Menu item IDs
+VA_QM2_STOCK_TABLE = 0xFFE09572     # 25 x u16 BE stock DR Quick Menu item IDs
+
+# Verified 1.27 Beta 7.1 Dial, Volume, Active MR Name, Program Edge & Scope Edge Force VAs
+VA_MM_DIAL_HOOK = 0xFFEB281A        # stock: BSR.A 0xFFE9F713 (4 B; R1=3 CW, R1=2 CCW on screen 0x001)
+VA_RAM_VOL_LEVEL = 0x00FF895F       # 0x00FF8000 + 0x95F: live volume level (0..39 = 0x00..0x27)
+VA_RAM_ACTIVE_MR_NAME = 0x0004B84B  # 0x0004B524 + 0x327 (+ band*0x39): active 16-byte MR channel name (O(1))
+VA_GET_BAND_FREQ_STEP = 0xFFE98A63  # (R1=&freq_out, R2=&step_out, R3=band) -> reads live freq & step_idx
+VA_STEP_IDX_TO_HZ = 0xFFE6D68C      # (R1=step_idx, R2=0) -> R1 = step_hz (0xFFE1FCBC table)
+VA_GET_FREQ_BAND = 0xFFE99689       # (R1=freq_hz) -> R1 = band_id
+VA_SET_SCAN_DIR = 0xFFE9B141        # (R1=dir 0=UP/1=DN, R2=band) -> sets stock scan direction bit6 of 0x1B64
+VA_READ_PROG_EDGE = 0xFFE9B246      # (R1=&freq, R2=&mode, R3=&step, R4=p_idx, [SP]=edge0/1, 1[SP]=band) -> valid
+VA_RAM_GROUP_LINK_BASE = 0x0004B9A8 # 0x0004B524 + 0x484 (+ band*13): 13-byte stock MR Group Link bitmask
+VA_SCOPE_EDGE_FORCE_HOOK = 0xFFF0B6B8  # stock: PUSHM R6-R13; SUB #0xC,SP (4 B)
+VA_SCOPE_EDGE_FORCE_CONT = 0xFFF0B6BC  # stock: CMP #0,R1; MOV.L 0x30[SP],R6; ...
 
 VA_LANG_HIDE_HOOK = 0xFFE7606D      # stock: CMP #0xd1,R14; BNE.W 0xffe75fc2 (6 B)
 VA_LANG_HIDE_NOT_D1 = 0xFFE75FC2
@@ -1601,6 +1619,21 @@ BETA4_HOOK_SITES: tuple[HookSite, ...] = (
         "fn_memscope_get_mod",
         "bra",
     ),
+    # Beta 7.1: Dial control in Scanner Pro / Browser / Freq Editor + Memory Scope edge labels in Center/Fixed
+    HookSite(
+        "mm_dial_scanner",
+        VA_MM_DIAL_HOOK,
+        bytes.fromhex("05 f9 ce fe"),  # BSR.A 0xFFE9F713 (screen 0x001 dial event)
+        "fn_mm_dial",
+        "bsr",
+    ),
+    HookSite(
+        "scope_edge_force",
+        VA_SCOPE_EDGE_FORCE_HOOK,
+        bytes.fromhex("6e 6d 60 c0"),  # PUSHM R6-R13; SUB #0xC,SP (0xFFF0B6B8)
+        "fn_scope_edge_force",
+        "bra",
+    ),
 )
 
 # 4 x 13 Main Menu 3x3 + Page-2 transition table (dir: 0=DOWN, 1=UP, 2=LEFT, 3=RIGHT)
@@ -1754,15 +1787,36 @@ def _assemble_beta4_code(
     a.label("efe_stock")
     a.bra_a(VA_GET_SYS_LANG)
 
-    # 1e. fn_qm1_vis (0xFFE945E5): Smart Quick Menu UX-03 for VFO/MR (36 items)
-    # idx 0=Scan Screen, 1=RF Discovery, 2=Quick Save, 3..34=stock 0..31, 35=Theme (bottom, always ON in Normal Mode)
+    # 1e. fn_qm1_vis (0xFFE945E5): Smart Quick Menu UX-03 for VFO/MR (34 items; Scanner & RF Log stay in Main Menu!)
+    # idx 0=Quick Save (0x01FD), 1..32=stock 0..31, 33=Theme (0x01FE, bottom).
+    # In Normal Mode, hides GPS-requiring items (0x002B/0x002C/0x0051) when stock GPS Select (0x0003D69A) == 0 (OFF).
     a.align(4)
     a.label("fn_qm1_vis")
-    a.cmp_imm(3, 1)
-    a.bltu_b("qm1_custom")
-    a.cmp_imm(35, 1)
+    a.cmp_imm(0, 1)
     a.beq_b("qm1_custom")
-    a.sub_imm(3, 1)                       # map ext index 3..34 -> stock index 0..31
+    a.cmp_imm(33, 1)
+    a.beq_b("qm1_custom")
+    a.sub_imm(1, 1)                       # map ext index 1..32 -> stock index 0..31
+    a.mov_l_imm(MOD_RAM_BASE, 14)
+    a.movu_b_ind(14, 15, MOD_OFF_SAFE_MODE)
+    a.cmp_imm(0, 15)
+    a.bne_b("qm1_to_stock")
+    a.mov_l_imm(VA_RAM_GPS_SELECT, 14)
+    a.movu_b_ind(14, 15, 0)
+    a.cmp_imm(0, 15)                      # 0 = GPS Select OFF; 1/2 = GPS ON (keep items even before fix!)
+    a.bne_b("qm1_to_stock")
+    a.mov_l_reg(1, 2)
+    a.shll_imm(1, 2)
+    a.mov_l_imm(VA_QM1_STOCK_TABLE, 14)
+    a.add_reg(14, 2)
+    a.movu_w_ind(2, 15, 0)                # R15 = stock item_id
+    a.cmp_imm(0x002B, 15)                 # GPS Position
+    a.beq_b("qm1_hide")
+    a.cmp_imm(0x002C, 15)                 # GPS Information
+    a.beq_b("qm1_hide")
+    a.cmp_imm(0x0051, 15)                 # <<GPS Logger Only>>
+    a.beq_b("qm1_hide")
+    a.label("qm1_to_stock")
     a.pushm(6, 12)
     a.mov_l_reg(1, 6)
     a.bra_a(VA_QM1_VIS_CONT)
@@ -1774,20 +1828,41 @@ def _assemble_beta4_code(
     a.mov_l_imm(0, 1)                     # 0 = VISIBLE in Normal Mode
     a.rts()
     a.label("qm1_hide")
-    a.mov_l_imm(1, 1)                     # 1 = HIDDEN in Safe Mode (100% pure stock)
+    a.mov_l_imm(1, 1)                     # 1 = HIDDEN
     a.rts()
 
-    # 1f. fn_qm2_vis (0xFFE947A8): Smart Quick Menu UX-03 for DR (29 items)
-    # idx 0=Scan Screen, 1=RF Discovery, 2=Quick Save, 3..27=stock 0..24, 28=Theme (bottom)
+    # 1f. fn_qm2_vis (0xFFE947A8): Smart Quick Menu UX-03 for DR (27 items; Scanner & RF Log stay in Main Menu!)
+    # idx 0=Quick Save (0x01FD), 1..25=stock 0..24, 26=Theme (0x01FE, bottom).
+    # In Normal Mode, hides GPS-requiring items (0x002B/0x002C/0x0051) when stock GPS Select (0x0003D69A) == 0 (OFF).
     a.align(4)
     a.label("fn_qm2_vis")
-    a.cmp_imm(3, 1)
-    a.bltu_b("qm2_custom")
-    a.cmp_imm(28, 1)
+    a.cmp_imm(0, 1)
     a.beq_b("qm2_custom")
-    a.sub_imm(3, 1)                       # map ext index 3..27 -> stock index 0..24
+    a.cmp_imm(26, 1)
+    a.beq_b("qm2_custom")
+    a.sub_imm(1, 1)                       # map ext index 1..25 -> stock index 0..24
+    a.mov_l_imm(MOD_RAM_BASE, 14)
+    a.movu_b_ind(14, 15, MOD_OFF_SAFE_MODE)
+    a.cmp_imm(0, 15)
+    a.bne_b("qm2_to_stock")
+    a.mov_l_imm(VA_RAM_GPS_SELECT, 14)
+    a.movu_b_ind(14, 15, 0)
+    a.cmp_imm(0, 15)
+    a.bne_b("qm2_to_stock")
+    a.mov_l_reg(1, 2)
+    a.shll_imm(1, 2)
+    a.mov_l_imm(VA_QM2_STOCK_TABLE, 14)
+    a.add_reg(14, 2)
+    a.movu_w_ind(2, 15, 0)
+    a.cmp_imm(0x002B, 15)
+    a.beq_b("qm2_hide")
+    a.cmp_imm(0x002C, 15)
+    a.beq_b("qm2_hide")
+    a.cmp_imm(0x0051, 15)
+    a.beq_b("qm2_hide")
+    a.label("qm2_to_stock")
     a.pushm(6, 7)
-    a.mov_l_imm(0xFFE09572, 14)
+    a.mov_l_imm(VA_QM2_STOCK_TABLE, 14)
     a.bra_a(VA_QM2_VIS_CONT)
     a.label("qm2_custom")
     a.mov_l_imm(MOD_RAM_BASE, 14)
@@ -2359,9 +2434,18 @@ def _assemble_beta4_code(
     a.mov_l_reg(6, 1)
     a.bsr_a(VA_GET_MR_SCAN_TYPE)
     a.cmp_imm(0, 1)
-    a.bne_b("sgr_mr_grp")
+    a.bne_b("sgr_mr_not_all")
     a.mov_l_imm(3, 1)                     # MR ALL
     a.mov_l_imm(0, 2)
+    a.rtsd(4, 6, 6)
+    a.label("sgr_mr_not_all")
+    a.cmp_imm(3, 1)                       # 3 == stock MR GROUP LINK SCAN!
+    a.bne_b("sgr_mr_grp")
+    a.mov_l_imm(MOD_COORD_BASE, 14)
+    a.movu_b_ind(14, 2, COORD_OFF_SMART_GRP)
+    a.cmp_imm(0, 2)
+    a.beq_b("sgr_mr_grp")
+    a.mov_l_imm(7, 1)                     # 7 = MR GROUP LINK (R2 = preset 1..3)
     a.rtsd(4, 6, 6)
     a.label("sgr_mr_grp")
     a.mov_l_imm(4, 1)                     # MR GRP
@@ -2395,12 +2479,14 @@ def _assemble_beta4_code(
     a.and_imm(1, 1)
     a.mov_l_reg(1, 8)                     # R8 = is_scanning (0|1)
 
-    # Row 0: Start Scan / Stop Scan
+    # Row 0: Start Scan / Stop Scan (explicitly clears stale S-meter curr/peak on transition!)
     a.cmp_imm(0, 6)
     a.bne_b("sea_chk1")
     a.mov_l_imm(MOD_RAM_BASE, 14)
     a.mov_l_imm(0, 15)
     a.mov_b_store(15, 14, MOD_OFF_SCAN_HOLD)  # clear virtual HOLD on both Start & Stop
+    a.mov_w_store(15, 14, MOD_OFF_SM_A_CURR)  # clear stale Band A curr/peak
+    a.mov_w_store(15, 14, MOD_OFF_SM_B_CURR)  # clear stale Band B curr/peak
     a.cmp_imm(0, 8)
     a.bne_b("sea_do_stop")
     a.mov_l_reg(7, 1)
@@ -2749,7 +2835,12 @@ def _assemble_beta4_code(
     a.sub_reg(3, 4)
     a.and_imm(1, 4)
     a.mov_b_store(4, 14, MOD_OFF_CFG_MEMSCOPE)
-    a.rts()
+    # Reset Memory Scope state & waterfall history on BOTH bands whenever disabled or re-enabled!
+    a.mov_l_imm(0, 1)
+    a.bsr_a("fn_b7_reset_ms_band")
+    a.mov_l_imm(1, 1)
+    a.bsr_a("fn_b7_reset_ms_band")
+    a.bra_a(VA_SCOPE_WF_CLEAR)
 
     # Page 5: Radio Profiles (0..3 -> instant apply via fn_apply_profile)
     a.label("tog_chk_p5")
@@ -3084,7 +3175,7 @@ def _assemble_beta4_code(
     a.sub_imm(1, 4)
     a.label("mm_nav_opt_st")
     a.mov_b_store(4, 14, MOD_OFF_OPT_SEL)
-    # Clamp Page 7 scroll top (COORD_OFF_SCAN_TOP, 0..4) so cursor R4 stays inside [top, top+5]!
+    # Clamp Page 7 scroll top (COORD_OFF_SCAN_TOP, 0..5) so cursor R4 stays inside [top, top+4] (5 visible rows)!
     a.cmp_imm(7, 15)
     a.bne_b("mm_nav_opt_rd")
     a.mov_l_imm(MOD_COORD_BASE, 1)
@@ -3094,11 +3185,11 @@ def _assemble_beta4_code(
     a.mov_l_reg(4, 2)
     a.bra_b("mm_nav_p7_tst")
     a.label("mm_nav_p7_thi")
-    a.add_simm8(5, 2, 3)
+    a.add_simm8(4, 2, 3)
     a.cmp_reg(3, 4)
     a.bleu_b("mm_nav_p7_tst")
     a.mov_l_reg(4, 2)
-    a.sub_imm(5, 2)
+    a.sub_imm(4, 2)
     a.label("mm_nav_p7_tst")
     a.mov_b_store(2, 1, COORD_OFF_SCAN_TOP)
     a.label("mm_nav_opt_rd")
@@ -4608,11 +4699,11 @@ def _assemble_beta4_code(
     a.and_imm(0x1F, 2)
     a.shll_imm(8, 2)
     a.add_reg(2, 12)                      # bits8..15 = prog_idx
-    # Clear action-list region (0, 121, 320, 132) cleanly
+    # Clear action-list region (0, 122, 320, 130) cleanly
     a.mov_l_imm(0, 1)
-    a.mov_l_imm(121, 2)
+    a.mov_l_imm(122, 2)
     a.mov_l_imm(320, 3)
-    a.mov_l_imm(132, 4)
+    a.mov_l_imm(130, 4)
     a.mov_l_imm(RGB565_LIST_BG_DAY, 5)
     a.cmp_imm(0, 9)
     a.beq_b("dsr_bg_ok")
@@ -4620,29 +4711,29 @@ def _assemble_beta4_code(
     a.label("dsr_bg_ok")
     a.bsr_a("fn_fill_fb_rect")
 
-    # Loop R8 = vis_row 0..5 (ry = 122 + vis_row * 22); act_idx = COORD_OFF_SCAN_TOP + vis_row (0..9)!
+    # Loop R8 = vis_row 0..4 (5 visible rows, ry = 124 + vis_row * 25, h=24); act_idx = scan_top + vis_row (0..9)!
     # Save scan_top on stack [SP] (-4 B) so we never clobber R6..R13!
     a.add_simm8(-4, 0, 0)
     a.mov_l_imm(MOD_COORD_BASE, 14)
     a.movu_b_ind(14, 15, COORD_OFF_SCAN_TOP)
-    a.cmp_imm(4, 15)
+    a.cmp_imm(5, 15)
     a.bleu_b("dsr_top_ok")
     a.mov_l_imm(0, 15)
     a.label("dsr_top_ok")
-    a.mov_l_store(15, 0, 0)               # [SP] = scan_top (0..4)
-    a.mov_l_imm(0, 8)                     # R8 = vis_row 0..5
+    a.mov_l_store(15, 0, 0)               # [SP] = scan_top (0..5)
+    a.mov_l_imm(0, 8)                     # R8 = vis_row 0..4
     a.label("dsr_loop")
     a.mov_l_ind(0, 7, 0)                  # R7 = scan_top
     a.add_reg(8, 7)                       # R7 = act_idx = scan_top + vis_row (0..9)
     a.mov_l_reg(8, 13)
-    a.mul_imm(22, 13)
-    a.add_simm8(122, 13, 13)              # R13 = ry = 122 + vis_row*22
+    a.mul_imm(25, 13)
+    a.add_simm8(124, 13, 13)              # R13 = ry = 124 + vis_row*25
     a.cmp_reg(6, 7)                       # cursor == act_idx?
     a.bne_b("dsr_row_norm")
     a.mov_l_imm(6, 1)
     a.mov_l_reg(13, 2)
-    a.mov_l_imm(308, 3)
-    a.mov_l_imm(21, 4)
+    a.mov_l_imm(302, 3)                   # leave X=312..316 clear for visible scrollbar!
+    a.mov_l_imm(24, 4)
     a.mov_l_imm(RGB565_LIST_SEL_DAY, 5)
     a.cmp_imm(0, 9)
     a.beq_b("dsr_scol")
@@ -4652,8 +4743,8 @@ def _assemble_beta4_code(
     a.bra_b("dsr_label")
     a.label("dsr_row_norm")
     a.mov_l_imm(6, 1)
-    a.add_simm8(21, 13, 2)
-    a.mov_l_imm(308, 3)
+    a.add_simm8(24, 13, 2)
+    a.mov_l_imm(302, 3)
     a.mov_l_imm(1, 4)
     a.mov_l_imm(RGB565_LIST_DIV_DAY, 5)
     a.cmp_imm(0, 9)
@@ -4765,6 +4856,18 @@ def _assemble_beta4_code(
         a.mov_b_store(15, 0, 0x10 + ci)
     a.bra_a("dsr_rng_draw")
     a.label("dsr_rc5")
+    a.cmp_imm(7, 14)                      # 7 = MR GROUP LINK (LNK 1..3)
+    a.bne_b("dsr_rc_dr")
+    for ci, ch in enumerate(b"MR LNK1"):
+        a.mov_l_imm(ch, 15)
+        a.mov_b_store(15, 0, 0x10 + ci)
+    a.mov_l_reg(12, 1)
+    a.shlr_imm(8, 1)
+    a.and_imm(0x03, 1)
+    a.add_simm8(0x30, 1, 1)
+    a.mov_b_store(1, 0, 0x16)
+    a.bra_a("dsr_rng_draw")
+    a.label("dsr_rc_dr")
     for ci, ch in enumerate(b"DR  ALL"):
         a.mov_l_imm(ch, 15)
         a.mov_b_store(15, 0, 0x10 + ci)
@@ -4868,9 +4971,123 @@ def _assemble_beta4_code(
 
     a.label("dsr_next")
     a.add_imm(1, 8)
-    a.cmp_imm(6, 8)
-    a.bgeu_b("dsr_done")
+    a.cmp_imm(5, 8)                       # 5 visible rows (0..4)
+    a.bgeu_b("dsr_scrollbar")
     a.bra_a("dsr_loop")
+
+    # Visible right-edge scrollbar (X=312..316, Y=124..246) + footer hint/counter or volume overlay!
+    a.label("dsr_scrollbar")
+    a.mov_l_imm(312, 1)
+    a.mov_l_imm(124, 2)
+    a.mov_l_imm(5, 3)
+    a.mov_l_imm(122, 4)
+    a.mov_l_imm(RGB565_LIST_DIV_DAY, 5)
+    a.cmp_imm(0, 9)
+    a.beq_b("dsr_sbt")
+    a.mov_l_imm(RGB565_LIST_DIV_NIGHT, 5)
+    a.label("dsr_sbt")
+    a.bsr_a("fn_fill_fb_rect")
+    a.mov_l_ind(0, 2, 0)                  # R2 = scan_top (0..5)
+    a.mul_imm(12, 2)
+    a.add_simm8(124, 2, 2)                # thumb_y = 124 + scan_top * 12
+    a.mov_l_imm(312, 1)
+    a.mov_l_imm(5, 3)
+    a.mov_l_imm(62, 4)                    # thumb_h = 62 (5/10 visible)
+    a.mov_l_imm(RGB565_LIST_SEL_DAY, 5)
+    a.cmp_imm(0, 9)
+    a.beq_b("dsr_sbh")
+    a.mov_l_imm(RGB565_LIST_SEL_NIGHT, 5)
+    a.label("dsr_sbh")
+    a.bsr_a("fn_fill_fb_rect")
+    # Footer strip: if COORD_OFF_VOL_TMR > 0 -> draw volume overlay; else draw hint + "01/10 v" counter!
+    a.mov_l_imm(MOD_COORD_BASE, 14)
+    a.movu_b_ind(14, 15, COORD_OFF_VOL_TMR)
+    a.cmp_imm(0, 15)
+    a.beq_b("dsr_footer_norm")
+    a.mov_l_reg(9, 1)
+    a.mov_l_reg(10, 2)
+    a.bsr_a("fn_b7_draw_vol_overlay")
+    a.bra_a("dsr_done")
+    a.label("dsr_footer_norm")
+    a.mov_l_imm(0, 1)
+    a.mov_l_imm(254, 2)
+    a.mov_l_imm(320, 3)
+    a.mov_l_imm(1, 4)
+    a.mov_l_imm(RGB565_LIST_DIV_DAY, 5)
+    a.cmp_imm(0, 9)
+    a.beq_b("dsr_fdiv")
+    a.mov_l_imm(RGB565_LIST_DIV_NIGHT, 5)
+    a.label("dsr_fdiv")
+    a.bsr_a("fn_fill_fb_rect")
+    a.mov_l_imm(0, 1)
+    a.mov_l_imm(255, 2)
+    a.mov_l_imm(320, 3)
+    a.mov_l_imm(25, 4)
+    a.mov_l_imm(RGB565_LIST_BG_DAY, 5)
+    a.cmp_imm(0, 9)
+    a.beq_b("dsr_fbg")
+    a.mov_l_imm(RGB565_LIST_BG_NIGHT, 5)
+    a.label("dsr_fbg")
+    a.bsr_a("fn_fill_fb_rect")
+    # Left hint (rflog_misc_strs[8/9])
+    a.add_simm8(8, 10, 1)
+    a.shll_imm(3, 1)
+    a.mov_l_ind(11, 14, 0x18)
+    a.add_reg(14, 1)
+    a.mov_l_imm(0, 2)
+    a.mov_l_imm(list_meta_va, 14)
+    a.mov_l_ind(14, 3, 0x30)
+    a.bsr_a("fn_draw_str_entry")
+    # Right scroll counter: " 1/10 v" (7 ASCII chars at X=252..314, Y=259..276, Font 2)
+    a.add_simm8(-0x24, 0, 0)
+    for ci, ch in enumerate(b" 1/10 v"):
+        a.mov_l_imm(ch, 14)
+        a.mov_b_store(14, 0, 0x18 + ci)
+    a.add_simm8(1, 6, 1)                  # 1-based cursor (1..10)
+    a.cmp_imm(10, 1)
+    a.bne_b("dsr_sc_1d")
+    a.mov_l_imm(ord("1"), 14)
+    a.mov_b_store(14, 0, 0x18)
+    a.mov_l_imm(ord("0"), 14)
+    a.mov_b_store(14, 0, 0x19)
+    a.bra_b("dsr_sc_arr")
+    a.label("dsr_sc_1d")
+    a.add_simm8(0x30, 1, 1)
+    a.mov_b_store(1, 0, 0x19)
+    a.label("dsr_sc_arr")
+    a.mov_l_ind(0, 15, 0x24)              # saved scan_top (0..5)
+    a.cmp_imm(0, 15)
+    a.beq_b("dsr_sc_draw")                # top==0 -> " v" (more below!)
+    a.mov_l_imm(ord("^"), 14)
+    a.cmp_imm(5, 15)
+    a.beq_b("dsr_sc_up")                  # top==5 -> " ^" (at bottom)
+    a.mov_l_imm(ord(":"), 14)             # middle -> " :" (scroll both ways)
+    a.label("dsr_sc_up")
+    a.mov_b_store(14, 0, 0x1E)
+    a.label("dsr_sc_draw")
+    a.mov_l_imm(252, 14)
+    a.mov_w_store(14, 0, 0x10)
+    a.mov_l_imm(259, 14)
+    a.mov_w_store(14, 0, 0x12)
+    a.mov_l_imm(314, 14)
+    a.mov_w_store(14, 0, 0x14)
+    a.mov_l_imm(276, 14)
+    a.mov_w_store(14, 0, 0x16)
+    a.mov_l_imm(10, 14)
+    a.mov_l_store(14, 0, 0x00)
+    a.mov_l_imm(0, 4)
+    a.mov_b_store(4, 0, 0x04)
+    a.mov_l_imm(1, 14)
+    a.mov_b_store(14, 0, 0x05)
+    a.mov_b_store(4, 0, 0x06)
+    a.add_simm8(0x10, 0, 14)
+    a.mov_l_store(14, 0, 0x08)
+    a.mov_w_store(4, 0, 0x0C)
+    a.add_simm8(0x18, 0, 1)
+    a.mov_l_imm(7, 2)
+    a.mov_l_imm(2, 3)
+    a.bsr_a(VA_DRAW_TEXT)
+    a.add_simm8(0x24, 0, 0)
     a.label("dsr_done")
     a.add_simm8(4, 0, 0)
     a.rtsd(0x20, 6, 13)
@@ -4900,15 +5117,28 @@ def _assemble_beta4_code(
     a.bsr_a(VA_IS_SCAN_ACTIVE_RUN)
     a.and_imm(1, 1)
     a.mov_l_reg(1, 9)                     # R9 = is_active_run
-    # Poll LIVE hardware S-meter (0x0004BD81 + band, 0..15 -> clamp 0..14) & live squelch (0xFFEFAA4A)!
+    # Poll LIVE squelch (0xFFEFAA4A) & hardware S-meter (0x0004BD81 + band)!
+    # Honest S-meter fix: while actively stepping (is_scanning==1 && is_active_run==1) OR squelch closed,
+    # live_seg & peak are explicitly cleared to 0 so the bar NEVER appears frozen at stale S:03 / PK:14!
+    a.mov_l_imm(0, 2)                     # R2 = is_real_rx (0|1)
+    a.mov_l_imm(0, 12)                    # R12 = live_seg (0..14)
+    a.cmp_imm(0, 8)
+    a.beq_b("dsl_chk_sql")                # idle -> check live squelch
+    a.cmp_imm(0, 9)
+    a.bne_b("dsl_clear_sm_store")         # actively stepping -> force seg=0, is_real_rx=0!
+    a.label("dsl_chk_sql")
+    a.mov_l_reg(6, 1)
+    a.bsr_a(VA_IS_SQUELCH_OPEN)
+    a.cmp_imm(0, 1)
+    a.beq_b("dsl_clear_sm_store")         # squelch closed -> force seg=0, is_real_rx=0!
+    a.mov_l_imm(1, 2)                     # real carrier / squelch open!
     a.mov_l_imm(VA_RAM_LIVE_SMETER_BASE, 14)
     a.movu_b_indexed(6, 14, 12)
     a.and_imm(0x0F, 12)
     a.cmp_imm(14, 12)
-    a.bleu_b("dsl_lsm_ok")
+    a.bleu_b("dsl_sm_store_open")
     a.mov_l_imm(14, 12)
-    a.label("dsl_lsm_ok")                 # R12[3:0] = live hardware S-meter (0..14)
-    # Update per-band S-meter curr & peak in MOD_RAM_BASE so S-meter bar & stats move live inside Scanner Pro!
+    a.label("dsl_sm_store_open")
     a.mov_l_imm(MOD_RAM_BASE + MOD_OFF_SM_A_CURR, 14)
     a.cmp_imm(0, 6)
     a.beq_b("dsl_sm_ptr_ok")
@@ -4916,22 +5146,18 @@ def _assemble_beta4_code(
     a.label("dsl_sm_ptr_ok")
     a.mov_b_store(12, 14, 0)              # curr = live_seg
     a.movu_b_ind(14, 15, 1)               # old peak
-    a.cmp_reg(15, 12)                     # live_seg > peak?
-    a.bleu_b("dsl_pk_ok")
-    a.mov_b_store(12, 14, 1)              # peak = live_seg
-    a.label("dsl_pk_ok")
-    # Real RX event detection: suppress false triggers while actively stepping (is_scanning==1 && is_active_run==1)!
-    a.mov_l_imm(0, 2)                     # default is_real_rx = 0
-    a.cmp_imm(0, 8)
-    a.beq_b("dsl_chk_sql")                # idle -> check live squelch
-    a.cmp_imm(0, 9)
-    a.bne_b("dsl_feed_rflog")             # actively stepping -> force is_real_rx = 0!
-    a.label("dsl_chk_sql")
-    a.mov_l_reg(6, 1)
-    a.bsr_a(VA_IS_SQUELCH_OPEN)
-    a.cmp_imm(0, 1)
-    a.beq_b("dsl_feed_rflog")
-    a.mov_l_imm(1, 2)                     # real carrier / squelch open!
+    a.cmp_reg(15, 12)
+    a.bleu_b("dsl_feed_rflog")
+    a.mov_b_store(12, 14, 1)
+    a.bra_b("dsl_feed_rflog")
+    a.label("dsl_clear_sm_store")
+    a.mov_l_imm(MOD_RAM_BASE + MOD_OFF_SM_A_CURR, 14)
+    a.cmp_imm(0, 6)
+    a.beq_b("dsl_sm_clr_ok")
+    a.mov_l_imm(MOD_RAM_BASE + MOD_OFF_SM_B_CURR, 14)
+    a.label("dsl_sm_clr_ok")
+    a.mov_l_imm(0, 15)
+    a.mov_w_store(15, 14, 0)              # clear both curr & peak to 0 (no stale bar!)
     a.label("dsl_feed_rflog")
     a.mov_l_reg(6, 1)                     # R1 = band
     a.mov_l_reg(12, 3)                    # R3 = live_seg
@@ -5031,19 +5257,38 @@ def _assemble_beta4_code(
     a.mov_l_imm(VA_RAM_LANG, 15)
     a.movu_b_ind(15, 5)
     a.and_imm(1, 5)                       # R5 = lang (0=EN, 1=RU)
-    # 1) Determine Scan state code 0..4: 3=HOLD (only if scanning!), 1=SCANNING, 2=RX PAUSE, 4=RX LIVE, 0=IDLE
+    # Wipe header-right status pill region (194, 4, 120, 24) with header bg!
+    a.mov_l_imm(VA_RAM_THEME_BANK, 14)
+    a.movu_b_ind(14, 15)
+    a.and_imm(1, 15)
+    a.mov_l_imm(RGB565_LIST_HDR_DAY, 4)
+    a.cmp_imm(0, 15)
+    a.beq_b("dsl_hbg_ok")
+    a.mov_l_imm(RGB565_LIST_HDR_NIGHT, 4)
+    a.label("dsl_hbg_ok")
+    a.mov_l_imm(194, 1)
+    a.mov_l_imm(4, 2)
+    a.mov_l_imm(120, 3)
+    a.mov_l_reg(4, 15)
+    a.mov_l_imm(24, 4)
+    a.push_l(5)
+    a.mov_l_reg(15, 5)
+    a.bsr_a("fn_fill_fb_rect")
+    a.pop_l(5)
+    # 1) Determine actionable status 0..4: 3=HOLD, 1=SCAN, 2=RX, 4=RX, 0=READY (NO "ОЖИДАНИЕ" banner!)
+    a.mov_l_imm(MOD_RAM_BASE, 14)
     a.cmp_imm(0, 8)
     a.beq_b("dsl_st_noscan")
     a.movu_b_ind(14, 4, MOD_OFF_SCAN_HOLD)
     a.cmp_imm(0, 4)
     a.beq_b("dsl_st_nohold")
-    a.mov_l_imm(3, 4)                     # HOLD
+    a.mov_l_imm(3, 4)                     # HOLD / ПАУЗА
     a.bra_b("dsl_st_draw")
     a.label("dsl_st_nohold")
-    a.mov_l_imm(1, 4)                     # SCANNING
+    a.mov_l_imm(1, 4)                     # SCAN / ПОИСК
     a.cmp_imm(0, 9)
     a.bne_b("dsl_st_draw")
-    a.mov_l_imm(2, 4)                     # RX PAUSE
+    a.mov_l_imm(2, 4)                     # RX / ПРИЁМ
     a.bra_b("dsl_st_draw")
     a.label("dsl_st_noscan")
     a.movu_b_ind(14, 4, MOD_OFF_SM_A_ACT)
@@ -5052,10 +5297,10 @@ def _assemble_beta4_code(
     a.movu_b_ind(14, 4, MOD_OFF_SM_B_ACT)
     a.label("dsl_st_act_ok")
     a.cmp_imm(0, 4)
-    a.beq_b("dsl_st_draw")                # 0 = IDLE
-    a.mov_l_imm(4, 4)                     # 4 = RX LIVE
+    a.beq_b("dsl_st_ready_src")           # Ready -> show compact source tag instead of "ОЖИДАНИЕ"!
+    a.mov_l_imm(4, 4)                     # RX / ПРИЁМ
     a.label("dsl_st_draw")
-    # Draw state badge using Ramp 12 (accent pill)
+    # Draw short actionable status pill in top-right header (rect_scan_badge_va = 198, 6, 310, 26)
     a.mov_l_reg(4, 1)
     a.shll_imm(1, 1)
     a.add_reg(5, 1)
@@ -5063,94 +5308,175 @@ def _assemble_beta4_code(
     a.mov_l_ind(10, 14, 0x14)             # scan_st_strs_va
     a.add_reg(14, 1)
     a.mov_l_imm(12, 2)                    # Ramp 12 pill
-    a.mov_l_ind(10, 3, 0x24)              # rect_scan_badge_va
+    a.mov_l_ind(10, 3, 0x24)              # rect_scan_badge_va (198, 6, 310, 26)
     a.bsr_a("fn_draw_str_entry")
+    a.bra_a("dsl_meta_line")
 
-    # 2) Format VFO / Mode / OpMode line ("VFO A  FM   VFO" 15 chars, EXACT 0xFFE98693 enum: 0=DR,1=VFO,2=MR,3=CAL,4=WX!)
+    a.label("dsl_st_ready_src")
+    # Ready state: show active source ("VFO ALL"/"VFO BND"/"PRG P00"/"MR ALL"/"MR GRP"/"MR LNK1"/"DR ALL") in top-right!
+    a.mov_l_reg(6, 1)
+    a.bsr_a("fn_scan_get_range_code")     # R1=rc(0..7), R2=prog/lnk
+    a.add_simm8(-0x1C, 0, 0)
+    for ci, ch in enumerate(b"VFO ALL"):
+        a.mov_l_imm(ch, 14)
+        a.mov_b_store(14, 0, 0x10 + ci)
+    a.cmp_imm(0, 1)
+    a.bne_b("dsl_sr_c1")
+    a.bra_a("dsl_sr_draw")
+    a.label("dsl_sr_c1")
+    a.cmp_imm(1, 1)
+    a.bne_b("dsl_sr_c2")
+    for ci, ch in enumerate(b"BND"):
+        a.mov_l_imm(ch, 14)
+        a.mov_b_store(14, 0, 0x14 + ci)
+    a.bra_a("dsl_sr_draw")
+    a.label("dsl_sr_c2")
+    a.cmp_imm(2, 1)
+    a.bne_b("dsl_sr_c3")
+    for ci, ch in enumerate(b"PRG P00"):
+        a.mov_l_imm(ch, 14)
+        a.mov_b_store(14, 0, 0x10 + ci)
+    a.mov_l_reg(2, 14)
+    a.divu_imm(10, 14)
+    a.mov_l_reg(14, 15)
+    a.mul_imm(10, 15)
+    a.sub_reg(15, 2)
+    a.add_simm8(0x30, 14, 14)
+    a.add_simm8(0x30, 2, 2)
+    a.mov_b_store(14, 0, 0x15)
+    a.mov_b_store(2, 0, 0x16)
+    a.bra_a("dsl_sr_draw")
+    a.label("dsl_sr_c3")
+    a.cmp_imm(3, 1)
+    a.bne_b("dsl_sr_c4")
+    for ci, ch in enumerate(b"MR  ALL"):
+        a.mov_l_imm(ch, 14)
+        a.mov_b_store(14, 0, 0x10 + ci)
+    a.bra_a("dsl_sr_draw")
+    a.label("dsl_sr_c4")
+    a.cmp_imm(4, 1)
+    a.bne_b("dsl_sr_c7")
+    for ci, ch in enumerate(b"MR  GRP"):
+        a.mov_l_imm(ch, 14)
+        a.mov_b_store(14, 0, 0x10 + ci)
+    a.bra_a("dsl_sr_draw")
+    a.label("dsl_sr_c7")
+    a.cmp_imm(7, 1)
+    a.bne_b("dsl_sr_dr")
+    for ci, ch in enumerate(b"MR LNK1"):
+        a.mov_l_imm(ch, 14)
+        a.mov_b_store(14, 0, 0x10 + ci)
+    a.and_imm(3, 2)
+    a.add_simm8(0x30, 2, 2)
+    a.mov_b_store(2, 0, 0x16)
+    a.bra_a("dsl_sr_draw")
+    a.label("dsl_sr_dr")
+    for ci, ch in enumerate(b"DR  ALL"):
+        a.mov_l_imm(ch, 14)
+        a.mov_b_store(14, 0, 0x10 + ci)
+    a.label("dsl_sr_draw")
+    a.mov_l_imm(12, 14)                   # Ramp 12 header pill
+    a.mov_l_store(14, 0, 0x00)
+    a.mov_l_imm(0, 4)
+    a.mov_b_store(4, 0, 0x04)
+    a.mov_l_imm(1, 14)
+    a.mov_b_store(14, 0, 0x05)
+    a.mov_b_store(4, 0, 0x06)
+    a.mov_l_ind(10, 14, 0x24)             # rect_scan_badge_va
+    a.mov_l_store(14, 0, 0x08)
+    a.mov_w_store(4, 0, 0x0C)
+    a.add_simm8(0x10, 0, 1)
+    a.mov_l_imm(7, 2)
+    a.mov_l_imm(2, 3)                     # Font 2
+    a.bsr_a(VA_DRAW_TEXT)
+    a.add_simm8(0x1C, 0, 0)
+
+    # 2) Top meta line ("MAIN A  FM   VFO" 16 chars at Y=36..52, Font 2)
+    a.label("dsl_meta_line")
     a.add_simm8(-0x28, 0, 0)              # [0x00..0x0F]=draw_text args, [0x10..0x27]=text buf (24 B)
     a.mov_l_reg(11, 8)
     a.and_imm(0x0F, 8)                    # R8 = mod_mode (0=FM,1=FMN,2=AM,3=AMN,4/5=DV)
     a.mov_l_reg(11, 9)
     a.shlr_imm(4, 9)
     a.and_imm(0x07, 9)                    # R9 = opmode (0=DR,1=VFO,2=MR,3=CALL,4=WX)
-    for idx_c, ch in enumerate(b"VFO A  FM   VFO"):
+    for idx_c, ch in enumerate(b"MAIN A  FM   VFO"):
         a.mov_l_imm(ch, 14)
         a.mov_b_store(14, 0, 0x10 + idx_c)
     a.cmp_imm(0, 6)
     a.beq_b("dsl_ba_ok")
     a.mov_l_imm(ord("B"), 14)
-    a.mov_b_store(14, 0, 0x14)
+    a.mov_b_store(14, 0, 0x15)
     a.label("dsl_ba_ok")
-    # Mode tag at 0x17..0x19 ("FM ", "FMN", "AM ", "AMN", "DV ")
+    # Mode tag at 0x18..0x1A ("FM ", "FMN", "AM ", "AMN", "DV ")
     a.cmp_imm(1, 8)
     a.bne_b("dsl_m_chk2")
     a.mov_l_imm(ord("N"), 14)
-    a.mov_b_store(14, 0, 0x19)
+    a.mov_b_store(14, 0, 0x1A)
     a.bra_b("dsl_m_done")
     a.label("dsl_m_chk2")
     a.cmp_imm(2, 8)
     a.bne_b("dsl_m_chk3")
     a.mov_l_imm(ord("A"), 14)
-    a.mov_b_store(14, 0, 0x17)
+    a.mov_b_store(14, 0, 0x18)
     a.bra_b("dsl_m_done")
     a.label("dsl_m_chk3")
     a.cmp_imm(3, 8)
     a.bne_b("dsl_m_chk4")
     a.mov_l_imm(ord("A"), 14)
-    a.mov_b_store(14, 0, 0x17)
+    a.mov_b_store(14, 0, 0x18)
     a.mov_l_imm(ord("N"), 14)
-    a.mov_b_store(14, 0, 0x19)
+    a.mov_b_store(14, 0, 0x1A)
     a.bra_b("dsl_m_done")
     a.label("dsl_m_chk4")
     a.cmp_imm(4, 8)
     a.bltu_b("dsl_m_done")
     a.mov_l_imm(ord("D"), 14)
-    a.mov_b_store(14, 0, 0x17)
-    a.mov_l_imm(ord("V"), 14)
     a.mov_b_store(14, 0, 0x18)
+    a.mov_l_imm(ord("V"), 14)
+    a.mov_b_store(14, 0, 0x19)
     a.label("dsl_m_done")
-    # EXACT verified 0xFFE98693 opmode tag at 0x1C..0x1E: 0=DR, 1=VFO, 2=MR, 3=CAL, 4=WX!
+    # EXACT verified 0xFFE98693 opmode tag at 0x1D..0x1F: 0=DR, 1=VFO, 2=MR, 3=CAL, 4=WX!
     a.cmp_imm(1, 9)
-    a.beq_b("dsl_op_done")                # 1 = "VFO" (already initialized)
+    a.beq_b("dsl_op_done")
     a.cmp_imm(2, 9)
     a.bne_b("dsl_op_chk0")
     a.mov_l_imm(ord("M"), 14)
-    a.mov_b_store(14, 0, 0x1C)
-    a.mov_l_imm(ord("R"), 14)
     a.mov_b_store(14, 0, 0x1D)
-    a.mov_l_imm(ord(" "), 14)
+    a.mov_l_imm(ord("R"), 14)
     a.mov_b_store(14, 0, 0x1E)
+    a.mov_l_imm(ord(" "), 14)
+    a.mov_b_store(14, 0, 0x1F)
     a.bra_b("dsl_op_done")
     a.label("dsl_op_chk0")
     a.cmp_imm(0, 9)
     a.bne_b("dsl_op_chk3")
     a.mov_l_imm(ord("D"), 14)
-    a.mov_b_store(14, 0, 0x1C)
-    a.mov_l_imm(ord("R"), 14)
     a.mov_b_store(14, 0, 0x1D)
-    a.mov_l_imm(ord(" "), 14)
+    a.mov_l_imm(ord("R"), 14)
     a.mov_b_store(14, 0, 0x1E)
+    a.mov_l_imm(ord(" "), 14)
+    a.mov_b_store(14, 0, 0x1F)
     a.bra_b("dsl_op_done")
     a.label("dsl_op_chk3")
     a.cmp_imm(3, 9)
     a.bne_b("dsl_op_wx")
     a.mov_l_imm(ord("C"), 14)
-    a.mov_b_store(14, 0, 0x1C)
-    a.mov_l_imm(ord("A"), 14)
     a.mov_b_store(14, 0, 0x1D)
-    a.mov_l_imm(ord("L"), 14)
+    a.mov_l_imm(ord("A"), 14)
     a.mov_b_store(14, 0, 0x1E)
+    a.mov_l_imm(ord("L"), 14)
+    a.mov_b_store(14, 0, 0x1F)
     a.bra_b("dsl_op_done")
     a.label("dsl_op_wx")
     a.mov_l_imm(ord("W"), 14)
-    a.mov_b_store(14, 0, 0x1C)
-    a.mov_l_imm(ord("X"), 14)
     a.mov_b_store(14, 0, 0x1D)
-    a.mov_l_imm(ord(" "), 14)
+    a.mov_l_imm(ord("X"), 14)
     a.mov_b_store(14, 0, 0x1E)
+    a.mov_l_imm(ord(" "), 14)
+    a.mov_b_store(14, 0, 0x1F)
     a.label("dsl_op_done")
     a.add_simm8(0x10, 0, 1)
-    a.mov_l_imm(15, 2)
+    a.mov_l_imm(16, 2)
     a.mov_l_imm(2, 3)                     # Font 2
     a.mov_l_imm(0, 4)
     a.mov_l_imm(10, 14)
@@ -5159,13 +5485,13 @@ def _assemble_beta4_code(
     a.mov_l_imm(1, 14)
     a.mov_b_store(14, 0, 0x05)
     a.mov_b_store(4, 0, 0x06)
-    a.mov_l_ind(10, 14, 0x28)             # rect_scan_mode_va
+    a.mov_l_ind(10, 14, 0x28)             # rect_scan_mode_va (14, 36, 306, 52)
     a.mov_l_store(14, 0, 0x08)
     a.mov_w_store(4, 0, 0x0C)
     a.bsr_a(VA_DRAW_TEXT)
 
-    # 3) BIG LIVE FREQUENCY via exact stock VA_FMT_FREQ_HZ (raw 0..9 digits) + VA_DRAW_FREQ_DIGITS (24x31!) + "MHz"!
-    # Wipe freq strip (10, 57, 300, 34) with theme bg so digits never ghost when freq changes (e.g. 433.5 -> 88.5)!
+    # 3) BIG LIVE FREQUENCY via exact stock VA_FMT_FREQ_HZ + VA_DRAW_FREQ_DIGITS (24x31!) + "MHz"!
+    # Wipe hero freq & subtitle strip (8, 53, 304, 54) cleanly with theme bg
     a.mov_l_imm(VA_RAM_THEME_BANK, 14)
     a.movu_b_ind(14, 15)
     a.and_imm(1, 15)
@@ -5174,10 +5500,10 @@ def _assemble_beta4_code(
     a.beq_b("dsl_fbg_ok")
     a.mov_l_imm(RGB565_LIST_BG_NIGHT, 5)
     a.label("dsl_fbg_ok")
-    a.mov_l_imm(10, 1)
-    a.mov_l_imm(57, 2)
-    a.mov_l_imm(300, 3)
-    a.mov_l_imm(34, 4)
+    a.mov_l_imm(8, 1)
+    a.mov_l_imm(53, 2)
+    a.mov_l_imm(304, 3)
+    a.mov_l_imm(54, 4)
     a.bsr_a("fn_fill_fb_rect")
     a.mov_l_imm(0x20202020, 14)
     a.mov_l_store(14, 0, 0x10)
@@ -5185,43 +5511,195 @@ def _assemble_beta4_code(
     a.mov_l_store(14, 0, 0x18)
     a.mov_l_reg(7, 1)                     # live freq_hz
     a.add_simm8(0x10, 0, 2)
-    a.bsr_a(VA_FMT_FREQ_HZ)               # writes raw digit indices 0x00..0x09, 0x20 space, 0x2E '.'
-    a.add_simm8(0x10, 0, 1)               # R1 = digit buf
-    a.mov_l_imm(8, 2)                     # R2 = 8 chars ("145.5125" = 180px in 24x31!)
+    a.bsr_a(VA_FMT_FREQ_HZ)
+    a.add_simm8(0x10, 0, 1)
+    a.mov_l_imm(8, 2)
     a.movu_b_ind(0, 14, 0x10)
-    a.cmp_imm(0x20, 14)                   # skip leading space (e.g. " 88.5000" -> "88.5000", proven in FM UI!)
+    a.cmp_imm(0x20, 14)
     a.bne_b("dsl_fd_go")
     a.add_imm(1, 1)
     a.sub_imm(1, 2)
     a.label("dsl_fd_go")
-    a.mov_l_imm(0, 3)                     # R3 = normal style
-    a.mov_l_imm(3, 4)                     # R4 = freq_font_id = 3 (24x31 Inter numerals!)
-    a.mov_l_ind(10, 15, 0x2C)             # rect_scan_freq_va (24, 58, 224, 90)
+    a.mov_l_imm(0, 3)
+    a.mov_l_imm(3, 4)                     # freq_font_id = 3 (24x31 Inter numerals)
+    a.mov_l_ind(10, 15, 0x2C)             # rect_scan_freq_va (18, 54, 218, 86)
     a.add_simm8(-0x14, 0, 0)
     a.mov_l_imm(0, 14)
     a.mov_b_store(14, 0, 0x00)
-    a.mov_l_store(14, 0, 0x04)            # Ramp 0 (crisp black-on-white / amber-on-black)
+    a.mov_l_store(14, 0, 0x04)
     a.mov_b_store(14, 0, 0x08)
-    a.mov_l_store(15, 0, 0x0C)            # rect_ptr
+    a.mov_l_store(15, 0, 0x0C)
     a.mov_w_store(14, 0, 0x10)
     a.bsr_a(VA_DRAW_FREQ_DIGITS)
     a.add_simm8(0x14, 0, 0)
-    # Draw stock "MHz" label via VA_DRAW_TEXT (Font 4) at rect_scan_mhz_va (0x48[R10])
+    # "MHz" label (Font 4) at rect_scan_mhz_va (224, 62, 298, 86)
     a.mov_l_imm(VA_STR_MHZ, 1)
     a.mov_l_imm(3, 2)
-    a.mov_l_imm(4, 3)                     # Font 4 (17 pt)
+    a.mov_l_imm(4, 3)
     a.mov_l_imm(0, 4)
-    a.mov_l_store(4, 0, 0x00)             # Ramp 0
-    a.mov_b_store(4, 0, 0x04)             # opaque
+    a.mov_l_store(4, 0, 0x00)
+    a.mov_b_store(4, 0, 0x04)
     a.mov_l_imm(1, 14)
-    a.mov_b_store(14, 0, 0x05)            # ASCII
+    a.mov_b_store(14, 0, 0x05)
     a.mov_b_store(4, 0, 0x06)
-    a.mov_l_ind(10, 14, 0x48)             # rect_scan_mhz_va (228, 66, 296, 90)
+    a.mov_l_ind(10, 14, 0x48)
     a.mov_l_store(14, 0, 0x08)
     a.mov_w_store(4, 0, 0x0C)
     a.bsr_a(VA_DRAW_TEXT)
 
-    # 4) Live 14-segment relative S-meter bar (Y=93..101, x=14 + i*21, w=17, h=9) with Peak Hold marker!
+    # 4) Subtitle row (Y=89..105, NO S:xx PK:xx!):
+    #    - MR (opmode==2): "MGG-CC  <16-char active MR name from 0x0004B84B+band*0x39>"
+    #    - VFO (opmode==1): "DIAL: STEP   5kHz     " (actual stock step via 0xFFE98A63/0xFFE6D68C)
+    #    - DR/other: "DR REPEATER · SCAN    "
+    for ci in range(0, 24, 4):
+        a.mov_l_imm(0x20202020, 14)
+        a.mov_l_store(14, 0, 0x10 + ci)
+    a.cmp_imm(2, 9)                       # MR?
+    a.beq_b("dsl_sub_is_mr")
+    a.bra_a("dsl_sub_vfo")
+    a.label("dsl_sub_is_mr")
+    a.mov_l_imm(ord("M"), 14)
+    a.mov_b_store(14, 0, 0x10)
+    a.mov_l_reg(6, 1)
+    a.bsr_a(VA_GET_BAND_MEM_GRP)
+    a.mov_l_reg(1, 14)
+    a.divu_imm(10, 14)
+    a.mov_l_reg(14, 15)
+    a.mul_imm(10, 15)
+    a.sub_reg(15, 1)
+    a.add_simm8(0x30, 14, 14)
+    a.add_simm8(0x30, 1, 1)
+    a.mov_b_store(14, 0, 0x11)
+    a.mov_b_store(1, 0, 0x12)
+    a.mov_l_imm(ord("-"), 14)
+    a.mov_b_store(14, 0, 0x13)
+    a.mov_l_reg(6, 1)
+    a.bsr_a(VA_GET_BAND_MEM_CH)
+    a.mov_l_reg(1, 14)
+    a.divu_imm(10, 14)
+    a.mov_l_reg(14, 15)
+    a.mul_imm(10, 15)
+    a.sub_reg(15, 1)
+    a.add_simm8(0x30, 14, 14)
+    a.add_simm8(0x30, 1, 1)
+    a.mov_b_store(14, 0, 0x14)
+    a.mov_b_store(1, 0, 0x15)
+    # Copy up to 16 chars of real MR channel name from VA_RAM_ACTIVE_MR_NAME + band*0x39 -> 0x18[SP]
+    a.mov_l_imm(VA_RAM_ACTIVE_MR_NAME, 2)
+    a.cmp_imm(0, 6)
+    a.beq_b("dsl_mrn_b")
+    a.add_simm8(0x39, 2, 2)
+    a.label("dsl_mrn_b")
+    a.mov_l_imm(0, 3)
+    a.label("dsl_mrn_lp")
+    a.movu_b_indexed(3, 2, 14)
+    a.cmp_imm(0x20, 14)
+    a.bltu_b("dsl_mrn_sp")
+    a.cmp_imm(0x7E, 14)
+    a.bleu_b("dsl_mrn_st")
+    a.label("dsl_mrn_sp")
+    a.mov_l_imm(0x20, 14)
+    a.label("dsl_mrn_st")
+    a.add_simm8(0x18, 0, 15)
+    a.add_reg(3, 15)
+    a.mov_b_store(14, 15, 0)
+    a.add_imm(1, 3)
+    a.cmp_imm(16, 3)
+    a.bltu_b("dsl_mrn_lp")
+    a.bra_a("dsl_sub_draw")
+
+    a.label("dsl_sub_vfo")
+    a.cmp_imm(1, 9)                       # VFO?
+    a.beq_b("dsl_sub_is_vfo")
+    a.bra_a("dsl_sub_dr")
+    a.label("dsl_sub_is_vfo")
+    for ci, ch in enumerate(b"DIAL STEP 000kHz      "):
+        a.mov_l_imm(ch, 14)
+        a.mov_b_store(14, 0, 0x10 + ci)
+    # Read live VFO step_idx from 0x0004B524 + band*0x39 + 0x306 & 0x0F -> step_hz / 1000
+    a.mov_l_imm(0x0004B524 + 0x306, 14)
+    a.cmp_imm(0, 6)
+    a.beq_b("dsl_vst_b")
+    a.add_simm8(0x39, 14, 14)
+    a.label("dsl_vst_b")
+    a.movu_b_ind(14, 1, 0)
+    a.and_imm(0x0F, 1)
+    a.mov_l_imm(0, 2)
+    a.bsr_a(VA_STEP_IDX_TO_HZ)            # R1 = step_hz
+    a.divu_imm(100, 1)
+    a.divu_imm(10, 1)                     # R1 = step_khz (e.g. 5, 10, 12, 20, 25, 50, 100, 200)
+    a.mov_l_reg(1, 14)
+    a.divu_imm(100, 14)
+    a.mov_l_reg(14, 15)
+    a.mul_imm(100, 15)
+    a.sub_reg(15, 1)
+    a.cmp_imm(0, 14)
+    a.bne_b("dsl_vst_h")
+    a.mov_l_imm(0x20, 14)
+    a.bra_b("dsl_vst_hs")
+    a.label("dsl_vst_h")
+    a.add_simm8(0x30, 14, 14)
+    a.label("dsl_vst_hs")
+    a.mov_b_store(14, 0, 0x1A)
+    a.mov_l_reg(1, 14)
+    a.divu_imm(10, 14)
+    a.mov_l_reg(14, 15)
+    a.mul_imm(10, 15)
+    a.sub_reg(15, 1)
+    a.add_simm8(0x30, 14, 14)
+    a.add_simm8(0x30, 1, 1)
+    a.mov_b_store(14, 0, 0x1B)
+    a.mov_b_store(1, 0, 0x1C)
+    a.bra_a("dsl_sub_draw")
+
+    a.label("dsl_sub_dr")
+    for ci, ch in enumerate(b"DR REPEATER MODE      "):
+        a.mov_l_imm(ch, 14)
+        a.mov_b_store(14, 0, 0x10 + ci)
+
+    a.label("dsl_sub_draw")
+    a.add_simm8(0x10, 0, 1)
+    a.mov_l_imm(22, 2)
+    a.mov_l_imm(2, 3)                     # Font 2
+    a.mov_l_imm(0, 4)
+    a.mov_l_imm(10, 14)
+    a.mov_l_store(14, 0, 0x00)
+    a.mov_b_store(4, 0, 0x04)
+    a.mov_l_imm(1, 14)
+    a.mov_b_store(14, 0, 0x05)
+    a.mov_b_store(4, 0, 0x06)
+    a.mov_l_ind(10, 14, 0x30)             # rect_scan_stat_va (14, 89, 306, 105)
+    a.mov_l_store(14, 0, 0x08)
+    a.mov_w_store(4, 0, 0x0C)
+    a.bsr_a(VA_DRAW_TEXT)
+
+    # 5) Clean honest live RX signal bar (Y=109..117): left "RX" label + 14 live segments (0 when stepping/idle!)
+    for ci, ch in enumerate(b"RX"):
+        a.mov_l_imm(ch, 14)
+        a.mov_b_store(14, 0, 0x10 + ci)
+    a.mov_l_imm(12, 14)
+    a.mov_w_store(14, 0, 0x18)
+    a.mov_l_imm(106, 14)
+    a.mov_w_store(14, 0, 0x1A)
+    a.mov_l_imm(34, 14)
+    a.mov_w_store(14, 0, 0x1C)
+    a.mov_l_imm(120, 14)
+    a.mov_w_store(14, 0, 0x1E)
+    a.add_simm8(0x10, 0, 1)
+    a.mov_l_imm(2, 2)
+    a.mov_l_imm(2, 3)
+    a.mov_l_imm(0, 4)
+    a.mov_l_imm(10, 14)
+    a.mov_l_store(14, 0, 0x00)
+    a.mov_b_store(4, 0, 0x04)
+    a.mov_l_imm(1, 14)
+    a.mov_b_store(14, 0, 0x05)
+    a.mov_b_store(4, 0, 0x06)
+    a.add_simm8(0x18, 0, 14)
+    a.mov_l_store(14, 0, 0x08)
+    a.mov_w_store(4, 0, 0x0C)
+    a.bsr_a(VA_DRAW_TEXT)
+
     a.mov_l_imm(MOD_RAM_BASE, 14)
     a.movu_b_ind(14, 8, MOD_OFF_SM_A_CURR)
     a.movu_b_ind(14, 9, MOD_OFF_SM_A_PEAK)
@@ -5236,12 +5714,11 @@ def _assemble_beta4_code(
     a.mov_l_imm(0, 6)                     # R6 = seg idx 0..13
     a.label("dsl_bar_loop")
     a.mov_l_reg(6, 1)
-    a.mul_imm(21, 1)
-    a.add_simm8(14, 1, 1)
-    a.mov_l_imm(93, 2)
-    a.mov_l_imm(17, 3)
+    a.mul_imm(19, 1)
+    a.add_simm8(38, 1, 1)                 # X = 38 + i*19 (ends at 300)
+    a.mov_l_imm(109, 2)
+    a.mov_l_imm(15, 3)
     a.mov_l_imm(9, 4)
-    # Color: if seg < curr -> bar_on; elif seg+1 == peak -> peak_col; else -> bar_off
     a.cmp_reg(8, 6)
     a.bgeu_b("dsl_bar_chk_pk")
     a.mov_l_imm(RGB565_FM_DAY_BAR_ON, 5)
@@ -5270,70 +5747,19 @@ def _assemble_beta4_code(
     a.add_imm(1, 6)
     a.cmp_imm(14, 6)
     a.bltu_b("dsl_bar_loop")
-
-    # 5) Stats line: "S:09  PK:12  HITS:005" (21 chars, Font 2)
-    for idx_s, ch in enumerate(b"S:00  PK:00  HITS:000"):
-        a.mov_l_imm(ch, 14)
-        a.mov_b_store(14, 0, 0x10 + idx_s)
-    # Format R8 (curr 0..14) at 0x12..0x13
-    a.mov_l_reg(8, 14)
-    a.divu_imm(10, 14)
-    a.mov_l_reg(14, 15)
-    a.mul_imm(10, 15)
-    a.sub_reg(15, 8)
-    a.add_simm8(0x30, 14, 14)
-    a.mov_b_store(14, 0, 0x12)
-    a.add_simm8(0x30, 8, 8)
-    a.mov_b_store(8, 0, 0x13)
-    # Format R9 (peak 0..14) at 0x19..0x1A
-    a.mov_l_reg(9, 14)
-    a.divu_imm(10, 14)
-    a.mov_l_reg(14, 15)
-    a.mul_imm(10, 15)
-    a.sub_reg(15, 9)
-    a.add_simm8(0x30, 14, 14)
-    a.mov_b_store(14, 0, 0x19)
-    a.add_simm8(0x30, 9, 9)
-    a.mov_b_store(9, 0, 0x1A)
-    # Format MOD_OFF_SM_RX_HITS (0..999) at 0x22..0x24
-    a.mov_l_imm(MOD_RAM_BASE, 14)
-    a.movu_w_ind(14, 6, MOD_OFF_SM_RX_HITS)
-    a.mov_l_reg(6, 14)
-    a.divu_imm(100, 14)
-    a.mov_l_reg(14, 15)
-    a.mul_imm(100, 15)
-    a.sub_reg(15, 6)
-    a.add_simm8(0x30, 14, 14)
-    a.mov_b_store(14, 0, 0x22)
-    a.mov_l_reg(6, 14)
-    a.divu_imm(10, 14)
-    a.mov_l_reg(14, 15)
-    a.mul_imm(10, 15)
-    a.sub_reg(15, 6)
-    a.add_simm8(0x30, 14, 14)
-    a.mov_b_store(14, 0, 0x23)
-    a.add_simm8(0x30, 6, 6)
-    a.mov_b_store(6, 0, 0x24)
-    a.add_simm8(0x10, 0, 1)
-    a.mov_l_imm(21, 2)
-    a.mov_l_imm(2, 3)                     # Font 2
-    a.mov_l_imm(0, 4)
-    a.mov_l_imm(10, 14)
-    a.mov_l_store(14, 0, 0x00)
-    a.mov_b_store(4, 0, 0x04)
-    a.mov_l_imm(1, 14)
-    a.mov_b_store(14, 0, 0x05)
-    a.mov_b_store(4, 0, 0x06)
-    a.mov_l_ind(10, 14, 0x30)             # rect_scan_stat_va
-    a.mov_l_store(14, 0, 0x08)
-    a.mov_w_store(4, 0, 0x0C)
-    a.bsr_a(VA_DRAW_TEXT)
     a.add_simm8(0x28, 0, 0)
-    # 6) Dynamically repaint the 6 action rows whenever scan/pause/hold/skip/range availability changed!
+
+    # 6) Dynamically repaint the 5 action rows + scrollbar + footer/volume overlay whenever act_sig or vol_tmr changed!
+    a.mov_l_imm(MOD_COORD_BASE, 14)
+    a.movu_b_ind(14, 15, COORD_OFF_VOL_TMR)
+    a.cmp_imm(0, 15)
+    a.bne_b("dsl_do_rows")
     a.mov_l_imm(MOD_RAM_BASE, 14)
     a.movu_b_ind(14, 15, MOD_OFF_SCAN_ACT_SIG)
     a.cmp_reg(15, 12)
     a.beq_b("dsl_skip_rows")
+    a.label("dsl_do_rows")
+    a.mov_l_imm(MOD_RAM_BASE, 14)
     a.mov_b_store(12, 14, MOD_OFF_SCAN_ACT_SIG)
     a.bsr_a("fn_draw_scan_rows")
     a.label("dsl_skip_rows")
@@ -6152,6 +6578,56 @@ def _assemble_beta4_code(
     a.movu_w_ind(15, 14, MOD_OFF_SCAN_TICK)
     a.add_imm(1, 14)
     a.mov_w_store(14, 15, MOD_OFF_SCAN_TICK)
+    # Poll live volume (0x00FF895F) & Scanner Pro active scan refresh while any native mod page is open!
+    a.movu_b_ind(15, 14, MOD_OFF_STUB_OPEN)
+    a.cmp_imm(0, 14)
+    a.beq_b("batt_st_vol_done")
+    a.mov_l_imm(MOD_COORD_BASE, 14)
+    a.mov_l_imm(VA_RAM_VOL_LEVEL, 1)
+    a.movu_b_ind(1, 2, 0)                 # R2 = live vol (0..39)
+    a.movu_b_ind(14, 3, COORD_OFF_LAST_VOL)
+    a.cmp_imm(0xFF, 3)
+    a.bne_b("batt_st_vol_cmp")
+    a.mov_b_store(2, 14, COORD_OFF_LAST_VOL)
+    a.bra_b("batt_st_vol_tmr")
+    a.label("batt_st_vol_cmp")
+    a.cmp_reg(3, 2)
+    a.beq_b("batt_st_vol_tmr")
+    a.mov_b_store(2, 14, COORD_OFF_LAST_VOL)
+    a.mov_l_imm(12, 3)                    # show volume overlay for ~12 status ticks (~2.5s)
+    a.mov_b_store(3, 14, COORD_OFF_VOL_TMR)
+    a.mov_l_imm(0xFFFF, 3)
+    a.mov_w_store(3, 15, MOD_OFF_SCAN_SIG)
+    a.mov_l_imm(0xFF, 3)
+    a.mov_b_store(3, 15, MOD_OFF_SCAN_ACT_SIG)
+    a.bsr_a(VA_REQ_REDRAW)
+    a.bra_b("batt_st_vol_done")
+    a.label("batt_st_vol_tmr")
+    a.movu_b_ind(14, 3, COORD_OFF_VOL_TMR)
+    a.cmp_imm(0, 3)
+    a.beq_b("batt_st_scan_poll")
+    a.sub_imm(1, 3)
+    a.mov_b_store(3, 14, COORD_OFF_VOL_TMR)
+    a.cmp_imm(0, 3)
+    a.bne_b("batt_st_vol_done")
+    # Volume timer just expired -> force clean footer repaint with zero artifacts!
+    a.mov_l_imm(0xFFFF, 3)
+    a.mov_w_store(3, 15, MOD_OFF_SCAN_SIG)
+    a.mov_l_imm(0xFF, 3)
+    a.mov_b_store(3, 15, MOD_OFF_SCAN_ACT_SIG)
+    a.bsr_a(VA_REQ_REDRAW)
+    a.bra_b("batt_st_vol_done")
+    a.label("batt_st_scan_poll")
+    a.movu_b_ind(15, 3, MOD_OFF_SUB_PAGE)
+    a.cmp_imm(7, 3)
+    a.bne_b("batt_st_vol_done")
+    a.bsr_a(VA_GET_ACTIVE_BAND)
+    a.and_imm(1, 1)
+    a.bsr_a(VA_IS_SCANNING)
+    a.cmp_imm(0, 1)
+    a.beq_b("batt_st_vol_done")
+    a.bsr_a(VA_REQ_REDRAW)                # keep Scanner Pro live freq & S-meter smoothly refreshed during scan!
+    a.label("batt_st_vol_done")
     a.bsr_a(VA_STATUS_CLOCK_FN)
     a.bsr_a(VA_GET_BATT_ADC)
     a.bsr_a(VA_ADC_TO_DV)
@@ -6291,10 +6767,11 @@ def _assemble_beta4_code(
     a.rtsd(0x18, 6, 11)
     a.label("rfrx_no_lock")
     # Also check real stock Band/Memory Scope sweep mode byte at 0x0003D738 + band (0x3BBD4 + 0x1B64)!
-    # Bits 0..1 != 0 => stock Band Scope / Memory Scope is actively sweeping -> suppress false RX log!
+    # Verified 0xFFEB59A0 encoding: 0=off, 1=single-sweep active, 2=continuous-STOPPED, 3=continuous-ACTIVE.
+    # Bit 0 (val & 1) == 1 iff sweep is ACTIVELY running; stopped scope (0 or 2) ALLOWS real RX logging!
     a.mov_l_imm(VA_SETTINGS_BASE + 0x1B64, 14)
     a.movu_b_indexed(6, 14, 15)
-    a.and_imm(0x03, 15)
+    a.and_imm(0x01, 15)
     a.cmp_imm(0, 15)
     a.bne_b("rfrx_locked_ret")
     # Read previous per-VFO active state (MOD_OFF_SM_A_ACT + band) -> R10
@@ -7579,18 +8056,18 @@ def build_beta4_native_overlay(
     rect_full_va = _alloc(struct.pack(">4H", 0, 0, 319, 279))
     zero_buf_8k_va = _alloc(bytes(8192), align=4)  # 8 KiB zero buffer in .rodata for #63b Share Picture RX!
 
-    # Extended Smart Quick Menu ID tables (UX-03) for QM[1] (VFO/MR) and QM[2] (DR):
-    # Top 3: Scan Screen (0x01FB), RF Discovery (0x01FC), Quick Save (0x01FD); Bottom: Theme (0x01FE)!
+    # Extended Smart Quick Menu ID tables (UX-03) for QM[1] (VFO/MR: 34) and QM[2] (DR: 27):
+    # Top 1: Quick Save (0x01FD); Bottom: Theme (0x01FE). Scanner & RF Log stay dedicated in Main Menu (11 & 12)!
     stock_qm1_ids = orig_c1[0x9532:0x9532 + 64]
     stock_qm2_ids = orig_c1[0x9572:0x9572 + 50]
     if orig_c1[0x1B931] != 0x1F or struct.unpack_from(">I", orig_c1, 0x1B968)[0] != 0xFFE09532:
         raise ValueError("Unexpected QM[1] header bytes at 0x1B931/0x1B968")
     if orig_c1[0x1B96D] != 0x18 or struct.unpack_from(">I", orig_c1, 0x1B9A4)[0] != 0xFFE09572:
         raise ValueError("Unexpected QM[2] header bytes at 0x1B96D/0x1B9A4")
-    qm_top3 = struct.pack(">3H", MOD_QM_SCAN_ID, MOD_QM_LOG_ID, MOD_QM_SAVE_ID)
+    qm_top1 = struct.pack(">H", MOD_QM_SAVE_ID)
     qm_bot1 = struct.pack(">H", MOD_QM_THEME_ID)
-    qm1_ext_ids_va = _alloc(qm_top3 + stock_qm1_ids + qm_bot1, align=4)
-    qm2_ext_ids_va = _alloc(qm_top3 + stock_qm2_ids + qm_bot1, align=4)
+    qm1_ext_ids_va = _alloc(qm_top1 + stock_qm1_ids + qm_bot1, align=4)
+    qm2_ext_ids_va = _alloc(qm_top1 + stock_qm2_ids + qm_bot1, align=4)
 
     # Russian MR/MW code-referenced strings deduplicated in .rodata
     mr_mw_str_vas: dict[str, int] = {}
@@ -7847,7 +8324,7 @@ def build_beta4_native_overlay(
             "S-Meter Pro", "S-Метр Pro",
             "FM Radio Pro", "FM-радио Pro",
             "Scope & UI", "Спектр и UI",
-            "Scan Screen", "Экран сканера",
+            "Scanner Pro", "Сканер Pro",
             "RF Discovery", "RF Лог",
             "D-STAR & SD", "D-STAR и SD",
         ],
@@ -7885,14 +8362,14 @@ def build_beta4_native_overlay(
     )
     scan_act_strs_va = _pack_str_table(
         [
-            # EN (0..11): Start, Stop, Range, Hold, Resume, Temp Skip, Save Ch, RF Log, Browser, Freq, Tone, Replay
-            "Start Scan", "Stop Scan", "Scan Range", "Hold Scan",
+            # EN (0..11): Start, Stop, Source, Hold, Resume, Temp Skip, Save Ch, RF Log, Browser, Freq, RX Tone, Player
+            "Start Scan", "Stop Scan", "Scan Source", "Hold Signal",
             "Resume Scan", "Temp Skip", "Save Ch (MW)", "RF Discovery",
-            "Channel Browser", "Freq Editor", "Tone & Squelch", "Instant Replay",
+            "Channel Browser", "Freq Input", "RX Tone / SQL", "Voice Player",
             # RU (12..23)
-            "Начать скан", "Стоп скан", "Диапазон", "Удержать",
+            "Начать поиск", "Стоп поиск", "Источник", "Удержать",
             "Продолжить", "Врем. пропуск", "В память (MW)", "RF Лог",
-            "Каналы MR", "Ввод частоты", "Тон и шум.", "Повтор голоса",
+            "Каналы MR", "Ввод частоты", "Тон / ШП (RX)", "Плеер записей",
         ],
         "scan_act",
     )
@@ -7900,21 +8377,21 @@ def build_beta4_native_overlay(
         [
             "GO", "ПУСК",
             "STOP", "СТОП",
-            "HOLD", "УДРЖ",
+            "HOLD", "ПАУЗА",
             "OFF", "ВЫКЛ",
             "SKIP", "ПРОП",
             "MW >", ">", "--",
-            "PLAY", "NO SD", "REC",
+            "OPEN", "NO SD", "REC",
         ],
         "scan_val",
     )
     scan_st_strs_va = _pack_str_table(
         [
-            "IDLE", "ОЖИДАНИЕ",
-            "SCANNING", "СКАН",
-            "RX PAUSE", "RX ПАУЗА",
-            "HOLD", "УДЕРЖАНИЕ",
-            "RX LIVE", "ПРИЕМ RX",
+            " ", " ",
+            "SCAN", "ПОИСК",
+            "RX", "ПРИЕМ",
+            "HOLD", "ПАУЗА",
+            "RX", "ПРИЕМ",
         ],
         "scan_st",
     )
@@ -7924,7 +8401,7 @@ def build_beta4_native_overlay(
             "Scan or listen on VFO/MR", "Примите сигнал на VFO/MR",
             "[ENT] Save [R] Sort [L] Clr", "[ENT] Сохр [R] Вид [L] Сбр",
             "Press [LEFT] again to CLEAR", "[ВЛЕВО] еще раз для СБРОСА",
-            "[ENT] Run   [CLR] Back", "[ENT] Выбор   [CLR] Назад",
+            "DIAL:Start  ENT:Run", "ВАЛК:Старт ENT:Пуск",
             "REC", "TOP",
         ],
         "rflog_misc",
@@ -7935,13 +8412,13 @@ def build_beta4_native_overlay(
         + struct.pack(">4H", 20, 208, 210, 229)
     )
     rect_hero_sub_va = _alloc(struct.pack(">4H", 16, 48, 214, 70))
-    rect_scan_badge_va = _alloc(struct.pack(">4H", 12, 36, 136, 56))
-    rect_scan_mode_va = _alloc(struct.pack(">4H", 142, 38, 308, 56))
-    rect_scan_freq_va = _alloc(struct.pack(">4H", 24, 58, 224, 90))
-    rect_scan_mhz_va = _alloc(struct.pack(">4H", 228, 66, 296, 90))
-    rect_scan_stat_va = _alloc(struct.pack(">4H", 12, 104, 308, 120))
-    scan_act_rects_va = _alloc(b"".join(struct.pack(">4H", 14, 122 + r * 22, 212, 122 + r * 22 + 20) for r in range(6)))
-    scan_val_rects_va = _alloc(b"".join(struct.pack(">4H", 214, 122 + r * 22, 308, 122 + r * 22 + 20) for r in range(6)))
+    rect_scan_badge_va = _alloc(struct.pack(">4H", 198, 6, 310, 26))
+    rect_scan_mode_va = _alloc(struct.pack(">4H", 14, 36, 306, 52))
+    rect_scan_freq_va = _alloc(struct.pack(">4H", 18, 54, 218, 86))
+    rect_scan_mhz_va = _alloc(struct.pack(">4H", 224, 62, 298, 86))
+    rect_scan_stat_va = _alloc(struct.pack(">4H", 14, 89, 306, 105))
+    scan_act_rects_va = _alloc(b"".join(struct.pack(">4H", 12, 126 + r * 25, 204, 126 + r * 25 + 20) for r in range(5)))
+    scan_val_rects_va = _alloc(b"".join(struct.pack(">4H", 206, 126 + r * 25, 304, 126 + r * 25 + 20) for r in range(5)))
     rflog_row_rects_va = _alloc(b"".join(struct.pack(">4H", 10, 42 + r * 40 + 9, 306, 42 + r * 40 + 31) for r in range(5)))
     rect_rflog_empty1_va = _alloc(struct.pack(">4H", 24, 104, 296, 128))
     rect_rflog_empty2_va = _alloc(struct.pack(">4H", 24, 136, 296, 160))
@@ -7975,8 +8452,8 @@ def build_beta4_native_overlay(
     b7_hdr_strs_va = _pack_str_table(
         [
             "Channel Browser", "Каналы MR",
-            "Freq Editor", "Ввод частоты",
-            "Tone & Squelch", "Тон и шум.",
+            "Freq Input", "Ввод частоты",
+            "RX Tone / SQL", "Тон / ШП (RX)",
         ],
         "b7_hdr",
     )
@@ -8080,11 +8557,11 @@ def build_beta4_native_overlay(
     # Write big-endian .rodata + RGB565 data DIRECTLY in raw flash space (data fetch is NOT word-swapped!)
     raw_out[ro_offset:ro_offset + len(ro)] = ro
 
-    # Wire QM[1] (VFO/MR: 36 items) & QM[2] (DR: 29 items) extended Smart Quick Menu arrays!
-    # Safe Mode hides indices 0,1,2 and last via fn_qm1_vis / fn_qm2_vis!
-    raw_out[0x1B931] = 0x23
+    # Wire QM[1] (VFO/MR: 34 items, max=0x21) & QM[2] (DR: 27 items, max=0x1A) extended Smart Quick Menu arrays!
+    # Safe Mode hides index 0 and last via fn_qm1_vis / fn_qm2_vis!
+    raw_out[0x1B931] = 0x21
     struct.pack_into(">I", raw_out, 0x1B968, qm1_ext_ids_va)
-    raw_out[0x1B96D] = 0x1C
+    raw_out[0x1B96D] = 0x1A
     struct.pack_into(">I", raw_out, 0x1B9A4, qm2_ext_ids_va)
 
     # Hard safety invariant: boot block 0x1FE000..0x1FFFFF MUST remain untouched!
@@ -8173,6 +8650,9 @@ def build_beta4_native_overlay(
             "fn_memscope_get_freq": 0,
             "fn_memscope_bin_valid": 0,
             "fn_memscope_get_mod": 4,
+            "fn_mm_dial": 52,
+            "fn_scope_edge_force": 0,
+            "fn_b7_draw_vol_overlay": 52,
             "fn_draw_channel_browser": 80,
             "fn_draw_freq_editor": 64,
             "fn_draw_tone_panel": 72,
