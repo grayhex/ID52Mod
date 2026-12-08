@@ -5,7 +5,7 @@
     "ID-52A",
     "ID-52E"
   ],
-  "current_release": "beta-6.5",
+  "current_release": "beta-7",
   "official_sources": {
     "1.26": {
       "dat_name": "52E126.dat",
@@ -26,6 +26,26 @@
   },
   "releases": [
     {
+      "id": "beta-7",
+      "label": "beta 7",
+      "base_release": "1.27",
+      "profile": "current",
+      "native_beta4": true,
+      "bank0_version": "1.92",
+      "bank1_version": "3.43",
+      "dat_filename": "52E12770.dat",
+      "patch_filename": "id52mod-beta7-1.27.id52patch",
+      "safe_mode_key": "SQL",
+      "hardware_status": "pending_hardware_test",
+      "modifications": [
+        "Issue #62 (P0): Unified Scan/Sweep Coordinator & real MOD_OFF_SWEEP_LOCK wiring at 0xFFEB59A0 (set_scope_sweep_mode) plus stock 0x0003D738 sweep-mode guard inside fn_rflog_on_rx so Band Scope & Memory Scope sweeps create zero false RF Log entries / RX Hits while held signals still log",
+        "Issue #62 (P0 / SC-06): MR/DR Memory Scope + Waterfall channel source adapter inside the shared stock 1.27 Band Scope + 40x123B Waterfall pipeline (0xFFEB6164 / 0xFFEB5BFF / 0xFFEB5FAB / 0xFFEFC84C) using 768 B static SRAM (0x00060100..0x000603FF), 31/41-bin active-channel centering, empty/WFM/Band-B-AM hardware gate (0xFFEB1D0E), 1:1 dial-pan RSSI + waterfall shift (0xFFEB5A8C), and channel/index edge labels (MGG-CC / DR XXX) inside 0xFFF0B718 / 0xFFF0B770",
+        "Issue #62 (P1 / SC-03): Smart Scan Quick Groups (All / Grp Link 1..3 / Favorites) via [LEFT] on Scan Range + visible Temp Avoid tracking & real stock Temp Avoid Cancel (0xFFE72333) via [LEFT] on Temp Skip",
+        "Issue #62 (P1 / UX-05, UX-06, UX-07, SC-05 #32): Scrollable 10-action Scanner Pro hub adding native Channel Browser Pro (real MR freq/mode/SKIP inspection & stock MR tune 0xFFE98D28/0xFFE98CD2/0xFFEB1E2C), Frequency Editor (7-digit cursor, stock 0xFFE6D673 range check, explicit [ENT] Apply via 0xFFE98B90/0xFFEB31A6/0xFFF05D74, zero-mutation [CLR] Cancel), Tone & Squelch RX inspection panel (0xFFE988D0/0xFFE98F14/0xFFE70B65, TX 100% stock), and Instant Replay Lite (SD & active-recording guards 0xFFEAA2EC/0xFFEAA170 -> stock Voice Player 0xFFEAA56E)",
+        "Resource fit: expanded .text slot to 32 KiB (0x1A0000..0x1A7FFF) keeping >150 KiB free Flash (>128 KiB guard), 5,120 B static SRAM used / 64,512 B (63.0 KiB) free (>60 KiB guard), 0 B heap, <=88 B native stack frame (<=128 B guard), and 100% Boot [SQL] Safe Mode bypass across all 42 hooks"
+      ]
+    },
+    {
       "id": "beta-6.5",
       "label": "beta 6.5",
       "base_release": "1.27",
@@ -36,7 +56,7 @@
       "dat_filename": "52E12765.dat",
       "patch_filename": "id52mod-beta6.5-1.27.id52patch",
       "safe_mode_key": "SQL",
-      "hardware_status": "pending_hardware_test",
+      "hardware_status": "hardware_verified",
       "modifications": [
         "P0 Scanner Pro real scanning: direct Start/Stop Scan (0xFFE71C5E / 0xFFE6FA68), VFO ALL/BAND, Program Scan P00..P24 (0xFFE6EEA7) & MR ALL/GROUP range switching (0xFFEB1A35 / 0xFFE9B0EF / 0xFFE9B109), big live 24x31 frequency digits via VA_DRAW_FREQ_DIGITS (fixing raw 0..9 VA_FMT_FREQ_HZ bug) + exact 0xFFE98693 opmode enum (0=DR,1=VFO,2=MR,3=CALL,4=WX), zero-mutation virtual Hold hooks (0xFFE9BA3E / 0xFFE9BA4B; never writes 0x3D669/0x3D66B) + instant Resume (0xFFE6FDE6), real Temp Skip Set (0xFFE722A1 / 0xFFE722FE), live hardware S-meter (0x0004BD81+band) & anti-false-hit RX Discovery inside Scanner Pro, and seamless Save Ch (0xD3) -> Return -> Resume flow",
         "Issue #61 (PLUS 1.12/1.13 fix): Sub Band Mute hook at 0xFFEFAC60 evaluates MAIN (not SUB) on 0xFFE70D7B and preserves mute state on 0x3D[MAIN]&0x04 hold/TX transitions (Safe Mode gated)",

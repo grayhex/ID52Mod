@@ -13,7 +13,7 @@
 3. **Single RF Coordinator:** Unify scan/sweep arbitration, Band A / Band B RF receiver ownership, read-only MR/DR channel table access, and Hold/Resume state transitions under one control block in internal SRAM (`0x0005F000`–`0x0005F0FF`).
 4. **Strict Sweep Isolation for RF Log / Discovery (SC-02):** Internal RSSI sweep measurements (Band Scope, Memory Scope, Spectrum Pro) must **never** be logged as real RX events in SC-02 RF Event Log / Discovery or increment `MOD_OFF_SM_RX_HITS`.
 5. **Pre-Qualification Bug Fix (#61):** Port the verified PLUS `1.12` **Scan / Sub Band Mute** bug fix (`0xFFEFAC60`) in **Beta 6.5**, *before* final Beta 6 hardware qualification, so Dual Watch + Scan audio muting is rock-solid prior to Beta 7 scanner work.
-6. **No Premature Beta 7 Implementation:** Beta 6.5 locks the architectural contracts, SRAM reservations, sweep-exclusion guard, and pre-qualification fixes (#61, #63); actual SC-03 Smart Scan, SC-06 Spectrum Pro + #62 Memory Scope runtime, SC-05 Instant Replay Lite, and UX-05..UX-08 ship in **Beta 7**.
+6. **Beta 7 Implementation Complete (Offline Verified, Hardware Qualification Pending):** Beta 7 (`52E12770.dat`, Bank `1.92`/`3.43`, **42 Safe Mode gated hooks**) activates the reserved Coordinator (`0x0005F080..0x0005F0FF`) and Memory Scope SRAM (`0x00060100..0x000603FF`), wires real `MOD_OFF_SWEEP_LOCK` at `0xFFEB59A0` + `0x0003D738` guard in `fn_rflog_on_rx`, integrates **SC-06 + #62 MR/DR Memory Scope & Waterfall** directly into the stock `1.27` Band Scope pipeline (`0xFFEB6164` / `0xFFEB5BFF` / `0xFFEB5FAB` / `0xFFEFC84C` / `0xFFF0B718` / `0xFFF0B770`), and ships **SC-03 Smart Scan Quick Groups & Temp Avoid Cancel**, **UX-05 Channel Browser Pro**, **UX-06 Frequency Editor**, **UX-07 Tone & Squelch Panel**, and **SC-05 Instant Replay Lite**.
 
 ---
 
@@ -84,15 +84,15 @@ All native allocations are enforced by automated assertions in `src/id52mod/nati
 ### 4.1 Internal Static SRAM Map (`0x0005F000`–`0x0006FFFF`, 68 KiB Verified Free)
 | Address Range | Size | Owner / Milestone | Contents |
 |---|---:|---|---|
-| `0x0005F000`–`0x0005F07F` | 128 B | **Core Control Block (Beta 4–6.5)** | Magic (`"ID52"`), Safe Mode, menu/list state, Battery Pro, S-Meter Pro, Scan Hold, RF Log cursors, **`MOD_OFF_SWEEP_LOCK` (`+0x43`)**, D-STAR GW & Fast RX Pic toggles (`+0x44`, `+0x45`) |
-| `0x0005F080`–`0x0005F0FF` | 128 B | **Reserved — Beta 7 Scan/Sweep Coordinator** | Unified scan/sweep arbiter state, Smart Scan linked-group mask, temporary avoid timestamps |
-| `0x0005F100`–`0x000600FF` | 4,096 B | **SC-02 RF Event Log Ring (Beta 6+)** | `128 × 32 B` circular discovery log (`0 B` heap, active-slot eviction protection) |
-| `0x00060100`–`0x000603FF` | 768 B | **Reserved — Beta 7 SC-06 Spectrum Pro + #62 Memory Scope** | `2 × (41 × 4 B)` MR/DR channel-slot table (`328 B`) + per-bin peak history (`~440 B`) |
-| `0x00060400`–`0x0006FFFF` | 64,512 B (63.0 KiB) | **Free Static SRAM Headroom** | Beta 7–9 growth (Channel Browser index, Favorites, Monitor history) |
+| `0x0005F000`–`0x0005F07F` | 128 B | **Core Control Block (Beta 4–7)** | Magic (`"ID52"`), Safe Mode, menu/list state, Battery Pro, S-Meter Pro, Scan Hold, RF Log cursors, **`MOD_OFF_SWEEP_LOCK` (`+0x43`)**, D-STAR GW & Fast RX Pic toggles (`+0x44`, `+0x45`), **`MOD_OFF_CFG_MEMSCOPE` (`+0x4E`)**, **`MOD_OFF_MEMSCOPE_ACT` (`+0x4F`)** |
+| `0x0005F080`–`0x0005F0FF` | 128 B | **Active — Beta 7 Scan/Sweep Coordinator** | Smart Scan Quick Group preset (`All`/`Link 1..3`/`Fav`), Temp Avoid count & tick, Scanner Pro scroll top, Channel Browser / Freq Editor / Tone Panel / Instant Replay state, Memory Scope pan tracking |
+| `0x0005F100`–`0x000600FF` | 4,096 B | **SC-02 RF Event Log Ring (Beta 6+)** | `128 × 32 B` circular discovery log (`0 B` heap, active-slot eviction protection, sweep-isolated) |
+| `0x00060100`–`0x000603FF` | 768 B | **Active — Beta 7 SC-06 Spectrum Pro + #62 Memory Scope** | `2 × (41 × 4 B)` MR/DR channel-slot table (`328 B`) + `2 × (41 × 4 B)` DR cached frequencies (`328 B`) + per-bin peak markers (`82 B`) |
+| `0x00060400`–`0x0006FFFF` | 64,512 B (63.0 KiB) | **Free Static SRAM Headroom** | Beta 8–9 growth (GPS groups, Favorites, Monitor history) |
 
 ### 4.2 Internal Flash (`0x1A0000`–`0x1EFFFF`, 320 KiB Window)
-- **`.text` slot (`0xFFFA0000`–`0xFFFA3FFF`, 16 KiB):** Owned exclusively by `_assemble_beta4_code()`. All Beta 6.5 hooks + #61 + #63 stay well under `13 KiB` (`>3 KiB` free for Beta 7, expandable cleanly inside the 320 KiB window if needed).
-- **`.rodata` (`0xFFFA4000`+):** PackBits-16 RLE assets, UI tables, and the aligned `8 KiB` zero-fill block for **#63b Faster Share Picture RX Display**. Automated guard enforces `>= 128 KiB` free Flash inside `0x1A0000`–`0x1EFFFF` and zero writes at or above `0x1F0000` (56 KiB safety margin below boot block `0x1FE000`).
+- **`.text` slot (`0xFFFA0000`–`0xFFFA7FFF`, 32 KiB):** Owned exclusively by `_assemble_beta4_code()` (`native_rx.py` + `beta7_scanner.py`). All 42 Beta 7 hooks use `18,140 B` (`14,628 B` free inside the 32 KiB `.text` slot).
+- **`.rodata` (`0xFFFA8000`+):** PackBits-16 RLE assets, UI tables, Beta 7 metadata strings, and the aligned `8 KiB` zero-fill block for **#63b Faster Share Picture RX Display**. Automated guard enforces `>= 128 KiB` free Flash inside `0x1A0000`–`0x1EFFFF` (`146,684 B = 143.2 KiB` free in Beta 7) and zero writes at or above `0x1F0000` (56 KiB safety margin below boot block `0x1FE000`).
 
 ### 4.3 Shared Stock Buffer Ownership
 | Stock Buffer | Address | Owner / Access Rule |
@@ -110,6 +110,6 @@ All native allocations are enforced by automated assertions in `src/id52mod/nati
 |---|---|---|
 | **#61** Scan / Sub Band Mute fix (PLUS `1.12`) | **Beta 6.5** *(pre-Beta 6 HW qualification)* | Implemented natively at `0xFFEFAC60` with Safe Mode bypass |
 | **#63** D-STAR `ON (GW)` & Faster Share Picture RX (PLUS `1.10`) | **Beta 6.5** *(immediate low-effort wins)* | Native RX-only hooks at `0xFFEDD621` & `0xFFF36E7B`/`0xFFF36F9F`/`0xFFF37084`, togglable in `ID52Mod` |
-| **#62** Memory Scope + Waterfall (MR / DR) | **Beta 7** *(merged into SC-06 Spectrum Pro)* | Implemented as MR/DR source adapter inside SC-06 — no duplicate spectrum engine |
+| **#62** Memory Scope + Waterfall (MR / DR) | **Beta 7** *(merged into SC-06 Spectrum Pro)* | **Implemented in Beta 7 (`1.92`/`3.43`):** MR/DR channel-source adapter (`0xFFEB6164` / `0xFFEB5BFF` / `0xFFEB5FAB` / `0xFFEFC84C` / `0xFFF0B718` / `0xFFF0B770`) + real sweep lock (`0xFFEB59A0`) — offline verified, hardware qualification pending |
 | **#64** Order-preserving Repeater CSV import/merge | **Companion Track (P1)** | Host-first in `ChannelBook` / `ID52 Studio` (avoids `~200 KiB` ExtRAM & PLUS `1.10` gateway bug) |
 | **#65** PLUS UX extras (Screen Saver, All Repeaters, `MAIN (B)` key) | **Beta 9** *(UX-13 / UX-14 / UX-15)* | Folded into Beta 9 Everyday UX (no separate parallel UX track) |

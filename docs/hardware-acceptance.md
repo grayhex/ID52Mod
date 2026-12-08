@@ -1,6 +1,6 @@
 # UI-07 — Hardware Acceptance Gate & Recovery Plan
 
-> **Current Status:** **EXPERIMENTAL LOCAL BETA 4 (1.27 UI + SAFE-MODE-GATED NATIVE RX FOUNDATION — OWNER RISK).**  
+> **Current Status:** **EXPERIMENTAL LOCAL BETA 7 (`52E12770.dat`, Bank `1.92`/`3.43`, 1.27 UI + 42 SAFE-MODE-GATED NATIVE RX HOOKS — OWNER HARDWARE QUALIFICATION PENDING).**  
 > Source, tests, documentation, and derived manifests live in Git; official firmware and locally built beta `.dat` images stay strictly in ignored `work/` (never committed to Git or PRs). Flashing modified firmware onto a physical transceiver is solely at the hardware owner's risk after reviewing Section 1 below. UI-only builds (`tools/id52_pack_beta.py` without `--native-beta4`) remain compatible with both `1.26` and `1.27`.
 
 ---
@@ -59,7 +59,10 @@ python3 tools/id52_unpack.py work/beta/52E127B4.dat work/beta/unpacked_b4
 | **Beta 1** (`52E127B1.dat`) | 2026-12-06 | `1.81` / `3.32` | **Booted on physical ID-52**; UI-07 acceptance failed with defects logged in [Issue #48](https://github.com/grayhex/ID52Mod/issues/48) | First on-device boot confirmed; exposed half-height selected row stripe, stock cyan/blue selected icon boxes & text ramps, and confusing `Japanese`-labeled two-step language switch. |
 | **Beta 2** (`52E127B2.dat`) | 2026-12-06 | `1.82` / `3.33` | **Booted on physical ID-52; Russian switching confirmed** | Confirmed `English / Russian` selector & selected rows; prompted [Issue #50](https://github.com/grayhex/ID52Mod/issues/50) for full menu translation, updated mockups, and splash version banner. |
 | **Beta 3** (`52E127B3.dat`) | 2026-12-07 | `1.83` / `3.34` | **ACCEPTED on physical ID-52A/E by owner** (`SHA-256 f9de9626...`) | Confirmed 10 redesigned Main Menu icons, operating screen, splash banner (`1.27 mod by grayhex beta 3`), and complete 1,305-string Russian UI. Owner logged two visual polish requests (smaller Russian Settings font & light Daylight Band Scope backdrop). |
-| **Beta 4** (`52E127B4.dat`) | 2026-12-07 | `1.84` / `3.35` | **Offline verified (`RxCpu` + Ghidra 11.3.2 disassembly + `Beta 3 -> Beta 4` upgrade & stock rollback simulation); pending owner hardware test** | Delivers sleeker Russian Font 3/4 (`15 pt`/`19 pt`), Daylight light Band Scope backdrop (`0xFFF0B8CB` + Ramp 33), Boot `[BACK]` Safe Mode kill-switch, and 11th Main Menu `ID52Mod` / `Мод` tile + Native Stub Screen (`1.27` only). |
+| **Beta 4** (`52E127B4.dat`) | 2026-12-07 | `1.84` / `3.35` | **Boot & native RX execution confirmed on physical ID-52A/E** | Confirmed native RXv2 execution; refined `[SQL]` Safe Mode, FM Radio, and Russian fonts in Beta 4.5 / 4.9. |
+| **Beta 5 Final** (`52E12750.dat`) | 2026-12-07 | `1.89` / `3.40` | **Hardware tested on physical ID-52E** (`SHA-256 353fbbc4…`) | Confirmed Main Menu List, Essentials (Battery Pro, S-Meter Pro, Radio Profiles), and Retro FM Radio Mode (`0xFFF1CD23`). |
+| **Beta 6.5** (`52E12765.dat`) | 2026-12-07 | `1.91` / `3.42` | **Hardware tested on physical ID-52A/E (pinned reference `SHA-256 3fc8a555c019ed6200de1aaafd9f13ede18cfd96619d37a0a2eed8ad646e8793`)** | Confirmed real Scanner Pro start/stop/range/Hold/Resume, big live freq digits, #61 Sub Band Mute fix, #63 D-STAR `ON (GW)` & Fast RX Pic, 13-item Main Menu, compact Font 0 submenus, and zero-Kanji `0xD3` Quick Save. |
+| **Beta 7** (`52E12770.dat`) | 2026-12-08 | `1.92` / `3.43` | **Offline verified (`196/196` unit tests, Ghidra 11.3.2 `42/42 hooks` & `0 bad bytes`, JS BYOF bit-exact, `1.91/3.42 -> 1.92/3.43` & stock `1.27` rollback sim); pending physical hardware qualification** | Adds Unified Sweep Coordinator (`0xFFEB59A0` + `0x0003D738`), SC-06 + `#62` MR/DR Memory Scope & Waterfall, SC-03 Smart Scan Quick Groups & Temp Avoid Cancel, UX-05 Channel Browser Pro, UX-06 Frequency Editor, UX-07 Tone & Squelch Panel, and SC-05 Instant Replay Lite. |
 
 ---
 
@@ -153,6 +156,34 @@ Confirm zero regression on untouched subsystems (components 2 & 3 and all RF/DSP
    - Hold side **`[SQL]`** while powering on (or press `[SQL]` as the very first button after boot).
    - Press `MENU` and confirm **only the 10 stock items** appear (no 11th `ID52Mod` tile) AND FM Radio shows the **stock** FM Radio UI — proving 100% bypass to stock code and guaranteed access to `SET -> SD Card -> Firmware Update`.
    - Power cycle normally (without `[SQL]`) and confirm Normal Mode returns immediately.
+
+### Phase G — Beta 7 Hardware Acceptance & Receive-Only Scan Benchmark (`52E12770.dat`, Bank `1.92`/`3.43`)
+*Reference baseline: Beta 6.5 (`52E12765.dat`, SHA-256 `3fc8a555c019ed6200de1aaafd9f13ede18cfd96619d37a0a2eed8ad646e8793`). Build Beta 7 via `python3 tools/id52_release.py build work/input/52E127.dat --release-id beta-7 --font work/assets/Inter-SemiBold.otf --out work/release_b7 --prev-beta-dat work/release_b65/52E12765.dat --accept-hardware-risk`.*
+
+1. **Direct upgrade & Safe Mode check:** Flash `52E12770.dat` over Beta 6.5 (or stock `1.27`), confirm splash banner reads `1.27 mod by grayhex beta 7`, verify `[SQL]` Safe Mode still bypasses all 42 hooks cleanly back to pure stock 10-item Main Menu and stock Band Scope.
+2. **Unified Sweep Coordinator & Zero False RF Log Entries:**
+   - Open `RF Log (12)` and clear/note current entry count.
+   - Run **VFO Band Scope** (Continuous sweep) for 30 seconds across active VHF/UHF frequencies, then run **MR/DR Memory Scope** for 30 seconds.
+   - Return to `RF Log (12)` and confirm **0 false sweep-generated entries** were logged during active sweeps, while opening squelch on a real held signal still logs normally.
+3. **SC-06 + #62 MR/DR Memory Scope & Waterfall (both themes, EN & RU):**
+   - Verify `ID52Mod -> S-Meter Pro -> Memory Scope MR/DR` defaults to `ON` (and toggling `OFF` restores stock VFO-only scope behavior immediately).
+   - Switch Band A to **MR** (with programmed channels) and press `[SCOPE]`: confirm 31-bin (Dual Watch) and 41-bin (Single Band) centered channel spectrum, shared waterfall scrolling, edge labels showing **`MGG-CC`** (not MHz), and turning the main dial pans bars + waterfall 1:1 with the active channel staying centered.
+   - Switch to **DR** repeater mode and press `[SCOPE]`: confirm repeater channels populate the scope with **`DR XXX`** edge labels and empty slots show **`---`**.
+   - **Hardware boundary check:** Confirm WFM (`mode == 2`) and **Band B AM / Airband** (`band == 1 && mode in {3, 4}`) channels are cleanly skipped without hang or audio glitch (`0xFFEB1D0E` gate).
+4. **SC-03 Smart Scan Quick Groups & Temp Avoid Cancel:**
+   - Open `Scanner (11)`: on Row 1 (`Range`), press `[LEFT]` to cycle Quick Group presets (`All` / `Grp Link 1..3` / `Favorites`) and verify scan launches cleanly.
+   - Trigger `Temp Skip` during an active hit, verify Temp Avoid count increments, then press `[LEFT]` on `Temp Skip` to execute stock `Temp Avoid Cancel` (`0xFFE72333`) and confirm count resets to `0`.
+5. **UX-05 Channel Browser Pro, UX-06 Frequency Editor & UX-07 Tone/SQL:**
+   - Scroll Scanner Pro past row 5 and open **Channels (`UX-05`)**: verify real MR channels (`MGG-CC`, frequency, mode, `SKP` marker), group/mode filter via `[LEFT]`/`[RIGHT]`, cursor persistence across re-entry, and `[ENT]` tuning the radio to the highlighted MR channel.
+   - Open **Freq Edit (`UX-06`)**: adjust digits via `[UP]`/`[DOWN]` and move cursor via `[LEFT]`/`[RIGHT]`; test an out-of-band frequency and verify `OUT OF BAND` refusal; test `[CLR]` Cancel and verify VFO frequency is **100% unchanged**; test `[ENT]` on a valid receive frequency (e.g. `145.500 MHz`) and confirm VFO tunes cleanly.
+   - Open **Tone/SQL (`UX-07`)**: verify active VFO, Tone mode, CTCSS/DTCS values, and live SQL status match stock radio settings with zero TX/calibration side effects.
+6. **SC-05 Instant Replay Lite (`#32`):**
+   - Without an SD card inserted: open **Replay** and verify explicit `NO SD CARD` notice (no crash).
+   - During active QSO voice recording: open **Replay** and verify explicit `REC ACTIVE` guard notice without interrupting the recording.
+   - With SD card mounted and recording stopped: open **Replay** and verify stock Voice Player (`0xFFEAA56E`) opens cleanly and `[BACK]` returns safely.
+7. **Controlled Receive-Only Scan Benchmark (Beta 6.5 vs. Beta 7):**
+   - Prepare a fixed 50-channel MR group (`G00`, squelch closed, no active carriers, no antenna or 50 Ω dummy load, receive-only).
+   - Time 3 full scan loops with stopwatch (or CI-V read-only monitor) under 4 conditions: (a) Single-Band MR Scan, (b) Dual Watch + `#61` Sub Band Mute active, (c) Single-Band MR Scan with microSD Voice Recording active, (d) 41-bin MR Memory Scope continuous sweep cycle time. Record channels/sec and sweep latency in `docs/RESEARCH_LOG.md`.
 
 ---
 

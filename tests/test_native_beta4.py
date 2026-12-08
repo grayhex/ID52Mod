@@ -26,6 +26,57 @@ from id52mod.beta5_assets import (
     RGB565_SM_PEAK_DAY,
     RGB565_SM_PEAK_NIGHT,
 )
+from id52mod.beta7_scanner import (
+    COORD_OFF_CB_FILTER,
+    COORD_OFF_CB_GRP,
+    COORD_OFF_CB_SEL,
+    COORD_OFF_FE_CUR,
+    COORD_OFF_FE_EDIT_HZ,
+    COORD_OFF_FE_ERR,
+    COORD_OFF_REPLAY_ST,
+    COORD_OFF_SCAN_TOP,
+    COORD_OFF_SMART_GRP,
+    COORD_OFF_TEMP_AVOID,
+    MOD_COORD_BASE,
+    MOD_MEMSCOPE_BAND_STRIDE,
+    MOD_MEMSCOPE_BASE,
+    MOD_MEMSCOPE_DR_FREQ_BASE,
+    MOD_OFF_CFG_MEMSCOPE,
+    MOD_OFF_MEMSCOPE_ACT,
+    SCOPE_STRUCT_STRIDE,
+    SUB_PAGE_CHANNEL_BROWSER,
+    SUB_PAGE_FREQ_EDITOR,
+    SUB_PAGE_TONE_SQL,
+    VA_APPLY_MR_TUNE,
+    VA_APPLY_RF_TUNE,
+    VA_COMMIT_VFO_FREQ,
+    VA_FREQ_IN_BAND_CHK,
+    VA_GET_ACTIVE_DR_IDX,
+    VA_GET_DR_COUNT,
+    VA_GET_MR_FREQ,
+    VA_GET_MR_MODE,
+    VA_GET_MR_SKIP,
+    VA_GET_TONE_IDX,
+    VA_GET_TONE_MODE,
+    VA_IS_QSO_RECORDING,
+    VA_IS_TONE_SCAN,
+    VA_RAM_SCOPE_STRUCT,
+    VA_SCOPE_BIN_VALID_CONT,
+    VA_SCOPE_GET_FREQ_CONT,
+    VA_SCOPE_GET_MOD_CONT,
+    VA_SCOPE_HW_GATE,
+    VA_SCOPE_IS_41,
+    VA_SCOPE_ON_TUNE_CONT,
+    VA_SCOPE_SET_SWEEP_CONT,
+    VA_SCOPE_WF_CLEAR,
+    VA_SCOPE_WF_SHIFT,
+    VA_SET_MR_CH,
+    VA_SET_MR_GRP,
+    VA_SET_VFO_FREQ,
+    VA_TEMP_SKIP_CANCEL,
+    VA_VOICE_PLAY_CHECK,
+    VA_VOICE_PLAY_ENTER,
+)
 from id52mod.native_rx import (
     BETA4_HOOK_SITES,
     KEY_CODE_SQL,
@@ -2230,6 +2281,365 @@ class TestNativeBeta4(unittest.TestCase):
         # Confirm stock user settings NEVER modified throughout entire E2E flow!
         self.assertEqual(mem.read_u8(0x0003D669), 4)
         self.assertEqual(mem.read_u8(0x0003D66B), 2)
+
+    def test_beta7_real_sweep_lock_coordinator_and_rflog_suppression(self):
+        """Beta 7 (#62) P0: Hook #38 binds real MOD_OFF_SWEEP_LOCK + stock 0x3D738 guard stops false RF Log hits."""
+        stubs = {
+            VA_IS_SCANNING: lambda c: c.regs.__setitem__(1, 0),
+            VA_IS_SCAN_ACTIVE_RUN: lambda c: c.regs.__setitem__(1, 0),
+            VA_GET_BAND_FREQ: lambda c: c.regs.__setitem__(1, 145_500_000),
+            VA_GET_BAND_MODE: lambda c: c.regs.__setitem__(1, 0),
+            VA_GET_BAND_OPMODE: lambda c: c.regs.__setitem__(1, 2),
+        }
+        cpu, mem = self._new_cpu(hooks=stubs)
+        cpu.call(self.syms["fn_boot_init"], stop_at={VA_STOCK_PRE_RTOS_INIT})
+
+        # 1) Hook #38 (0xFFEB59A0): start Continuous sweep (mode=2) on Band A -> sets bit 0 & Z=1!
+        res = cpu.call(self.syms["fn_scope_sweep_lock"], args=(2, 0), stop_at={VA_SCOPE_SET_SWEEP_CONT})
+        self.assertEqual(res.pc, VA_SCOPE_SET_SWEEP_CONT)
+        self.assertEqual(cpu.regs[14], VA_SETTINGS_BASE)
+        self.assertTrue(cpu.flag_z)  # CMP #2, R1 => Z=1 preserved for stock BEQ.B!
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SWEEP_LOCK), 0x01)
+
+        # Start Single sweep (mode=1) on Band B -> sets bit 1 & Z=0!
+        res = cpu.call(self.syms["fn_scope_sweep_lock"], args=(1, 1), stop_at={VA_SCOPE_SET_SWEEP_CONT})
+        self.assertEqual(res.pc, VA_SCOPE_SET_SWEEP_CONT)
+        self.assertFalse(cpu.flag_z)  # CMP #2, 1 => Z=0!
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SWEEP_LOCK), 0x03)
+
+        # 2) While Band A sweep lock is active, fn_rflog_on_rx MUST drop probe hits (0 entries, 0 RX hits)!
+        cpu.call(self.syms["fn_rflog_on_rx"], args=(0, 1, 9))
+        self.assertEqual(mem.read_u16_be(MOD_RAM_BASE + MOD_OFF_LOG_COUNT), 0)
+        self.assertEqual(mem.read_u16_be(MOD_RAM_BASE + MOD_OFF_SM_RX_HITS), 0)
+
+        # Stop Band A sweep (mode=0) -> clears bit 0 (bit 1 still active!)
+        cpu.call(self.syms["fn_scope_sweep_lock"], args=(0, 0), stop_at={VA_SCOPE_SET_SWEEP_CONT})
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SWEEP_LOCK), 0x02)
+
+        # Even if MOD_OFF_SWEEP_LOCK bit 0 is 0, stock 0x0003D738 (0x3BBD4+0x1B64) sweep bits != 0 STILL block false hits!
+        mem.write_u8(VA_SETTINGS_BASE + 0x1B64, 0x02)
+        cpu.call(self.syms["fn_rflog_on_rx"], args=(0, 1, 9))
+        self.assertEqual(mem.read_u16_be(MOD_RAM_BASE + MOD_OFF_LOG_COUNT), 0)
+        mem.write_u8(VA_SETTINGS_BASE + 0x1B64, 0x00)
+
+        # Now Band A is genuinely idle/held -> real RX carrier logs cleanly!
+        cpu.call(self.syms["fn_rflog_on_rx"], args=(0, 1, 11))
+        self.assertEqual(mem.read_u16_be(MOD_RAM_BASE + MOD_OFF_LOG_COUNT), 1)
+        self.assertEqual(mem.read_u16_be(MOD_RAM_BASE + MOD_OFF_SM_RX_HITS), 1)
+
+        # 3) Safe Mode bypasses MOD_OFF_SWEEP_LOCK writes completely!
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_SAFE_MODE, 1)
+        cpu.call(self.syms["fn_scope_sweep_lock"], args=(2, 0), stop_at={VA_SCOPE_SET_SWEEP_CONT})
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SWEEP_LOCK), 0x02)
+
+    def test_beta7_memscope_mr_dr_31_41_bins_pan_hw_gate_and_edge_labels(self):
+        """Beta 7 (#62) P0: MR/DR Memory Scope 31/41-bin centering, hw gate, waterfall pan & edge labels."""
+        # Mock MR bank G02: ch 0..35 populated, EXCEPT ch 14 empty (0 Hz), ch 17 WFM (mode 2), ch 18 AM (mode 3)
+        mr_bank = {}
+        for ch in range(36):
+            if ch == 14:
+                continue
+            mode = 2 if ch == 17 else (3 if ch == 18 else (1 if ch % 2 else 0))
+            mr_bank[(2, ch)] = (144_000_000 + ch * 25_000, mode)
+
+        state = {
+            "active_band": 0, "opmode": 2, "grp": 2, "ch": 15,
+            "is_41": 0, "sweeping": 1, "dr_idx": 7, "dr_cnt": 50,
+            "dr_freq": 439_100_000,
+        }
+        wf_events: list[tuple] = []
+
+        def hw_gate(c):
+            b, m, _f = c.regs[1], c.regs[2], c.regs[3]
+            blocked = 1 if (m == 2 or (b == 1 and m in (3, 4))) else 0
+            c.regs[1] = blocked
+
+        stubs = {
+            VA_GET_ACTIVE_BAND: lambda c: c.regs.__setitem__(1, state["active_band"]),
+            VA_GET_BAND_OPMODE: lambda c: c.regs.__setitem__(1, state["opmode"]),
+            VA_GET_BAND_MEM_GRP: lambda c: c.regs.__setitem__(1, state["grp"]),
+            VA_GET_BAND_MEM_CH: lambda c: c.regs.__setitem__(1, state["ch"]),
+            VA_GET_BAND_FREQ: lambda c: c.regs.__setitem__(
+                1,
+                state["dr_freq"] if state["opmode"] == 0 else mr_bank.get((state["grp"], state["ch"]), (0, 0))[0],
+            ),
+            VA_SCOPE_IS_41: lambda c: c.regs.__setitem__(1, state["is_41"]),
+            VA_GET_MR_FREQ: lambda c: c.regs.__setitem__(1, mr_bank.get((c.regs[1], c.regs[2]), (0, 0))[0]),
+            VA_GET_MR_MODE: lambda c: c.regs.__setitem__(1, mr_bank.get((c.regs[1], c.regs[2]), (0, 0))[1]),
+            VA_SCOPE_HW_GATE: hw_gate,
+            VA_SCOPE_WF_CLEAR: lambda c: wf_events.append(("wf_clear",)),
+            VA_SCOPE_WF_SHIFT: lambda c: wf_events.append(("wf_shift", c.regs[1], c.regs[2], c.regs[3], c.regs[4])),
+            VA_SUBMUTE_HELPER1: lambda c: c.regs.__setitem__(1, state["sweeping"]),
+            VA_GET_ACTIVE_DR_IDX: lambda c: c.regs.__setitem__(1, state["dr_idx"]),
+            VA_GET_DR_COUNT: lambda c: c.regs.__setitem__(1, state["dr_cnt"]),
+        }
+        cpu, mem = self._new_cpu(hooks=stubs)
+        cpu.call(self.syms["fn_boot_init"], stop_at={VA_STOCK_PRE_RTOS_INIT})
+
+        # 1) MR 31-bin on Band A centered on ch 15 (bin 15): skips empty ch 14 (bin 14 -> ch 13!) and WFM ch 17 (bin 17 -> ch 18 AM on Band A!)
+        res_mr = cpu.call(self.syms["fn_memscope_on_tune"], args=(0,), max_steps=16000)
+        self.assertTrue(res_mr.halted_by_rts)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_MEMSCOPE_ACT), 0x01)
+        self.assertEqual(mem.read_u8(VA_RAM_SCOPE_STRUCT + 0x01), 15)  # cursor bin == 15
+        self.assertEqual(mem.read_u16_be(MOD_MEMSCOPE_BASE + 15 * 4 + 2), 15)  # center == ch 15
+        self.assertEqual(mem.read_u16_be(MOD_MEMSCOPE_BASE + 14 * 4 + 2), 13)  # ch 14 empty skipped!
+        self.assertEqual(mem.read_u16_be(MOD_MEMSCOPE_BASE + 16 * 4 + 2), 16)
+        self.assertEqual(mem.read_u16_be(MOD_MEMSCOPE_BASE + 17 * 4 + 2), 18)  # ch 17 WFM skipped, ch 18 AM allowed on Band A!
+        self.assertEqual(mem.read_u16_be(MOD_MEMSCOPE_BASE + 0 * 4 + 2), 0xFFFF)  # outer empty slot!
+
+        # 2) Verify fn_memscope_get_freq, fn_memscope_bin_valid & fn_memscope_get_mod across bins!
+        mem.write_u8(VA_RAM_SCOPE_STRUCT + 0x02, 15)  # cur_bin = 15 (ch 15)
+        self.assertEqual(cpu.call(self.syms["fn_memscope_get_freq"], args=(0,)).returned_r1, 144_000_000 + 15 * 25_000)
+        self.assertEqual(cpu.call(self.syms["fn_memscope_get_mod"], args=(0,)).returned_r1, 1)
+        # Valid bin falls through to stock freq_in_band check at VA_SCOPE_BIN_VALID_CONT!
+        self.assertEqual(
+            cpu.call(self.syms["fn_memscope_bin_valid"], args=(0,), stop_at={VA_SCOPE_BIN_VALID_CONT}).pc,
+            VA_SCOPE_BIN_VALID_CONT,
+        )
+        # Empty outer bin 0 returns 0 immediately from BOTH get_freq and bin_valid!
+        mem.write_u8(VA_RAM_SCOPE_STRUCT + 0x02, 0)
+        self.assertEqual(cpu.call(self.syms["fn_memscope_get_freq"], args=(0,)).returned_r1, 0)
+        res_inv = cpu.call(self.syms["fn_memscope_bin_valid"], args=(0,), stop_at={VA_SCOPE_BIN_VALID_CONT})
+        self.assertTrue(res_inv.halted_by_rts)
+        self.assertEqual(res_inv.returned_r1, 0)
+
+        # 3) Dial pan +2 valid channels (ch 15 -> ch 18, which was at old bin 17 => delta = +2!)
+        for b in range(31):
+            mem.write_u8(VA_RAM_SCOPE_STRUCT + 0x12 + b, b + 10)
+        wf_events.clear()
+        state["ch"] = 18
+        res_pan = cpu.call(self.syms["fn_memscope_on_tune"], args=(0,), max_steps=16000)
+        self.assertTrue(res_pan.halted_by_rts)
+        self.assertEqual(wf_events, [("wf_shift", 0, 2, 0, 31)])  # dir=0 (LEFT), shift=2, 31 bins!
+        self.assertEqual(mem.read_u8(VA_RAM_SCOPE_STRUCT + 0x12 + 13), 15 + 10)  # bar moved left by 2!
+        self.assertEqual(mem.read_u8(VA_RAM_SCOPE_STRUCT + 0x12 + 30), 0)        # vacated right edge zeroed!
+
+        # 4) Band B Hardware Gate: on Band B, AM ch 18 MUST be excluded by 0xFFEB1D0E!
+        state["is_41"] = 1  # test 41-bin mode on Band B!
+        state["ch"] = 16
+        res_b = cpu.call(self.syms["fn_memscope_on_tune"], args=(1,), max_steps=16000)
+        self.assertTrue(res_b.halted_by_rts)
+        b_base = MOD_MEMSCOPE_BASE + MOD_MEMSCOPE_BAND_STRIDE
+        self.assertEqual(mem.read_u16_be(b_base + 20 * 4 + 2), 16)  # 41-bin center == 20!
+        self.assertEqual(mem.read_u16_be(b_base + 21 * 4 + 2), 19)  # skipped BOTH ch 17 (WFM) AND ch 18 (Band-B AM)!
+
+        # 5) Edge labels (fn_scope_edge_left / fn_scope_edge_right) replace MHz with "M02-XX " / "  ---  " and keep R1..R5!
+        state["active_band"] = 0
+        state["is_41"] = 0
+        buf_va = 0x0005F800
+        for bi, bv in enumerate(b"144.000"):
+            mem.write_u8(buf_va + bi, bv)
+        cpu.regs[1] = buf_va
+        cpu.regs[2] = 7
+        cpu.regs[3] = 3
+        cpu.regs[4] = 0
+        cpu.regs[7] = 0x21
+        cpu.regs[9] = buf_va
+        cpu.regs[10] = 1
+        cpu.call(self.syms["fn_scope_edge_left"])
+        self.assertEqual(cpu.regs[1], buf_va)  # live caller regs R1..R4 untouched!
+        self.assertEqual(cpu.regs[2], 7)
+        self.assertEqual(mem.read_bytes(buf_va, 7), b"M02-01 ")  # bin 0 after +2 pan is ch 1!
+        cpu.call(self.syms["fn_scope_edge_right"])
+        self.assertEqual(mem.read_bytes(buf_va, 7), b"M02-33 ")  # bin 30 is ch 33!
+
+        # 6) DR mode (opmode == 0): centered DR repeater + cached freq + "DR 007 "!
+        state["opmode"] = 0
+        res_dr = cpu.call(self.syms["fn_memscope_on_tune"], args=(0,), max_steps=16000)
+        self.assertTrue(res_dr.halted_by_rts)
+        self.assertEqual(mem.read_u16_be(MOD_MEMSCOPE_BASE + 15 * 4 + 2), 7)
+        self.assertEqual(mem.read_u32_be(MOD_MEMSCOPE_DR_FREQ_BASE + 15 * 4), 439_100_000)
+        mem.write_u8(VA_RAM_SCOPE_STRUCT + 0x02, 15)
+        self.assertEqual(cpu.call(self.syms["fn_memscope_get_freq"], args=(0,)).returned_r1, 439_100_000)
+
+        # 7) VFO mode (opmode == 1) & Safe Mode cleanly revert to stock VFO Band Scope!
+        state["opmode"] = 1
+        res_vfo = cpu.call(self.syms["fn_memscope_on_tune"], args=(0,), stop_at={VA_SCOPE_ON_TUNE_CONT})
+        self.assertEqual(res_vfo.pc, VA_SCOPE_ON_TUNE_CONT)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_MEMSCOPE_ACT) & 1, 0)
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_SAFE_MODE, 1)
+        state["opmode"] = 2
+        self.assertEqual(
+            cpu.call(self.syms["fn_memscope_on_tune"], args=(0,), stop_at={VA_SCOPE_ON_TUNE_CONT}).pc,
+            VA_SCOPE_ON_TUNE_CONT,
+        )
+        self.assertEqual(
+            cpu.call(self.syms["fn_memscope_get_freq"], args=(1,), stop_at={VA_SCOPE_GET_FREQ_CONT}).pc,
+            VA_SCOPE_GET_FREQ_CONT,
+        )
+        self.assertEqual(
+            cpu.call(self.syms["fn_memscope_get_mod"], args=(1,), stop_at={VA_SCOPE_GET_MOD_CONT}).pc,
+            VA_SCOPE_GET_MOD_CONT,
+        )
+
+    def test_beta7_smart_scan_channel_browser_freq_editor_tone_and_instant_replay(self):
+        """Beta 7 (#62) P1: Smart Groups, Temp Avoid Cancel, UX-05 Browser, UX-06 Freq Editor, UX-07 Tone, SC-05 Replay & Budget."""
+        events: list[tuple] = []
+        radio = {
+            "band": 0, "opmode": 1, "freq": 145_500_000, "grp": 0, "ch": 2,
+            "in_band_err": 0, "sq_open": 1, "tone_mode": 2, "tone_idx": 8, "tone_scan": 1,
+            "rec_active": 0, "voice_chk_err": 0,
+        }
+        mr_bank = {(0, 2): (145_500_000, 0, 0), (0, 3): (433_500_000, 1, 1)}
+        drawn_texts: list[str] = []
+
+        def fake_draw_text(c):
+            ptr, n = c.regs[1], c.regs[2]
+            raw = c.mem.read_bytes(ptr, min(n, 40))
+            drawn_texts.append(raw.decode("latin1", errors="replace"))
+
+        stubs = {
+            self.syms["fn_fill_fb_rect"]: lambda c: None,
+            VA_MM_NAV_SOUND: lambda c: None,
+            VA_REQ_REDRAW: lambda c: events.append(("redraw",)),
+            VA_DIRTY_RECT_MARK: lambda c: None,
+            VA_DRAW_TEXT: fake_draw_text,
+            VA_FMT_FREQ_HZ: _stock_fmt_freq_hz,
+            VA_GET_ACTIVE_BAND: lambda c: c.regs.__setitem__(1, radio["band"]),
+            VA_GET_BAND_FREQ: lambda c: c.regs.__setitem__(1, radio["freq"]),
+            VA_GET_BAND_OPMODE: lambda c: c.regs.__setitem__(1, radio["opmode"]),
+            VA_GET_BAND_MEM_GRP: lambda c: c.regs.__setitem__(1, radio["grp"]),
+            VA_GET_BAND_MEM_CH: lambda c: c.regs.__setitem__(1, radio["ch"]),
+            VA_IS_SCANNING: lambda c: c.regs.__setitem__(1, 0),
+            VA_IS_SCAN_ACTIVE_RUN: lambda c: c.regs.__setitem__(1, 0),
+            VA_IS_SQUELCH_OPEN: lambda c: c.regs.__setitem__(1, radio["sq_open"]),
+            VA_SET_MR_SCAN_TYPE: lambda c: events.append(("mr_scan_type", c.regs[1], c.regs[2])),
+            VA_TEMP_SKIP_CAN: lambda c: c.regs.__setitem__(1, 1),
+            VA_TEMP_SKIP_EXEC: lambda c: events.append(("temp_skip", c.regs[1])),
+            VA_TEMP_SKIP_CANCEL: lambda c: events.append(("temp_skip_cancel", c.regs[1])),
+            VA_GET_MR_FREQ: lambda c: c.regs.__setitem__(1, mr_bank.get((c.regs[1], c.regs[2]), (0, 0, 0))[0]),
+            VA_GET_MR_MODE: lambda c: c.regs.__setitem__(1, mr_bank.get((c.regs[1], c.regs[2]), (0, 0, 0))[1]),
+            VA_GET_MR_SKIP: lambda c: c.regs.__setitem__(1, mr_bank.get((c.regs[1], c.regs[2]), (0, 0, 0))[2]),
+            VA_SWITCH_OPMODE: lambda c: (radio.__setitem__("opmode", 1 if c.regs[1] == 0 else 2), events.append(("switch_op", c.regs[1]))),
+            VA_SET_MR_GRP: lambda c: (radio.__setitem__("grp", c.regs[1]), events.append(("set_mr_grp", c.regs[1], c.regs[2]))),
+            VA_SET_MR_CH: lambda c: (radio.__setitem__("ch", c.regs[1]), events.append(("set_mr_ch", c.regs[1], c.regs[2]))),
+            VA_APPLY_MR_TUNE: lambda c: events.append(("apply_mr_tune", c.regs[1])),
+            VA_FREQ_IN_BAND_CHK: lambda c: c.regs.__setitem__(1, radio["in_band_err"]),
+            VA_SET_VFO_FREQ: lambda c: (radio.__setitem__("freq", c.regs[1]), events.append(("set_vfo_freq", c.regs[1], c.regs[3]))),
+            VA_COMMIT_VFO_FREQ: lambda c: events.append(("commit_vfo", c.regs[1], c.regs[2])),
+            VA_APPLY_RF_TUNE: lambda c: events.append(("apply_rf", c.regs[1])),
+            VA_GET_TONE_MODE: lambda c: c.regs.__setitem__(1, radio["tone_mode"]),
+            VA_GET_TONE_IDX: lambda c: c.regs.__setitem__(1, radio["tone_idx"]),
+            VA_IS_TONE_SCAN: lambda c: c.regs.__setitem__(1, radio["tone_scan"]),
+            VA_IS_QSO_RECORDING: lambda c: c.regs.__setitem__(1, radio["rec_active"]),
+            VA_VOICE_PLAY_CHECK: lambda c: c.regs.__setitem__(1, radio["voice_chk_err"]),
+            VA_VOICE_PLAY_ENTER: lambda c: events.append(("voice_play_enter",)),
+        }
+        cpu, mem = self._new_cpu(hooks=stubs)
+        cpu.call(self.syms["fn_boot_init"], stop_at={VA_STOCK_PRE_RTOS_INIT})
+
+        # 1) SC-03 Smart Quick Groups (0->1->2->3->4->0) & Temp Avoid Set + Cancel!
+        for expected_preset, expected_mr_type in ((1, 4), (2, 8), (3, 12), (4, 2), (0, 0)):
+            events.clear()
+            cpu.call(self.syms["fn_b7_smart_grp_cycle"], args=(0,))
+            self.assertEqual(mem.read_u8(MOD_COORD_BASE + COORD_OFF_SMART_GRP), expected_preset)
+            self.assertEqual(events, [("mr_scan_type", expected_mr_type, 0)])
+        events.clear()
+        cpu.call(self.syms["fn_scan_exec_action"], args=(3,))
+        self.assertEqual(mem.read_u8(MOD_COORD_BASE + COORD_OFF_TEMP_AVOID), 1)
+        self.assertIn(("temp_skip", 0), events)
+        events.clear()
+        cpu.call(self.syms["fn_b7_temp_avoid_cancel"], args=(0,))
+        self.assertEqual(mem.read_u8(MOD_COORD_BASE + COORD_OFF_TEMP_AVOID), 0)
+        self.assertEqual(events, [("temp_skip_cancel", 0)])
+
+        # 2) UX-05 Channel Browser Pro (sub_page 10): open, scroll, filter, draw, empty no-op, real tune!
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_STUB_OPEN, 2)
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_SUB_PAGE, 7)
+        cpu.call(self.syms["fn_scan_exec_action"], args=(6,))
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SUB_PAGE), SUB_PAGE_CHANNEL_BROWSER)
+        self.assertEqual(mem.read_u16_be(MOD_COORD_BASE + COORD_OFF_CB_SEL), 2)
+        cpu.call(self.syms["fn_b7_cb_nav"], args=(0,))
+        self.assertEqual(mem.read_u16_be(MOD_COORD_BASE + COORD_OFF_CB_SEL), 3)
+        cpu.call(self.syms["fn_b7_cb_nav"], args=(2,))
+        self.assertEqual(mem.read_u8(MOD_COORD_BASE + COORD_OFF_CB_FILTER), 1)
+        drawn_texts.clear()
+        cpu.call(self.syms["fn_draw_channel_browser"], stop_at={VA_DRAW_MM_EPILOGUE}, max_steps=8000)
+        self.assertTrue(any("433.5000" in t and "SKIP" in t for t in drawn_texts))
+        events.clear()
+        res_tune = cpu.call(self.syms["fn_b7_cb_ent"])
+        self.assertEqual(res_tune.returned_r1, 1)
+        self.assertIn(("set_mr_grp", 0, 0), events)
+        self.assertIn(("set_mr_ch", 3, 0), events)
+        self.assertIn(("apply_mr_tune", 0), events)
+        cpu.call(self.syms["fn_b7_cb_nav"], args=(0,))
+        events.clear()
+        self.assertEqual(cpu.call(self.syms["fn_b7_cb_ent"]).returned_r1, 0)
+        self.assertEqual(events, [])
+
+        # 3) UX-06 Frequency Editor (sub_page 11): edit digit, Cancel (0 mutation!), out-of-band reject, valid Apply!
+        radio["opmode"] = 1
+        radio["freq"] = 145_500_000
+        cpu.call(self.syms["fn_scan_exec_action"], args=(7,))
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SUB_PAGE), SUB_PAGE_FREQ_EDITOR)
+        self.assertEqual(mem.read_u32_be(MOD_COORD_BASE + COORD_OFF_FE_EDIT_HZ), 145_500_000)
+        self.assertEqual(mem.read_u8(MOD_COORD_BASE + COORD_OFF_FE_CUR), 2)
+        cpu.call(self.syms["fn_b7_fe_nav"], args=(1,))
+        self.assertEqual(mem.read_u32_be(MOD_COORD_BASE + COORD_OFF_FE_EDIT_HZ), 146_500_000)
+        events.clear()
+        cpu.regs[0] -= 16  # simulate stock PUSHM R6-R9 before 0xFFEC6A87!
+        cpu.call(self.syms["fn_mm_back"])
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SUB_PAGE), 7)
+        self.assertEqual(radio["freq"], 145_500_000)
+        self.assertFalse(any(e[0] == "set_vfo_freq" for e in events))
+        cpu.call(self.syms["fn_scan_exec_action"], args=(7,))
+        cpu.call(self.syms["fn_b7_fe_nav"], args=(3,))
+        cpu.call(self.syms["fn_b7_fe_nav"], args=(1,))
+        self.assertEqual(mem.read_u32_be(MOD_COORD_BASE + COORD_OFF_FE_EDIT_HZ), 145_600_000)
+        radio["in_band_err"] = 1
+        self.assertEqual(cpu.call(self.syms["fn_b7_fe_ent"]).returned_r1, 0)
+        self.assertEqual(mem.read_u8(MOD_COORD_BASE + COORD_OFF_FE_ERR), 1)
+        self.assertEqual(radio["freq"], 145_500_000)
+        radio["in_band_err"] = 0
+        events.clear()
+        self.assertEqual(cpu.call(self.syms["fn_b7_fe_ent"]).returned_r1, 1)
+        self.assertEqual(radio["freq"], 145_600_000)
+        self.assertIn(("set_vfo_freq", 145_600_000, 0), events)
+        self.assertIn(("apply_rf", 0), events)
+
+        # 4) UX-07 Tone & Squelch Panel (sub_page 12): renders Band B / SQL OPEN / TSQL / TONE SCAN ON!
+        radio["band"] = 1
+        drawn_texts.clear()
+        cpu.call(self.syms["fn_scan_exec_action"], args=(8,))
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SUB_PAGE), SUB_PAGE_TONE_SQL)
+        cpu.call(self.syms["fn_draw_tone_panel"], stop_at={VA_DRAW_MM_EPILOGUE}, max_steps=8000)
+        self.assertTrue(any("BAND: B" in t and "OPEN" in t for t in drawn_texts))
+        self.assertTrue(any("TSQL" in t and "08" in t for t in drawn_texts))
+        self.assertTrue(any("TONE SCAN: ON" in t for t in drawn_texts))
+
+        # 5) SC-05 Instant Replay Lite (#32): Recording Active guard, No SD guard, and Clean Launch!
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_STUB_OPEN, 2)
+        radio["rec_active"] = 1
+        events.clear()
+        self.assertEqual(cpu.call(self.syms["fn_b7_instant_replay"]).returned_r1, 2)
+        self.assertEqual(mem.read_u8(MOD_COORD_BASE + COORD_OFF_REPLAY_ST), 2)
+        self.assertEqual(events, [])
+        radio["rec_active"] = 0
+        radio["voice_chk_err"] = 1
+        self.assertEqual(cpu.call(self.syms["fn_b7_instant_replay"]).returned_r1, 1)
+        self.assertEqual(mem.read_u8(MOD_COORD_BASE + COORD_OFF_REPLAY_ST), 1)
+        self.assertEqual(events, [])
+        radio["voice_chk_err"] = 0
+        self.assertEqual(cpu.call(self.syms["fn_b7_instant_replay"]).returned_r1, 0)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_STUB_OPEN), 0)
+        self.assertEqual(events, [("voice_play_enter",)])
+
+        # 6) Resource Budget & Scrollable 10-Action Scanner Pro Navigation
+        rb = self.audit["resource_budget"]
+        self.assertGreaterEqual(rb["flash"]["free_bytes"], 128 * 1024)
+        self.assertLessEqual(rb["flash"]["text_bytes"], 32 * 1024)
+        self.assertEqual(rb["sram"]["total_used_bytes"], 5120)
+        self.assertEqual(rb["sram"]["free_bytes"], 64512)
+        self.assertEqual(rb["sram"]["heap_bytes"], 0)
+        self.assertLessEqual(rb["stack_max_bytes_by_hook"]["worst_case_native_frame_bytes"], 128)
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_STUB_OPEN, 1)
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_SUB_PAGE, 7)
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_OPT_SEL, 0)
+        mem.write_u8(MOD_COORD_BASE + COORD_OFF_SCAN_TOP, 0)
+        for _ in range(9):
+            cpu.call(self.syms["fn_mm_nav"], args=(0,))
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_OPT_SEL), 9)
+        self.assertEqual(mem.read_u8(MOD_COORD_BASE + COORD_OFF_SCAN_TOP), 4)
 
     def test_safety_gates_refuse_126_and_preserve_boot_block(self):
         with self.assertRaises(ValueError):

@@ -1,29 +1,29 @@
 # ID52Mod Resource Budget — Flash, SRAM, Stack & Redraw Cost (Official 1.27)
 
-> **Scope:** Dedicated hardware resource accounting for original **Icom ID-52A / ID-52E (`1.27`)** native RXv2 builds (Beta 6.5, Bank `1.91`/`3.42`). Every figure below is computed deterministically during `build_beta4_native_overlay()` and enforced by automated ceiling checks in `src/id52mod/native_rx.py` and `tests/test_native_beta4.py`.
+> **Scope:** Dedicated hardware resource accounting for original **Icom ID-52A / ID-52E (`1.27`)** native RXv2 builds (Beta 7, Bank `1.92`/`3.43`). Every figure below is computed deterministically during `build_beta4_native_overlay()` and enforced by automated ceiling checks in `src/id52mod/native_rx.py` and `tests/test_native_beta4.py`.
 
 ---
 
 ## 1. Internal Main CPU Flash (`component1.bin`, `0xFFE00000`–`0xFFFFFFFF`, 2 MiB)
 
-| Region | Address Range | Capacity | Beta 5 Final (`1.89`/`3.40`) | Beta 6 (`1.90`/`3.41`) | Beta 6.5 (`1.91`/`3.42`) | Delta / Free Slack |
+| Region | Address Range | Capacity | Beta 5 Final (`1.89`/`3.40`) | Beta 6.5 (`1.91`/`3.42`) | Beta 7 (`1.92`/`3.43`) | Delta / Free Slack |
 |---|---|---:|---:|---:|---:|---:|
-| Stock firmware code & data | `0xFFE00000`–`0xFFF8FFFF` | 1,638,400 B | 30 hook sites / data ptrs | 30 hooks + 17 `MOV.L` | **37 hooks + 21 `MOV.L`** | Stock footprint unchanged |
+| Stock firmware code & data | `0xFFE00000`–`0xFFF8FFFF` | 1,638,400 B | 30 hook sites / data ptrs | 37 hooks + 21 `MOV.L` | **42 hooks + 21 `MOV.L`** | Stock footprint unchanged |
 | Relocated Russian string pool | `0xFFF90000`–`0xFFF9FFFF` | 65,536 B | ~31 KiB | ~31 KiB | ~31 KiB | ~34 KiB free |
-| **Native `.text` (RXv2 BE code)** | `0xFFFA0000`–`0xFFFA3FFF` | **16,384 B** (16 KiB slot) | 6,956 B | 10,396 B | **13,072 B** | **3,312 B free** inside `.text` slot |
-| **Native `.rodata` (RLE assets + UI tables)** | `0xFFFA4000`–`0xFFFC7F5F` | shares 320 KiB window | 316,152 B | 144,960 B | **147,296 B** | **-168,856 B vs Beta 5** |
+| **Native `.text` (RXv2 BE code)** | `0xFFFA0000`–`0xFFFA7FFF` | **32,768 B** (32 KiB slot) | 6,956 B (16 KiB slot) | 13,072 B (16 KiB slot) | **18,140 B** | **14,628 B free** inside `.text` slot |
+| **Native `.rodata` (RLE assets + UI tables)** | `0xFFFA8000`–`0xFFFCC303` | shares 320 KiB window | 316,152 B | 147,296 B | **148,228 B** | **-167,924 B vs Beta 5** |
 | — Static full-screen module `page_rles` | *(eliminated in Beta 6)* | — | ~117,000 B | 0 B | **0 B** | Procedural Font 3 |
-| — Custom Main Menu Grid tiles (11..13) | `.rodata` | — | 87,344 B (1 raw tile) | 33,940 B (1 PackBits tile) | **24,034 B** (3 Nibble-RLE4 tiles!) | **-9,906 B vs Beta 6** (3 tiles!) |
-| — Scrollable List icons (13 MM + 8 ID52Mod) | `.rodata` | — | 38,262 B | 38,262 B | **41,432 B** | 16-color PackBits-16 RLE |
+| — Custom Main Menu Grid tiles (11..13) | `.rodata` | — | 87,344 B (1 raw tile) | 24,034 B (3 Nibble-RLE4) | **24,034 B** (3 Nibble-RLE4) | Unchanged |
+| — Scrollable List icons (13 MM + 8 ID52Mod) | `.rodata` | — | 38,262 B | 41,432 B | **41,432 B** | 16-color PackBits-16 RLE |
 | — FM Radio retro artwork (Day + Night) | `.rodata` | — | ~66,000 B | 66,286 B | **66,286 B** | Light ivory Day + Dark Night |
-| — Share Picture RX zero-fill buffer (`#63b`) | `.rodata` | — | 0 B | 0 B | **8,192 B** | 16× fewer FATFS `f_write` calls |
-| **Total Native Window (`0x1A0000`–`0x1EFFFF`)** | `0xFFFA0000`–`0xFFFEFFFF` | **327,680 B (320 KiB)** | 325,368 B (99.3%) | 161,344 B (49.2%) | **163,680 B (50.0%)** | **164,000 B (160.2 KiB) FREE** |
-| **Flash Reclaimed vs Beta 5 Final** | — | — | — | +164,024 B | **+161,688 B (+157.9 KiB)** | — |
+| — Share Picture RX zero-fill buffer (`#63b`) | `.rodata` | — | 0 B | 8,192 B | **8,192 B** | 16× fewer FATFS `f_write` calls |
+| **Total Native Window (`0x1A0000`–`0x1EFFFF`)** | `0xFFFA0000`–`0xFFFEFFFF` | **327,680 B (320 KiB)** | 325,368 B (99.3%) | 163,680 B (50.0%) | **180,996 B (55.2%)** | **146,684 B (143.2 KiB) FREE** |
+| **Flash Reclaimed vs Beta 5 Final** | — | — | — | +161,688 B | **+144,372 B (+141.0 KiB)** | — |
 | Untouched safety buffer above native limit | `0xFFFF0000`–`0xFFFFDFFF` | 57,344 B (56 KiB) | 100% `0xFF` | 100% `0xFF` | **100% `0xFF`** | Never written |
 | **Resident Boot Block (FORBIDDEN)** | `0xFFFFE000`–`0xFFFFFFFF` | 8,192 B (8 KiB) | 100% stock | 100% stock | **100% stock** | Hard byte-exact safety abort |
 
 **Automated Flash Guard:** `build_beta4_native_overlay()` raises `ValueError` if:
-- `len(.text)` exceeds `MOD_FLASH_TEXT_SLOT` (`16,384 B`), OR
+- `len(.text)` exceeds `MOD_FLASH_TEXT_SLOT` (`32,768 B`), OR
 - `free_bytes` inside `0x1A0000..0x1EFFFF` drops below **`131,072 B` (`128 KiB`)**.
 
 ---
@@ -34,11 +34,12 @@ Proven strictly above all `_INITSCT` (`0xfff7e75b` / `0xfff7e77c`) stock BSS sec
 
 | Allocation | Address Range | Size (bytes) | % of Window | Ownership & Purpose |
 |---|---|---:|---:|---|
-| Control & UI State Block | `0x0005F000`–`0x0005F07F` | **128 B** | 0.18% | Magic (`"ID52"`), Safe Mode flag, menu/list state, Battery Pro, S-Meter Pro per-VFO active/peak state, Scan Hold & saved Pause Timer, RF Log cursors & 2-step Clear arm |
-| Reserved alignment gap | `0x0005F080`–`0x0005F0FF` | 128 B | 0.18% | Future Beta 7 Smart Scan / Quick Group flags |
+| Control & UI State Block | `0x0005F000`–`0x0005F07F` | **128 B** | 0.18% | Magic (`"ID52"`), Safe Mode flag, menu/list state, Battery Pro, S-Meter Pro per-VFO active/peak state, Scan Hold, `MOD_OFF_SWEEP_LOCK` (`+0x43`), `MOD_OFF_CFG_MEMSCOPE` (`+0x4E`), `MOD_OFF_MEMSCOPE_ACT` (`+0x4F`), RF Log cursors & 2-step Clear arm |
+| **Unified Scan/Sweep Coordinator (Beta 7)** | `0x0005F080`–`0x0005F0FF` | **128 B** | 0.18% | Smart Scan Quick Group preset (`All`/`Link 1..3`/`Fav`), Temp Avoid count & tick, Scanner Pro scroll top, Channel Browser cursor/group/filter, Frequency Editor 7-digit buffer & cursor, Tone panel state, Instant Replay status, Memory Scope pan tracking |
 | **SC-02 RF Event Log Ring** (`128 × 32 B`) | `0x0005F100`–`0x000600FF` | **4,096 B** | 5.88% | Circular bounded RF discovery log (`u32 freq_hz`, `u16 first_tick`, `u16 duration_ticks`, `u16 hit_count`, `u8 peak_smeter`, `u8 flags`, 20 B reserved) |
-| **Total Static SRAM Used** | `0x0005F000`–`0x000600FF` | **4,224 B** | **6.07%** | **0 B heap** |
-| **Free Static SRAM Remaining** | `0x00060100`–`0x0006FFFF` | **65,408 B (63.9 KiB)** | **93.93%** | Available for Beta 7–9 (Smart Scan avoids, Spectrum Pro history, Favorites) |
+| **SC-06 + #62 Memory Scope Table (Beta 7)** | `0x00060100`–`0x000603FF` | **768 B** | 1.10% | `2 × (41 × 4 B)` MR/DR channel-slot tables (`328 B`) + `2 × (41 × 4 B)` DR cached frequencies (`328 B`) + per-band bin peak markers (`82 B`) + pad (`30 B`) |
+| **Total Static SRAM Used** | `0x0005F000`–`0x000603FF` | **5,120 B** | **7.35%** | **0 B heap** |
+| **Free Static SRAM Remaining** | `0x00060400`–`0x0006FFFF` | **64,512 B (63.0 KiB)** | **92.65%** | Available for Beta 8–9 (GPS groups, Monitor history, Favorites) |
 
 **Automated SRAM Guard:** `build_beta4_native_overlay()` raises `ValueError` if free static SRAM drops below **`61,440 B` (`60 KiB`)**.
 
@@ -58,13 +59,20 @@ Every native hook uses strictly bounded static stack frames (no recursion, no va
 | `fn_battery_pro_status` | `0x18` B local + `fn_fmt_dv` / `VA_DRAW_TEXT` | **40 B** | Runs inside stock status-bar task |
 | `fn_draw_mod_page` | `R6..R10` (20 B) + `fn_draw_str_entry` (`0x14` B) | **48 B** | Procedural Font 3 pages 1..4 & 9 (`D-STAR & SD`) |
 | `fn_draw_scan_live` | `R6..R12` (28 B) + `0x28` B local + `0x14` B digits args | **88 B** | **Worst-case native frame** (`88 B <= 128 B` ceiling); live freq (`VA_DRAW_FREQ_DIGITS`) + live hardware S-meter (`0x0004BD81`) |
-| `fn_draw_scan_rows` | `R6..R13` (32 B) + `0x1C` B local | **64 B** | Dynamic 6-row state-aware action list (`Start/Stop`, `Range`, `Hold/Resume`, `Temp Skip`, `Save Ch`, `RF Log`) |
+| `fn_draw_scan_rows` | `R6..R13` (32 B) + `0x1C` B local | **64 B** | Scrollable 10-action state-aware list (`Start/Stop`, `Range`, `Hold/Resume`, `Temp Skip`, `Save Ch`, `RF Log`, `Channels`, `Freq Edit`, `Tone/SQL`, `Replay`) |
 | `fn_draw_rflog_page` | `0x34` B row buffer + `fn_rflog_get_idx` (`R6..R10`) + `fn_fmt_freq_ascii` | **80 B** | ASCII-converted freq + exact opmode tags |
 | `fn_quick_save_channel` | `R6..R9` (16 B) | **16 B** | Stock `0xFFEA19C7` -> `0xFFEA11E8` -> `0xFFEA0FAA` -> `0xD3` |
 | `fn_sub_mute_fix` (`#61`) | `R6..R8` (12 B) | **12 B** | Reuses stock `0xFFEFACB9`/`0xFFEFACCE` commit tails |
 | `fn_dstar_ongw` (`#63a`) | `8 B` stack copy + `VA_MEMCMP` | **12 B** | D-STAR RX `RPT2[7]='G'` auto-set |
 | `fn_rxpic_zerofill` (`#63b`) | `R6..R9` (16 B) | **16 B** | `8 KiB` FATFS zero-fill loop (`132` / `19` / `113` calls) |
 | `fn_scan_resume_timer_hook` / `fn_scan_pause_timer_hook` | 0 | **0 B** | Zero-mutation virtual HOLD (`6`/`10`) on `0xFFE9BA3E`/`0xFFE9BA4B` |
+| `fn_scope_sweep_lock` (`0xFFEB59A0`) | 0 | **0 B** | Tracks real `MOD_OFF_SWEEP_LOCK` bit0/bit1 across Band/Memory Scope sweeps |
+| `fn_memscope_on_tune` (`0xFFEB6164`) | `R6..R13` (32 B) + `0x10` B local + `fn_b7_shift_bars_wf` | **64 B** | Builds 31/41-bin centered MR/DR window, pans RSSI bars + shared waterfall (`0xFFEB5A8C`) |
+| `fn_memscope_get_freq` / `fn_memscope_bin_valid` | 0 | **0 B** | O(1) MR/DR table lookup (`0xFFEB5BFF`, `0xFFEB5FAB`); Band-B AM/WFM gated via `0xFFEB1D0E` |
+| `fn_memscope_get_mod` (`0xFFEFC84C`) | `R6` (4 B) | **4 B** | Returns per-bin MR modulation (`0xFFE98DD3`) for Band Scope demodulation |
+| `fn_draw_channel_browser` (`UX-05`) | `R6..R12` + `0x34` B row buffer | **80 B** | 7-row scrollable MR browser + `[ENT]` stock MR tune (`0xFFE98D28`/`0xFFE98CD2`/`0xFFEB1E2C`) |
+| `fn_draw_freq_editor` (`UX-06`) | `R6..R11` + `0x28` B local | **64 B** | 7-digit cursor editor, `0xFFE6D673` range check, `[ENT]` Apply / zero-mutation `[CLR]` Cancel |
+| `fn_draw_tone_panel` (`UX-07`) | `R6..R12` + `0x2C` B local | **72 B** | Read-only RX Tone/CTCSS/DTCS/SQL inspection (`0xFFE988D0`/`0xFFE98F14`/`0xFFE70B65`; TX 100% stock) |
 
 ---
 
