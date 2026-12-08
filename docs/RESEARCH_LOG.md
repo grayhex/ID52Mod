@@ -493,6 +493,45 @@ All 68 synthetic tests (`python -m unittest discover -s tests -v` and `pytest te
   - Independent headless Ghidra 11.3.2 on unpacked `52E12765.dat` `component1.bin`: **`HOOKS_OK=37/37 BAD_HOOKS=0 TEXT_SIZE=13072 INSNS=4824 BAD_BYTES=0`**.
   - Node.js JS BYOF (`web/byof-poc/id52_patcher.js`): **`JS_BYOF_PARITY: true`** (`3fc8a555c019ed6200de1aaafd9f13ede18cfd96619d37a0a2eed8ad646e8793`).
   - Radio-exact upgrade (`52E12760.dat 1.90/3.41 -> 52E12765.dat 1.91/3.42`) & stock `1.27` rollback: **`bit_exact_final_flash: true`**, **`boot_block_untouched: true`**.
+  - **Pinned Beta 6.5 hardware-tested reference:** `52E12765.dat` (SHA-256 `3fc8a555c019ed6200de1aaafd9f13ede18cfd96619d37a0a2eed8ad646e8793`) pinned as the pre-Beta 7 reference baseline; controlled receive-only scan benchmark procedure (50-channel MR loop, Dual Watch + `#61`, SD recording, Memory Scope cycle) documented in [hardware-acceptance.md](hardware-acceptance.md).
+
+### 2026-12-08 — Beta 7 (`52E12770.dat`, Bank `1.92`/`3.43`, 42 Hooks): Issue #62 — Unified Sweep Coordinator, SC-06 MR/DR Memory Scope & Waterfall, SC-03 Smart Scan, UX-05/06/07 & SC-05 Instant Replay Lite
+
+- **Scope & issue link:** Implements [Issue #62](https://github.com/grayhex/ID52Mod/issues/62) on original **Icom ID-52A / ID-52E (`1.27`)** following [docs/reverse-engineering/scanner-pro-architecture.md](reverse-engineering/scanner-pro-architecture.md). Strictly non-RF, non-TX, non-calibration, non-boot-block (`0xFFFFE000..0xFFFFFFFF` untouched), 100% Boot `[SQL]` Safe Mode gated across all **42 hooks**, zero parallel spectrum engine.
+- **Verified inputs:**
+  - Official original ID-52E `1.27`: `52E127.dat` (`8,875,891 B`, SHA-256 `e89a917dc934fcb975f1021babf449006901f464fd0816d8a2c564403b67c9ce`).
+  - Previous hardware-tested Beta 6.5: `52E12765.dat` (`9,599,615 B`, Bank `1.91`/`3.42`, SHA-256 `3fc8a555c019ed6200de1aaafd9f13ede18cfd96619d37a0a2eed8ad646e8793`).
+- **Beta 7 local build artifacts (`work/release_b7/` & `work/beta/52E12770.dat`, never committed):**
+  - Output DAT `52E12770.dat`: `9,603,616 B`, SHA-256 `4058ae07c22b1c394dbcf7d0849452abda0c96718a4574346950f0fedc021fb3`, MD5 `173670037aca3a22b896cf1bc68459b4`, Header `["4.01","3.02-E00","3.61-000","1.92","3.43","1.00","1.00"]`.
+  - Zero-proprietary BYOF patch `id52mod-beta7-1.27.id52patch`: `482,621 B`, SHA-256 `9d93f7105402c5a11c10c9e06b7d160e315e685e1ab99f40267eabc3f48ef820` (`51,425` edits, `zero_proprietary_bytes_policy: true`).
+  - Unpacked `component1.bin` SHA-256: `e856c86c343698259bbfe134bdf7d3bdd3f950cafb69a2b3d1e6771c10307aca`; `component2.bin` (`c405174d…`) & `component3.bin` (`f0828836…`) preserved verbatim; `component4.bin` SHA-256: `f4527d3ddf8e6838cb67ddaa71b055bd545279b96f0bedacfe397531bb97c516`.
+- **Ghidra 11.3.2 verified `1.27` hook sites & stock primitives (`src/id52mod/beta7_scanner.py` + `src/id52mod/native_rx.py`):**
+  - **5 new Safe Mode gated hooks (#38–#42):**
+    1. `0xFFEB59A0` (`set_scope_sweep_mode` -> `fn_scope_sweep_lock`): sets/clears real `MOD_OFF_SWEEP_LOCK` (`0x0005F043` bit0=Band A, bit1=Band B); paired with stock `0x0003D738 + band` sweep-mode check inside `fn_rflog_on_rx` so Band Scope & Memory Scope sweeps create **0 false RF Log entries / RX Hits**.
+    2. `0xFFEB6164` (`scope_on_tune_or_start` -> `fn_memscope_on_tune`): builds 31-bin (Dual Watch) or 41-bin (Single Band, via `0xFFEB5A6C`) active-channel-centered MR/DR window into static SRAM `0x00060100..0x000603FF` (`768 B`), computes 1:1 dial-pan delta and shifts stock RSSI bars (`0x00040118[band]+0x12`) + shared `40 × 123 B` waterfall (`0x00FF9471` via `0xFFEB5A8C`).
+    3. `0xFFEB5BFF` (`scope_get_bin_freq` -> `fn_memscope_get_freq`): returns O(1) MR (`0xFFE9BB84`) or cached DR (`0xFFEEE402`/`0xFFEECFED`) frequency for each active Memory Scope bin.
+    4. `0xFFEB5FAB` (`scope_bin_is_valid` -> `fn_memscope_bin_valid`): excludes empty slots, WFM (`mode == 2`), and Band B AM/AM-N (`band == 1 && mode in {3, 4}` matching stock `0xFFEB1D0E` hardware gate).
+    5. `0xFFEFC84C` (`scope_get_bin_mod` -> `fn_memscope_get_mod`): returns per-bin MR modulation (`0xFFE98DD3`) for Memory Scope demodulation.
+    - Existing edge-label hooks `0xFFF0B718` & `0xFFF0B770` extended (preserving caller `R1..R5` around `fn_scope_edge_memlabel`, fast-path skipped when `MOD_OFF_MEMSCOPE_ACT == 0`) to render `MGG-CC `, `DR XXX `, or `  ---  ` in Memory Scope mode.
+  - **Beta 7 P1 productivity tools (inside scrollable 10-action Scanner Pro hub):**
+    - **SC-03 Smart Scan Quick Groups & Temp Avoid Cancel:** `[LEFT]` on Range cycles Quick Group presets (`All` / `Grp Link 1..3` / `Fav`); `[LEFT]` on Temp Skip tracks Temp Avoid count and invokes verified stock Temp Avoid Cancel (`0xFFE72333`).
+    - **UX-05 Channel Browser Pro (`sub_page 10`):** O(1) ExtRAM MR cache getters (`0xFFE9BAD2` valid, `0xFFE9BB84` freq, `0xFFE98DD3` mode), group/mode filters, persistent cursor, and `[ENT]` stock MR tuning (`0xFFE98D28`, `0xFFE98CD2`, `0xFFEB1E2C`).
+    - **UX-06 Frequency Editor (`sub_page 11`):** 7-digit D-pad editor, stock `0xFFE6D673` band-range check, explicit `[ENT]` Apply (`0xFFE98B90` + `0xFFEB31A6` + `0xFFF05D74`), zero-mutation `[CLR]` Cancel.
+    - **UX-07 Tone & Squelch Panel (`sub_page 12`):** Read-only RX Tone/CTCSS/DTCS/SQL inspection (`0xFFE988D0`, `0xFFE98F14`, `0xFFE98F3B`, `0xFFE70B65`); TX 100% stock.
+    - **SC-05 Instant Replay Lite (`#32`):** Explicit SD-card (`0xFFEAA2EC`) and active-recording (`0xFFEAA170`) guards -> stock Voice Player (`0xFFEAA56E`).
+- **Negative result / silicon bug caught by independent Ghidra verification & fixed:**
+  - Initial Ghidra 11.3.2 verification of `52E12770.dat` flagged `4 bad bytes` (`6f 11` at `0xFFFA36EA`, `6f 66` at `0xFFFA3A86`/`0xFFFA3A8E`) caused by emitting `POPM R1-R1` / `POPM R6-R6` (`a.popm(r, r)`). On Renesas RXv2 silicon, `PUSHM`/`POPM` (`6E`/`6F`) require strictly `reg_lo < reg_hi`; single-register pop must use **`POP Rd` (`7E B0 | rd`)**. Added `RxAsm.pop_l()`, added `POP Rd` (`0x7E 0xBd`) + `r_lo < r_hi` validation to `RxCpu` (`src/id52mod/rx_toolkit.py`) and `RxAsm`, and replaced all 3 sites in `beta7_scanner.py`. Re-verification passed with **`0 bad bytes`**.
+- **Measured Resource Budget ([resource-budget.md](reverse-engineering/resource-budget.md)):**
+  - **Flash (`0x1A0000..0x1EFFFF`, 320 KiB):** `.text = 18,140 B / 32,768 B` (`14,628 B` free in 32 KiB slot), `.rodata = 148,228 B`, total `180,996 B` (`55.2%`) -> **`146,684 B` (`143.2 KiB`) FREE** (`> 128 KiB` guard).
+  - **SRAM (`0x0005F000..0x0006FFFF`, 68 KiB):** `128 B` control + `128 B` coordinator + `4,096 B` RF Log + `768 B` Memory Scope = **`5,120 B` used**, **`64,512 B` (`63.0 KiB`) FREE** (`> 60 KiB` guard), **`0 B` heap**.
+  - **Stack & Redraw:** worst-case native stack frame **`88 B`** (`<= 128 B` ceiling); `0 px` idle redraw; `blocking_sd_io_during_rx = False`.
+- **Independent Offline Verification (all green; physical hardware qualification pending):**
+  - Independent headless Ghidra 11.3.2 (`RX:BE:32:RXv2`, `-loader-baseAddr 0xFFE00000`) on unpacked `52E12770.dat` `component1.bin`: **`GHIDRA_VERIFY: hooks=42/42 insns=6658 bad_bytes=0`**.
+  - Node.js JS BYOF (`web/byof-poc/id52_patcher.js`): **`JS_BYOF_PARITY: BIT-EXACT MATCH`** (`4058ae07c22b1c394dbcf7d0849452abda0c96718a4574346950f0fedc021fb3`).
+  - Visual proofs (`work/b7_proofs/`): 12 deterministic 320×280 EN/RU Day/Night renders (41-bin B MAIN Memory Scope, Channel Browser Pro, Frequency Editor) verified with `0` clipping.
+  - Radio-exact simulations: direct `52E12765.dat (1.91/3.42) -> 52E12770.dat (1.92/3.43)` upgrade (`dirty_flags = [1,0,0,1,1,0,0]`, `post_boot_version_audit_passed = true`, `bit_exact_final_flash = true`) and stock `1.27` bit-exact rollback (`boot_block_untouched = true`, `components_2_3_verbatim = true`).
+  - `python -m unittest discover -s tests -v`: **196/196 OK** (including `tests/test_native_beta4.py` **27/27** `RxCpu` tests).
+
 
 
 

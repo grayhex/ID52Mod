@@ -412,10 +412,12 @@ class RxCpu:
             self.pc += 2
             return
 
-        # PUSHM Rs-Rd (6e sd) / POPM Rs-Rd (6f sd)
+        # PUSHM Rs-Rd (6e sd) / POPM Rs-Rd (6f sd) — RXv2 requires r_lo < r_hi
         if b0 in (0x6E, 0x6F):
             b1 = self.mem.fetch_byte(self.pc + 1)
             r_lo, r_hi = (b1 >> 4) & 0xF, b1 & 0xF
+            if r_lo >= r_hi:
+                raise ValueError(f"Invalid RXv2 PUSHM/POPM R{r_lo}-R{r_hi} at 0x{self.pc:08x}")
             if b0 == 0x6E:
                 for r in range(r_hi, r_lo - 1, -1):
                     self._push32(self.regs[r])
@@ -479,11 +481,16 @@ class RxCpu:
                 return
             raise NotImplementedError(f"Unsupported 0x76 subop 0x{b1:02x} at 0x{self.pc:08x}")
 
-        # PUSH.L Rd (7e ad)
+        # PUSH.L Rd (7e ad) / POP Rd (7e bd)
         if b0 == 0x7E:
             b1 = self.mem.fetch_byte(self.pc + 1)
-            if (b1 >> 4) == 0xA:
+            sub = b1 >> 4
+            if sub == 0xA:
                 self._push32(self.regs[b1 & 0xF])
+                self.pc += 2
+                return
+            if sub == 0xB:
+                self.regs[b1 & 0xF] = self._pop32()
                 self.pc += 2
                 return
             raise NotImplementedError(f"Unsupported 0x7e subop 0x{b1:02x} at 0x{self.pc:08x}")
