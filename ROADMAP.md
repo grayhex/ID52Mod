@@ -147,7 +147,8 @@ Keep this milestone focused on ergonomics and stability, not new radio protocols
 - [ ] Document supported 1.26/1.27 inputs and model-specific hardware validation (do not generalize one tested radio to all variants), feature navigation, limitations, settings compatibility and recovery.
 - [ ] Qualify clean installation/update and owner-approved rollback, long-duration stability, both themes/languages, protected controls, stock FM/AM/D-STAR operation and receive/recording performance. No regression in safety-critical behavior.
 - [ ] Publish versioned source/tools, portable Builder, release notes and support/test matrix; never distribute proprietary firmware or generated vendor-derived binaries.
-- [ ] Finish the production BYOF Web Installer on GitHub Pages using the existing release registry, verified patch format and browser PoC (#54). Validate local-only processing and exact reference SHA-256, clear compatibility/error messages, installation/rollback guide and explicit owner approval before publication.
+- [x] Implement the GitHub Pages BYOF builder (#54), reusing the release registry, verified patch format and browser patcher. Stage the public site with an empty release catalog and the build disabled.
+- [ ] Approve the first public release and stage its hardware-verified patch and manifest. Check the published browser build against the reference DAT SHA-256 and the installation and rollback guide.
 - [ ] Run an end-to-end usability acceptance pass: frequency entry, find/hold/save/resume, group selection, channel search, replay and theme switching. Verify both themes and languages, physical-key behavior, first-run discoverability and recovery documentation. No placeholder features in the stable build.
 
 ## Companion track (independent of native betas)

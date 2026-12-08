@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#14110e">
+  <meta name="description" content="Build ID52Mod firmware for the Icom ID-52A/E in your browser.">
+  <title>ID52Mod — Firmware Builder</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="shell top-inner">
+      <a class="wordmark" href="./"><span class="mark" aria-hidden="true"></span>ID52<span>Mod</span></a>
+      <nav id="resources" aria-label="Resources">
+        <a href="https://github.com/grayhex/ID52Mod#installation" id="guide" data-text="guide">Installation guide</a>
+        <a class="language" id="language" href="?lang=ru" hreflang="ru" lang="ru" aria-label="Русский">RU</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="shell">
+    <div class="layout">
+      <section aria-labelledby="heading">
+        <p class="model">ICOM ID-52A / ID-52E</p>
+        <h1 id="heading" data-text="heading">Firmware Builder</h1>
+        <p class="intro" data-text="intro">Choose your original Icom firmware and an ID52Mod release. Build and save the DAT file right in your browser.</p>
+
+        <form id="builder" class="builder">
+          <div class="step">
+            <label for="stock" data-text="stock">Original firmware</label>
+            <a id="vendor" class="minor-link" href="https://www.icomjapan.com/support/firmware_driver/4273/" data-text="vendor">Download from Icom</a>
+          </div>
+          <div class="file-control">
+            <input id="stock" type="file" accept=".dat" aria-describedby="file-detail file-status">
+            <span class="file-face" aria-hidden="true">
+              <span class="file-icon"></span>
+              <span><strong id="file-name">Choose a DAT file</strong><small id="file-detail">Extract the DAT from the Icom ZIP archive.</small></span>
+              <span class="file-arrow"></span>
+            </span>
+          </div>
+          <p id="file-status" class="file-status" role="status" hidden></p>
+
+          <div class="step release-step"><label for="release" data-text="release">ID52Mod release</label></div>
+          <select id="release" disabled><option value="" data-text="select">Select a release</option></select>
+
+          <div class="build-actions">
+            <button type="submit" id="build" disabled><span data-text="build">Build firmware</span><span aria-hidden="true">→</span></button>
+            <a id="download" class="download" data-text="download" hidden>Download DAT</a>
+          </div>
+          <p id="build-status" class="build-status" role="status" hidden></p>
+        </form>
+      </section>
+
+      <aside class="preview" aria-labelledby="preview-title">
+        <div class="preview-header">
+          <h2 id="preview-title" data-text="preview">On-screen preview</h2>
+          <div class="switch" role="group" aria-labelledby="preview-title">
+            <button type="button" data-theme="night" aria-pressed="true" data-text="night">Night</button>
+            <button type="button" data-theme="day" aria-pressed="false" data-text="day">Daylight</button>
+          </div>
+        </div>
+        <div class="display" data-palette="night">
+          <div class="bezel" aria-hidden="true">
+            <div class="lcd">
+              <div class="status-strip">
+                <span class="battery"><i></i><i></i><i></i></span>
+                <span class="signal" aria-hidden="true">▂ ▄ ▆</span>
+                <span class="sd-mark">SD</span>
+                <time>10:30</time>
+              </div>
+              <div class="band active">
+                <div class="band-meta"><b>MAIN</b><span>FM</span><span class="align-end">D− TSQL</span></div>
+                <div class="frequency">145.500</div>
+                <div class="meter-row">
+                  <div class="meter receiving"><span></span></div><b class="readout">VFO</b>
+                </div>
+                <div class="meter-scale"><span>S</span><span>3</span><span>5</span><span>9</span><span>+30</span></div>
+              </div>
+              <div class="band secondary">
+                <div class="band-meta"><b>B</b><span>DV</span><span class="align-end">LOW</span></div>
+                <div class="frequency">433.500</div>
+                <div class="meter-row"><div class="meter"><span></span></div><b class="readout">VFO</b></div>
+                <div class="meter-scale"><span>S</span><span>3</span><span>5</span><span>9</span><span>+30</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="preview-caption"><span class="preview-theme"><i aria-hidden="true"></i><span id="theme-name">Night Amber</span></span><span>320 × 280</span></div>
+        </div>
+      </aside>
+    </div>
+    <footer><span>ID52Mod</span><a href="https://github.com/grayhex/ID52Mod">GitHub <span class="file-arrow" aria-hidden="true"></span></a></footer>
+  </main>
+</body>
+</html>
