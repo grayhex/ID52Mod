@@ -48,3 +48,16 @@ Every build automatically verifies:
 ## 5. CI/CD Workflow (`.github/workflows/release-package.yml`)
 
 Triggered manually via `workflow_dispatch`, enforces zero `.dat`/`.id52patch` files in Git, runs registry validation and unit/JS-parity tests, packages metadata checksums, and requires **manual human approval** via the `release-approval` GitHub Environment before promotion.
+
+## 6. Public Firmware Builder
+
+The [Firmware Builder](https://grayhex.github.io/ID52Mod/) uses the existing BYOF JavaScript module in a Web Worker. It identifies the original Icom DAT by SHA-256 and downloads the selected patch from the same site. The browser verifies the published patch fingerprint and output fingerprint before exposing a download. The source and output firmware stay in the browser.
+
+The Pages site is staged from an explicit file list. Its catalog projects official input fingerprints from the registry. Release entries are limited to bundles supplied with `--public-release`. Staging without that argument sets `enabled: false`, creates an empty release list, and copies no patch files.
+
+```sh
+python3 tools/package_web_builder.py work/pages
+python3 -m http.server 8769 --bind 127.0.0.1 --directory work/pages
+```
+
+Publish the contents of the staging directory at the root of the `gh-pages` branch, with Pages set to deploy from that branch and directory. Keep `.nojekyll` in the snapshot. For a public firmware release, stage a fresh directory with `--public-release PATH_TO_APPROVED_BUNDLE`. Pass the option once per approved release. The staging command reads each bundle's `release-manifest.json` and verifies the registry's hardware status, verification results and patch checksums. It copies the validated patch and the public catalog fields. The release registry's development default does not select what is published.

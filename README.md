@@ -60,7 +60,11 @@
 
 ID52Mod follows a strict **Bring Your Own Firmware (BYOF)** policy — this repository and its releases **never distribute proprietary Icom `.dat` binaries**. You combine your own official `52E127.dat` with a compact `.id52patch` diff locally to produce an installable firmware file.
 
-### Option 1 — Browser BYOF Patcher (no Python builder required)
+### Firmware Builder on GitHub Pages
+
+Open the [ID52Mod Firmware Builder](https://grayhex.github.io/ID52Mod/) and select the original DAT extracted from Icom's ZIP. Choose a published ID52Mod release, then build and download the verified DAT. The firmware is processed in your browser. The release selector and build are disabled until a public release is approved.
+
+### Option 1 — Local browser BYOF patcher
 
 1. Download the official Icom **ID-52A/E `1.27`** firmware (`52E127.dat`) from Icom's website.
 2. Download `id52mod-beta5-1.27.id52patch` from [Releases](https://github.com/grayhex/ID52Mod/releases).
