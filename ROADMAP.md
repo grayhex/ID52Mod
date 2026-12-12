@@ -124,6 +124,11 @@ Target: deliver working native **Battery Pro** (`1.27`), the finished retro anal
 - [x] **UX-07 — Tone & Squelch Panel (P1):** consolidated read-only RX Tone/CTCSS/DTCS & Squelch inspection panel (`sub_page 12`, `0xFFE988D0`/`0xFFE98F14`/`0xFFE98F3B`/`0xFFE70B65`) showing active VFO and current state with zero TX/calibration mutation.
 - [x] **UX-08 — Scan Group & Replay UX (P1):** scrollable 10-action Scanner Pro hub unifying Smart Scan Quick Groups, Temp Avoid Cancel, Memory Scope toggle (`ID52Mod` Page 4), Channel Browser, Frequency Editor, Tone/SQL, and guarded Instant Replay Lite (`NO SD CARD` / `REC ACTIVE` explicit messages).
 
+### Frequency Packs · next beta ([#62](https://github.com/grayhex/ID52Mod/issues/62))
+
+- [x] [Offline catalog, audit, update, Icom memory CSV and I52F v1](frequency-packs/README.md). RU with Moscow and Moscow Oblast covers 154 tunings in 2,855 bytes. CSV import qualification remains open.
+- [ ] Neon 4 · After the scanner input checks, add the read-only regional source and test isolation from MR/DR, A-only filtering, return and Safe Mode. Keep the UI browse-only until receive-only behavior is proven.
+
 ### Beta 8 — Advanced Scanner (P2, conditional)
 
 **UX objective:** support location-aware and extended monitoring without cluttering everyday operation.

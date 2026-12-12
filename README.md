@@ -36,6 +36,8 @@
 - **Unified Language, Clean Channel Naming & Unclipped Russian Dialogs.** Single **Language (`Язык`)** setting, clean English `ABC` Channel Name editor, 17 `MR/MW` Russian fixes, and tightened Firmware Update / SD Card Russian dialogs.
 - **Resource Budget Guard & Hardware Safe Mode (`[SQL]`).** Dedicated Flash/SRAM/Stack/Redraw budget tracking ([Resource Budget](docs/reverse-engineering/resource-budget.md), `162.4 KiB` free native Flash, `63.9 KiB` free static SRAM); hold **`[SQL]`** at power-on to bypass all native hooks cleanly.
 
+**[Frequency Packs](frequency-packs/README.md)** · Offline Russian RX catalog with Moscow and Moscow Oblast, 154 distinct tunings, a compact binary and optional Icom memory CSV. Firmware integration is pending.
+
 ## Screenshots
 
 ### Essentials Hub & Live Module Controls (11th Main Menu)
