@@ -344,9 +344,17 @@ async function gunzip(bytes) {
 }
 
 // --- Public BYOF Patch Application API ---
-export async function applyId52Patch(stockDatBytes, patchBytes, onProgress = () => {}) {
+export async function applyId52Patch(stockDatBytes, patchBytes, onProgress = () => {}, options = {}) {
+  let progressFn = onProgress;
+  let opts = options;
+  if (onProgress && typeof onProgress === "object") {
+    opts = onProgress;
+    progressFn = () => {};
+  }
   const stock = stockDatBytes instanceof Uint8Array ? stockDatBytes : new Uint8Array(stockDatBytes);
   const patch = patchBytes instanceof Uint8Array ? patchBytes : new Uint8Array(patchBytes);
+  const preloadPacksMr = Boolean(opts && opts.preloadPacksMr);
+  onProgress = typeof progressFn === "function" ? progressFn : () => {};
 
   onProgress("Parsing .id52patch header...");
   if (patch.length < 12) throw new Error("Invalid .id52patch file (too short)");
@@ -409,6 +417,24 @@ export async function applyId52Patch(stockDatBytes, patchBytes, onProgress = () 
     }
   }
 
+  let expectedDatSha = header.target_dat_sha256;
+  if (preloadPacksMr) {
+    const feat = header.optional_features && header.optional_features.preload_packs_mr;
+    if (!feat) {
+      throw new Error("This .id52patch does not support optional preload_packs_mr");
+    }
+    if (feat.component !== 0 || !(feat.offset >= 0 && feat.offset < COMP1_BOOT_BLOCK_OFFSET)) {
+      throw new Error("Invalid preload_packs_mr feature offset in .id52patch");
+    }
+    onProgress("Enabling optional first-boot Frequency Packs MR preload (00..10)...");
+    components[0][feat.offset] = feat.enabled_byte & 0xff;
+    const c1Sha = await sha256Hex(components[0]);
+    if (c1Sha !== feat.enabled_component1_sha256) {
+      throw new Error("Component 1 SHA-256 mismatch after enabling preload_packs_mr");
+    }
+    expectedDatSha = feat.enabled_dat_sha256;
+  }
+
   onProgress("Re-packing ID-52 .dat container (LZSS + Autokey + MD5)...");
   const trailer = fromHex(header.trailer_hex || "3867");
   const outDat = packDat(
@@ -420,9 +446,9 @@ export async function applyId52Patch(stockDatBytes, patchBytes, onProgress = () 
 
   onProgress("Verifying final output .dat SHA-256...");
   const outSha = await sha256Hex(outDat);
-  if (outSha !== header.target_dat_sha256) {
+  if (outSha !== expectedDatSha) {
     throw new Error(
-      `Output DAT SHA-256 mismatch: expected ${header.target_dat_sha256}, got ${outSha}`
+      `Output DAT SHA-256 mismatch: expected ${expectedDatSha}, got ${outSha}`
     );
   }
 
@@ -432,6 +458,7 @@ export async function applyId52Patch(stockDatBytes, patchBytes, onProgress = () 
     header,
     sourceSha256: srcSha,
     outputSha256: outSha,
+    preloadPacksMr,
     bitExactMatch: true,
   };
 }

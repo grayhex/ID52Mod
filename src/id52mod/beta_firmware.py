@@ -562,6 +562,7 @@ def build_beta_dat(
     native_beta4: bool = False,
     font_path: Path | str | None = None,
     beta_label: str = "beta 4",
+    preload_packs_mr: bool = False,
 ) -> tuple[bytes, dict]:
     """Build and fully verify an experimental UI-only beta DAT from an official release + UI patch.
 
@@ -719,6 +720,7 @@ def build_beta_dat(
             Path(font_path),
             release=release,
             beta_label=beta_label,
+            preload_packs_mr=preload_packs_mr,
         )
         # Every modified byte in component1 must lie within UI spans, Bank markers,
         # the 4-byte-aligned RX fetch words of verified hook & MR/MW string sites,

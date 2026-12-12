@@ -31,6 +31,13 @@
     <label for="patchFile">2. ID52Mod BYOF Patch (.id52patch)</label>
     <input id="patchFile" type="file" accept=".id52patch" />
 
+    <label style="font-weight: 500; display: flex; align-items: flex-start; gap: 0.5rem; margin-bottom: 0.9rem; cursor: pointer;">
+      <input id="preloadMr" type="checkbox" style="margin-top: 0.25rem;" />
+      <span>Preload RU Frequency Packs into empty stock MR groups (00..10) on first boot<br/>
+        <small style="color: #a89f90;">Optional (OFF by default). Only runs when MR groups 00..10 are empty; never overwrites user channels.</small>
+      </span>
+    </label>
+
     <button id="runBtn" disabled>Apply Patch &amp; Verify SHA-256</button>
     <button id="dlBtn" disabled style="margin-left: 0.5rem;">Download Patched .dat</button>
   </div>
@@ -42,6 +49,7 @@
 
     const stockEl = document.getElementById("stockFile");
     const patchEl = document.getElementById("patchFile");
+    const preloadEl = document.getElementById("preloadMr");
     const runBtn = document.getElementById("runBtn");
     const dlBtn = document.getElementById("dlBtn");
     const logEl = document.getElementById("log");
@@ -67,7 +75,9 @@
           stockEl.files[0].arrayBuffer(),
           patchEl.files[0].arrayBuffer(),
         ]);
-        const result = await applyId52Patch(stockBuf, patchBuf, log);
+        const result = await applyId52Patch(stockBuf, patchBuf, log, {
+          preloadPacksMr: Boolean(preloadEl.checked),
+        });
         const dt = ((performance.now() - t0) / 1000).toFixed(2);
         lastBlob = new Blob([result.outputDat], { type: "application/octet-stream" });
         const relDigits = (result.header.release || "1.27").replace(".", "");

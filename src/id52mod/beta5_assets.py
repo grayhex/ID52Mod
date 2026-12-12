@@ -38,7 +38,7 @@ RGB565_LIST_TRK_NIGHT = rgb565((0x1C, 0x20, 0x24))    # #1c2024 Night scrollbar 
 RGB565_LIST_FTR_DAY = rgb565((0xEE, 0xF3, 0xF2))      # #eef3f2 Daylight footer bar
 RGB565_LIST_FTR_NIGHT = rgb565((0x19, 0x16, 0x11))    # #191611 Night footer bar
 
-# Exact verified Main Menu slot 0..12 order matching 0xFFE02076 + Scanner (11), RF Log (12), ID52Mod (13, always last)
+# Exact verified Main Menu slot 0..17 order matching 0xFFE02076 (0..9) + 8 dedicated ID52Mod apps (10..17, ID52Mod always last)
 MAIN_MENU_LIST_ITEMS = (
     ("voice", "Voice", "Голос"),
     ("record", "Record", "Запись"),
@@ -51,7 +51,12 @@ MAIN_MENU_LIST_ITEMS = (
     ("settings", "Settings", "Настройки"),
     ("memory", "Memory", "Память"),
     ("scanner", "Scanner", "Сканер"),
+    ("packs", "Freq Packs", "Частоты"),
     ("rflog", "RF Log", "RF Лог"),
+    ("monitor", "Monitor A/B", "Монитор A/B"),
+    ("channels", "MR Channels", "Каналы MR"),
+    ("freq_edit", "Freq Input", "Ввод частоты"),
+    ("rx_diag", "RX Diag", "Диагн. RX"),
     ("id52mod", "ID52Mod", "ID52Mod"),
 )
 
@@ -141,6 +146,39 @@ def _draw_hub_icon(kind: str, size: int, accent: str, fill_soft: str, ink: str) 
         for ry, kx in ((11, 15), (21, 28), (31, 19)):
             d.line((7 * s, ry * s, 35 * s, ry * s), fill=ink, width=2 * s)
             d.ellipse(((kx - 4) * s, (ry - 4) * s, (kx + 4) * s, (ry + 4) * s), fill=accent, outline=fill_soft, width=s)
+    elif kind == "packs":
+        # Frequency Packs: stacked catalog card with radio wave arcs
+        d.rounded_rectangle((5 * s, 9 * s, 31 * s, 35 * s), radius=4 * s, fill=fill_soft, outline=accent, width=2 * s)
+        for ry in (16, 22, 28):
+            d.line((9 * s, ry * s, 26 * s, ry * s), fill=ink, width=round(1.8 * s))
+        d.arc((24 * s, 5 * s, 38 * s, 19 * s), start=270, end=360, fill=accent, width=2 * s)
+        d.arc((27 * s, 8 * s, 35 * s, 16 * s), start=270, end=360, fill="#dc2626", width=2 * s)
+    elif kind == "monitor":
+        # Dual-VFO Monitor: A & B twin live meter cards with peak pip
+        d.rounded_rectangle((5 * s, 6 * s, 37 * s, 19 * s), radius=3 * s, fill=fill_soft, outline=accent, width=2 * s)
+        d.rounded_rectangle((5 * s, 23 * s, 37 * s, 36 * s), radius=3 * s, fill=fill_soft, outline=ink, width=round(1.6 * s))
+        d.rectangle((9 * s, 11 * s, 27 * s, 14 * s), fill=accent)
+        d.rectangle((30 * s, 10 * s, 33 * s, 15 * s), fill="#dc2626")
+        d.rectangle((9 * s, 28 * s, 21 * s, 31 * s), fill=ink)
+        d.rectangle((24 * s, 27 * s, 27 * s, 32 * s), fill=accent)
+    elif kind == "channels":
+        # MR Channel Browser: structured rows with gold/accent favorite star pip
+        d.rounded_rectangle((5 * s, 6 * s, 37 * s, 36 * s), radius=4 * s, fill=fill_soft, outline=accent, width=2 * s)
+        for ry, col in ((13, accent), (21, ink), (29, ink)):
+            d.ellipse((9 * s, (ry - 2) * s, 13 * s, (ry + 2) * s), fill=col)
+            d.line((16 * s, ry * s, 33 * s, ry * s), fill=col, width=2 * s)
+    elif kind == "freq_edit":
+        # Direct Frequency Input: 3x3 crisp numeric keypad grid + MHz bar
+        d.rounded_rectangle((6 * s, 5 * s, 36 * s, 13 * s), radius=2 * s, fill=fill_soft, outline=accent, width=2 * s)
+        d.line((10 * s, 9 * s, 28 * s, 9 * s), fill=accent, width=2 * s)
+        for gy in (18, 25, 32):
+            for gx in (10, 19, 28):
+                d.rounded_rectangle((gx * s, gy * s, (gx + 5) * s, (gy + 4) * s), radius=1 * s, fill=ink if gy != 18 else accent)
+    elif kind == "rx_diag":
+        # RX Diagnostics: oscilloscope pulse inside gauge frame
+        d.rounded_rectangle((5 * s, 7 * s, 37 * s, 35 * s), radius=5 * s, fill=fill_soft, outline=accent, width=2 * s)
+        pts = [(8 * s, 22 * s), (14 * s, 22 * s), (18 * s, 12 * s), (23 * s, 30 * s), (27 * s, 18 * s), (30 * s, 22 * s), (34 * s, 22 * s)]
+        d.line(pts, fill=accent, width=2 * s)
     elif kind == "about":
         # Shield / info circle
         d.ellipse((6 * s, 6 * s, 36 * s, 36 * s), fill=fill_soft, outline=accent, width=2 * s)
@@ -183,7 +221,7 @@ def render_list_icons_beta5(rle_encode_fn) -> tuple[list[bytes], list[bytes], li
             d.rounded_rectangle((1, 1, 28 * 4 - 2, 28 * 4 - 2), radius=24, fill=st["badge"], outline=st["edge"], width=4)
             if concept == "id52mod":
                 ic = _draw_hub_icon("quick_theme", 22 * 4, st["accent"], st["soft"], st["ink"])
-            elif concept in ("scanner", "rflog"):
+            elif concept in ("scanner", "packs", "rflog", "monitor", "channels", "freq_edit", "rx_diag"):
                 ic = _draw_hub_icon(concept, 22 * 4, st["accent"], st["soft"], st["ink"])
             else:
                 svg_name = f"dv-gateway-{'night' if bank_idx else 'day'}.svg" if concept == "dv-gateway" else f"{concept}.svg"

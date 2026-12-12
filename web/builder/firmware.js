@@ -13,16 +13,23 @@ export async function inspectFirmware(file, sources) {
   return { bytes, source };
 }
 
-export async function buildFirmware(stock, patch, release) {
+export async function buildFirmware(stock, patch, release, options = {}) {
   if (patch.byteLength !== release.patchSize || await sha256Hex(patch) !== release.patchSha256) {
     throw new Error("invalidPatch");
   }
-  const result = await applyId52Patch(stock, patch);
+  const preloadPacksMr = Boolean(options && options.preloadPacksMr);
+  const opt = preloadPacksMr ? release.optionalFeatures?.preloadPacksMr : null;
+  if (preloadPacksMr && !opt) {
+    throw new Error("invalidOutput");
+  }
+  const result = await applyId52Patch(stock, patch, () => {}, { preloadPacksMr });
+  const expectedSize = opt ? opt.outputSize : release.outputSize;
+  const expectedSha = opt ? opt.outputSha256 : release.outputSha256;
   if (result.sourceSha256 !== release.sourceSha256 ||
       result.header.release !== release.base ||
       result.header.mod_version !== release.label ||
-      result.outputDat.byteLength !== release.outputSize ||
-      result.outputSha256 !== release.outputSha256) {
+      result.outputDat.byteLength !== expectedSize ||
+      result.outputSha256 !== expectedSha) {
     throw new Error("invalidOutput");
   }
   return result.outputDat;

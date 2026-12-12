@@ -69,7 +69,7 @@ def public_release(bundle, seen):
         or header["release"] != base or header["mod_version"] != entry["label"]
     ):
         raise ValueError(f"Patch header does not match the release manifest: {release_id}")
-    return {
+    rel_obj = {
         "id": release_id,
         "label": entry["label"],
         "base": base,
@@ -80,7 +80,16 @@ def public_release(bundle, seen):
         "outputName": output_name,
         "outputSize": output_size,
         "outputSha256": output_sha,
-    }, patch
+    }
+    opt = (header.get("optional_features") or {}).get("preload_packs_mr")
+    if isinstance(opt, dict) and HEX64_RE.fullmatch(opt.get("enabled_dat_sha256", "")):
+        rel_obj["optionalFeatures"] = {
+            "preloadPacksMr": {
+                "outputSize": int(opt["enabled_dat_size"]),
+                "outputSha256": opt["enabled_dat_sha256"],
+            }
+        }
+    return rel_obj, patch
 
 
 def stage_site(output, bundles=()):

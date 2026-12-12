@@ -68,6 +68,21 @@ COORD_OFF_PK_STAGE = 0x60      # u8: Frequency Packs view stage (0=Region/Group,
 COORD_OFF_PK_SEL = 0x61        # u8: Stage 0 cursor (0=Region, 1=ALL, 2..12=groups 1..11)
 COORD_OFF_PK_PTR = 0x64        # u32 BE: active I52F v1 blob VA (default embedded .rodata; injectable in tests)
 COORD_OFF_PK_LEN = 0x68        # u32 BE: active I52F v1 blob length in bytes
+# Beta 8.0 Live Frequency Packs RX & Monitor/Diagnostics State (0x6C..0x7B inside 128 B MOD_COORD_BASE; 0 new SRAM!)
+COORD_OFF_PK_LIVE = 0x6C       # u8: 0=idle, 1=live RX listening, 2=hands-free pack group scan
+COORD_OFF_PK_SAVED = 0x6D      # u8: 0=none, 1=orig band state saved for clean [CLR] restore
+COORD_OFF_PK_BAND = 0x6E       # u8: captured active band on Stage 1 entry (0=A, 1=B)
+COORD_OFF_PK_ORIG_OP = 0x6F    # u8: saved original opmode (0=DR, 1=VFO, 2=MR, 3=CALL, 4=WX)
+COORD_OFF_PK_ORIG_HZ = 0x70    # u32 BE: saved original VFO freq_hz
+COORD_OFF_PK_ORIG_MD = 0x74    # u8: saved original mod_mode
+COORD_OFF_PK_SCAN_HOLD = 0x75  # u8: 0=stepping, 1=squelch-paused during Pack Group Scan
+COORD_OFF_MON_SIG = 0x76       # u16 BE: UX-10 Dual-VFO Monitor redraw signature (0 px idle redraw)
+COORD_OFF_DIAG_SIG = 0x78      # u16 BE: UX-11 RX Diagnostics redraw signature (0 px idle redraw)
+COORD_OFF_PK_SIG = 0x7A        # u16 BE: Frequency Packs live S-meter/VOL/SQL redraw signature
+# Beta 8.1 Native MR Frequency Packs Preload/Import State (0x7C..0x7F inside 128 B MOD_COORD_BASE; 0 new SRAM!)
+COORD_OFF_MR_IMP_ST = 0x7C     # u8: 0=idle/unchecked, 1=importing, 2=done, 3=skipped_nonempty
+COORD_OFF_MR_IMP_TICKS = 0x7D  # u8: startup readiness delay counter (0..6 ticks ~ 1.5s)
+COORD_OFF_MR_IMP_IDX = 0x7E    # u16 BE: next I52F v1 record index (0..count)
 
 # SC-06 Spectrum Pro + #62 Memory Scope Static SRAM Map: 0x00060100..0x000603FF (768 B)
 # Per-band 41 x 4 B = 164 B entry: {u8 grp, u8 flags, u16 ch_idx}
@@ -114,6 +129,17 @@ VA_GET_MR_SKIP = 0xFFE98DD3            # (grp=R1, ch=R2) -> R1 = 0=norm, 1=SKIP,
 VA_SET_MR_GRP = 0xFFE98D28             # (grp=R1, band=R2, save_prev=R3) -> sets active MR group
 VA_SET_MR_CH = 0xFFE98CD2              # (ch=R1, band=R2) -> sets active MR channel
 VA_APPLY_MR_TUNE = 0xFFEB1E2C          # (band=R1) -> commits MR/DR channel & refreshes RF + UI
+# Verified 1.27 MR Write & Group Name APIs (Ghidra 11.3.2 on id52-v127: 0xFFE9D89D / 0xFFEA34F8)
+VA_MR_WRITE_NEW = 0xFFE9D02C           # (grp=R1, ch=R2) -> allocates MR slot, packs 0x4B29F, writes EEPROM!
+VA_MR_SET_FREQ_CACHE = 0xFFE9BA58      # (freq_hz=R1, grp=R2, ch=R3) -> updates in-RAM MR freq cache
+VA_MR_SET_MODE_CACHE = 0xFFE9BB29      # (mod_mode=R1, grp=R2, ch=R3) -> updates in-RAM MR mode cache
+VA_MR_SET_GRP_NAME = 0xFFE9EDC2        # (name16_ptr=R1, grp=R2) -> writes 16-byte group name to 0x3DBEF
+VA_MR_SYNC_COUNTS = 0xFFE9C717         # () -> recalculates free MR slot counts (0x070BFD08 etc.)
+VA_RAM_MR_IDX_TABLE = 0x070BAE20       # u16[100][100] BE slot index table (grp*200 + ch*2; 0xFFFF=empty)
+VA_RAM_MR_FREE_HEAD = 0x0003F03D       # u16 BE free MR slot list head (0xFFFF = MR full)
+VA_RAM_MR_DISP_CACHE = 0x0003DBC4      # u16 BE MR display cache tag (write 0xFFFF to invalidate)
+VA_RAM_MR_GRP_ORDER = 0x070C0D07       # u8[100] logical grp -> physical grp slot index
+VA_RAM_MR_GRP_NAME_BASE = 0x0003DBEF   # physical grp slot * 0x13 + 0x0003DBEF -> 16-byte group name
 
 VA_GET_ACTIVE_DR_IDX = 0xFFEEE402      # (band=R1) -> R1 = u16 active DR repeater index
 VA_GET_DR_COUNT = 0xFFEECFED           # () -> R1 = u16 total DR repeater count
@@ -121,8 +147,10 @@ VA_DR_READ_REC = 0xFFEED438            # (out_64B_buf=R1, dr_idx=R2) -> unpacks 
 
 VA_FREQ_IN_BAND_CHK = 0xFFE6D673       # (freq=R1, band=R2, flag3=R3, flag4=R4) -> 0=valid in band!
 VA_SET_VFO_FREQ = 0xFFE98B90           # (freq_hz=R1, step=R2, band=R3) -> updates VFO freq & scope
+VA_SET_MOD_MODE = 0xFFE98E98           # (mod_mode=R1, band=R2) -> sets VFO modulation (0=FM,1=FMN,3=AM,5=DV) & DSP
 VA_COMMIT_VFO_FREQ = 0xFFEB31A6        # (freq_hz=R1, band=R2) -> updates VFO DSP/band cache
 VA_APPLY_RF_TUNE = 0xFFF05D74          # (band=R1) -> programs RF PLL/hardware
+VA_RAM_GPS_FIX_BYTE = 0x0004EEE6       # u8: 0xFF=no satellite fix, !=0xFF=valid GPS fix (0xFFEEA52E)
 VA_GET_BAND_FREQ_STEP = 0xFFE98A63     # (R1=&freq, R2=&step, R3=band) -> reads live freq & step_idx
 VA_STEP_IDX_TO_HZ = 0xFFE6D68C         # (R1=step_idx, R2=0) -> R1 = step_hz
 VA_GET_FREQ_BAND = 0xFFE99689          # (R1=freq_hz) -> R1 = band_id
@@ -153,18 +181,20 @@ SUB_PAGE_CHANNEL_BROWSER = 10
 SUB_PAGE_FREQ_EDITOR = 11
 SUB_PAGE_TONE_SQL = 12
 SUB_PAGE_FREQ_PACKS = 13
+SUB_PAGE_MONITOR = 14                  # Beta 8.0 UX-10: Dual-VFO Monitor Layout (Band A + Band B)
+SUB_PAGE_RX_DIAG = 15                  # Beta 8.0 UX-11: Read-Only RX Diagnostics (verified states)
 
 
 def emit_beta7_init(a, mod_ram_base: int) -> None:
-    """Fast-init Beta 7 coordinator & Memory Scope flags inside fn_boot_init (0 B stack, <55 insns)."""
+    """Fast-init Beta 7/8 coordinator & Memory Scope flags inside fn_boot_init (0 B stack, <60 insns)."""
     # R14 already holds mod_ram_base (0x0005F000)
     a.mov_l_imm(1, 15)
     a.mov_b_store(15, 14, MOD_OFF_CFG_MEMSCOPE)  # Memory Scope ON by default
     a.mov_l_imm(0, 15)
     a.mov_b_store(15, 14, MOD_OFF_MEMSCOPE_ACT)  # inactive until MR/DR scope starts
-    # Zero coordinator fields (0x00..0x6F = 112 B -> 28 x u32; fast & deterministic!)
+    # Zero entire 128 B coordinator block (0x00..0x7F = 32 x u32; fast & deterministic!)
     a.mov_l_imm(MOD_COORD_BASE, 1)
-    for off in range(0, 0x70, 4):
+    for off in range(0, 0x80, 4):
         a.mov_l_store(15, 1, off)
     # Sentinels for Memory Scope previous MR group (0xFF), ch (0xFFFF), last_vol (0xFF), and pack region (RU=1)
     a.mov_l_imm(0xFF, 2)
@@ -1350,11 +1380,16 @@ def emit_beta7_productivity_pages(
     a.movu_w_ind(6, 15, mod_off_scan_tick)
     a.add_imm(1, 15)
     a.mov_w_store(15, 6, mod_off_scan_tick)
+    # 1b) Beta 8.1 paced background MR Frequency Packs preload/import (4 ch/tick, 0 WDT risk, Safe Mode gated!)
+    a.bsr_a("fn_b8_mr_preload_tick")
+    a.mov_l_reg(1, 7)                     # R7 = 1 if MR import progress updated (redraw Packs screen!)
+    a.mov_l_imm(MOD_COORD_BASE, 14)
     # 2) Only refresh Screen 0x001 when our custom UI is open
     a.movu_b_ind(6, 15, mod_off_stub_open)
     a.cmp_imm(0, 15)
-    a.beq_b("b7_upt_done")
-    a.mov_l_imm(0, 7)                     # R7 = need_refresh flag (0|1)
+    a.bne_b("b7_upt_is_open")
+    a.bra_a("b7_upt_done")
+    a.label("b7_upt_is_open")
     # 3) Tick transient VOL overlay timer down to 0
     a.movu_b_ind(14, 15, COORD_OFF_VOL_TMR)
     a.cmp_imm(0, 15)
@@ -1366,8 +1401,29 @@ def emit_beta7_productivity_pages(
     a.mov_l_imm(1, 7)                     # timer expired -> cleanly restore footer!
     a.label("b7_upt_chk_sub7")
     a.movu_b_ind(6, 15, mod_off_sub_page)
+    a.cmp_imm(SUB_PAGE_FREQ_PACKS, 15)    # Frequency Packs live RX / Pack Group Scan?
+    a.bne_b("b7_upt_chk_b8")
+    a.bsr_a("fn_b7_pack_tick")
+    a.cmp_imm(0, 1)
+    a.beq_b("b7_upt_to_rd")
+    a.mov_l_imm(1, 7)
+    a.bra_a("b7_upt_maybe_rd")
+    a.label("b7_upt_chk_b8")
+    a.cmp_imm(SUB_PAGE_MONITOR, 15)       # Beta 8 UX-10 Monitor or UX-11 RX Diagnostics?
+    a.beq_b("b7_upt_do_b8")
+    a.cmp_imm(SUB_PAGE_RX_DIAG, 15)
+    a.bne_b("b7_upt_chk_sub7_real")
+    a.label("b7_upt_do_b8")
+    a.mov_l_reg(15, 1)
+    a.bsr_a("fn_b8_live_tick")
+    a.cmp_imm(0, 1)
+    a.beq_b("b7_upt_to_rd")
+    a.mov_l_imm(1, 7)
+    a.label("b7_upt_to_rd")
+    a.bra_a("b7_upt_maybe_rd")
+    a.label("b7_upt_chk_sub7_real")
     a.cmp_imm(7, 15)                      # Scanner Pro open?
-    a.bne_b("b7_upt_maybe_rd")
+    a.bne_b("b7_upt_to_rd")
     # 4) Check if live volume diverged from painted volume (e.g., Band A/B or speaker/BT switch)
     a.bsr_a("fn_b7_get_live_vol")
     a.mov_l_imm(MOD_COORD_BASE, 14)

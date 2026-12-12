@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from id52mod.beta_firmware import COMP1_BOOT_BLOCK_OFFSET
 from id52mod.byof_patch import apply_byof_patch, create_byof_patch, parse_byof_patch
-from id52mod.container import digest, extract_stored_blocks, pack
+from id52mod.container import digest, extract_stored_blocks, pack, unpack
 from id52mod.release_config import get_release_entry, load_registry, validate_registry
 from id52mod.release_pipeline import build_release_bundle
 
@@ -65,11 +65,11 @@ class TestReleaseEngineering(unittest.TestCase):
     def test_centralized_registry_schema_and_current_release(self):
         reg, current = get_release_entry()
         self.assertEqual(reg["schema"], 1)
-        self.assertEqual(current["id"], "beta-7.2")
+        self.assertEqual(current["id"], "beta-8.1")
         self.assertEqual(current["base_release"], "1.27")
         self.assertTrue(current["native_beta4"])
-        self.assertEqual(current["bank0_version"], "1.93")
-        self.assertEqual(current["bank1_version"], "3.44")
+        self.assertEqual(current["bank0_version"], "1.95")
+        self.assertEqual(current["bank1_version"], "3.46")
         self.assertEqual(current["safe_mode_key"], "SQL")
 
         # Negative test: historical native release IDs cannot be rebuilt from current Beta 6 overlay
@@ -174,6 +174,88 @@ class TestReleaseEngineering(unittest.TestCase):
             self.assertTrue(js_res["ok"])
             self.assertEqual(js_res["sha"], digest(mod_dat))
             self.assertEqual(out_p.read_bytes(), mod_dat)
+
+    def test_byof_optional_preload_packs_mr_flag_roundtrip(self):
+        """Beta 8.1: Optional preload_packs_mr flag toggles a single verified byte in both Python & JS BYOF patchers."""
+        stock_dat, mod_off_dat = _make_synthetic_dat_pair()
+        # Construct synthetic ON variant differing ONLY at component1 offset 0x1A0010 (0x00 -> 0x01)
+        stock_imgs, _ = unpack(stock_dat)
+        stock_blocks = [b for b, _ in extract_stored_blocks(stock_dat)]
+        off_imgs, off_manifest = unpack(mod_off_dat)
+        off_versions = off_manifest["header_versions"]
+        c1_on = bytearray(off_imgs[0][1])
+        flag_off = 0x1A0000  # synthetic c1_mod[0x1A0000] == 0x00 (default_byte)
+        c1_on[flag_off] = 0x01
+        mod_on_dat = pack(
+            [
+                ("component1.bin", bytes(c1_on)),
+                ("component2.bin", stock_imgs[1][1]),
+                ("component3.bin", stock_imgs[2][1]),
+                ("component4.bin", off_imgs[3][1]),
+            ],
+            off_versions,
+            preserved_blocks=(None, stock_blocks[1], stock_blocks[2], None),
+            verify=True,
+        )
+        patch_bytes, hdr = create_byof_patch(
+            stock_dat,
+            mod_off_dat,
+            mod_version="beta 8.1",
+            release="1.27",
+            native_rx_enabled=True,
+            safe_mode_key="SQL",
+            optional_features={
+                "preload_packs_mr": {
+                    "component": 0,
+                    "offset": flag_off,
+                    "default_byte": 0,
+                    "enabled_byte": 1,
+                    "enabled_component1_sha256": digest(bytes(c1_on)),
+                    "enabled_dat_sha256": digest(mod_on_dat),
+                    "enabled_dat_size": len(mod_on_dat),
+                }
+            },
+        )
+        self.assertIn("preload_packs_mr", hdr["optional_features"])
+
+        # Python apply: OFF matches mod_off_dat, ON matches mod_on_dat bit-for-bit!
+        rebuilt_off, info_off = apply_byof_patch(stock_dat, patch_bytes, preload_packs_mr=False)
+        self.assertEqual(rebuilt_off, mod_off_dat)
+        self.assertFalse(info_off["preload_packs_mr"])
+        rebuilt_on, info_on = apply_byof_patch(stock_dat, patch_bytes, preload_packs_mr=True)
+        self.assertEqual(rebuilt_on, mod_on_dat)
+        self.assertTrue(info_on["preload_packs_mr"])
+
+        # Node.js parity check for BOTH OFF and ON!
+        node = shutil.which("node")
+        if node:
+            with tempfile.TemporaryDirectory() as tmp:
+                tdir = Path(tmp)
+                src_p = tdir / "stock.dat"
+                pat_p = tdir / "opt.id52patch"
+                src_p.write_bytes(stock_dat)
+                pat_p.write_bytes(patch_bytes)
+                js_module = (ROOT / "web" / "byof-poc" / "id52_patcher.js").as_uri()
+                script = (
+                    f"import fs from 'node:fs';\n"
+                    f"import {{ applyId52Patch }} from {json.dumps(js_module)};\n"
+                    f"const stock = fs.readFileSync({json.dumps(str(src_p))});\n"
+                    f"const patch = fs.readFileSync({json.dumps(str(pat_p))});\n"
+                    f"const rOff = await applyId52Patch(stock, patch, {{ preloadPacksMr: false }});\n"
+                    f"const rOn = await applyId52Patch(stock, patch, {{ preloadPacksMr: true }});\n"
+                    f"console.log(JSON.stringify({{ offSha: rOff.outputSha256, onSha: rOn.outputSha256, offFlag: rOff.preloadPacksMr, onFlag: rOn.preloadPacksMr }}));\n"
+                )
+                proc = subprocess.run(
+                    [node, "--input-type=module", "-e", script],
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                )
+                js_res = json.loads(proc.stdout.strip())
+                self.assertEqual(js_res["offSha"], digest(mod_off_dat))
+                self.assertEqual(js_res["onSha"], digest(mod_on_dat))
+                self.assertFalse(js_res["offFlag"])
+                self.assertTrue(js_res["onFlag"])
 
 
 if __name__ == "__main__":

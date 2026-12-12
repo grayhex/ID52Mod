@@ -60,6 +60,7 @@ def create_byof_patch(
     release: str,
     native_rx_enabled: bool = False,
     safe_mode_key: str | None = None,
+    optional_features: dict | None = None,
 ) -> tuple[bytes, dict]:
     """Create a compact zero-proprietary .id52patch container from stock and target DAT bytes."""
     stock_imgs, stock_manifest = unpack(stock_dat)
@@ -119,6 +120,29 @@ def create_byof_patch(
         "payload_compressed_bytes": len(payload_gz),
         "payload_sha256": digest(payload_gz),
     }
+    if optional_features:
+        validated_features = {}
+        for feat_name, spec in optional_features.items():
+            comp_i = int(spec["component"])
+            off_i = int(spec["offset"])
+            def_b = int(spec["default_byte"])
+            ena_b = int(spec["enabled_byte"])
+            if comp_i != 0 or not (0 <= off_i < COMP1_BOOT_BLOCK_OFFSET):
+                raise ValueError(f"Optional feature {feat_name!r} targets invalid component/offset")
+            if not (0 <= def_b <= 0xFF and 0 <= ena_b <= 0xFF):
+                raise ValueError(f"Optional feature {feat_name!r} has invalid byte values")
+            if target_c[0][off_i] != def_b:
+                raise ValueError(f"Optional feature {feat_name!r} default_byte mismatch at 0x{off_i:x}")
+            validated_features[feat_name] = {
+                "component": comp_i,
+                "offset": off_i,
+                "default_byte": def_b,
+                "enabled_byte": ena_b,
+                "enabled_component1_sha256": str(spec["enabled_component1_sha256"]),
+                "enabled_dat_sha256": str(spec["enabled_dat_sha256"]),
+                "enabled_dat_size": int(spec["enabled_dat_size"]),
+            }
+        header["optional_features"] = validated_features
     header_bytes = json.dumps(header, separators=(",", ":"), sort_keys=True).encode("utf-8")
     blob = PATCH_MAGIC + struct.pack(">I", len(header_bytes)) + header_bytes + payload_gz
     return blob, header
@@ -165,7 +189,12 @@ def parse_byof_patch(patch_bytes: bytes) -> tuple[dict, list[tuple[int, int, byt
     return header, records
 
 
-def apply_byof_patch(stock_dat: bytes, patch_bytes: bytes) -> tuple[bytes, dict]:
+def apply_byof_patch(
+    stock_dat: bytes,
+    patch_bytes: bytes,
+    *,
+    preload_packs_mr: bool = False,
+) -> tuple[bytes, dict]:
     """Apply a verified .id52patch to an official stock .dat and verify bit-exact target SHA-256."""
     header, records = parse_byof_patch(patch_bytes)
     actual_src_sha = digest(stock_dat)
@@ -189,6 +218,19 @@ def apply_byof_patch(stock_dat: bytes, patch_bytes: bytes) -> tuple[bytes, dict]
         if actual_c_sha != expected_c_sha:
             raise ValueError(f"Component {i + 1} SHA-256 mismatch after patch apply")
 
+    expected_dat_sha = header["target_dat_sha256"]
+    if preload_packs_mr:
+        feat = (header.get("optional_features") or {}).get("preload_packs_mr")
+        if not feat:
+            raise ValueError("This .id52patch does not support optional preload_packs_mr")
+        off_i = int(feat["offset"])
+        if feat.get("component") != 0 or not (0 <= off_i < COMP1_BOOT_BLOCK_OFFSET):
+            raise ValueError("Invalid preload_packs_mr feature offset in .id52patch")
+        comps[0][off_i] = int(feat["enabled_byte"]) & 0xFF
+        if digest(bytes(comps[0])) != feat["enabled_component1_sha256"]:
+            raise ValueError("Component 1 SHA-256 mismatch after enabling preload_packs_mr")
+        expected_dat_sha = feat["enabled_dat_sha256"]
+
     trailer = bytes.fromhex(header.get("trailer_hex", DAT_TRAILER.hex()))
     out_dat = pack(
         [
@@ -203,9 +245,9 @@ def apply_byof_patch(stock_dat: bytes, patch_bytes: bytes) -> tuple[bytes, dict]
         verify=True,
     )
     out_sha = digest(out_dat)
-    if out_sha != header["target_dat_sha256"]:
+    if out_sha != expected_dat_sha:
         raise ValueError(
-            f"Repacked DAT SHA-256 mismatch: expected {header['target_dat_sha256']}, got {out_sha}"
+            f"Repacked DAT SHA-256 mismatch: expected {expected_dat_sha}, got {out_sha}"
         )
     return out_dat, {
         "mod_version": header["mod_version"],
@@ -214,5 +256,6 @@ def apply_byof_patch(stock_dat: bytes, patch_bytes: bytes) -> tuple[bytes, dict]
         "output_dat_sha256": out_sha,
         "patch_sha256": digest(patch_bytes),
         "edit_count": header["edit_count"],
+        "preload_packs_mr": bool(preload_packs_mr),
         "bit_exact_match": True,
     }

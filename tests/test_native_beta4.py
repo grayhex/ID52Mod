@@ -35,12 +35,18 @@ from id52mod.beta7_scanner import (
     COORD_OFF_GL_ORIG_A,
     COORD_OFF_GL_SAVED,
     COORD_OFF_LAST_VOL,
+    COORD_OFF_MR_IMP_IDX,
+    COORD_OFF_MR_IMP_ST,
+    COORD_OFF_MR_IMP_TICKS,
     COORD_OFF_PK_CNT,
     COORD_OFF_PK_GRP,
     COORD_OFF_PK_IDX,
     COORD_OFF_PK_LEN,
+    COORD_OFF_PK_LIVE,
     COORD_OFF_PK_PTR,
     COORD_OFF_PK_REG,
+    COORD_OFF_PK_SAVED,
+    COORD_OFF_PK_SCAN_HOLD,
     COORD_OFF_PK_SEL,
     COORD_OFF_PK_STAGE,
     COORD_OFF_PK_VALID,
@@ -61,6 +67,8 @@ from id52mod.beta7_scanner import (
     SUB_PAGE_CHANNEL_BROWSER,
     SUB_PAGE_FREQ_EDITOR,
     SUB_PAGE_FREQ_PACKS,
+    SUB_PAGE_MONITOR,
+    SUB_PAGE_RX_DIAG,
     SUB_PAGE_TONE_SQL,
     VA_APPLY_MR_TUNE,
     VA_APPLY_RF_TUNE,
@@ -79,10 +87,21 @@ from id52mod.beta7_scanner import (
     VA_GET_TONE_MODE,
     VA_IS_QSO_RECORDING,
     VA_IS_TONE_SCAN,
+    VA_MR_SET_FREQ_CACHE,
+    VA_MR_SET_GRP_NAME,
+    VA_MR_SET_MODE_CACHE,
+    VA_MR_SYNC_COUNTS,
+    VA_MR_WRITE_NEW,
     VA_PHYS_VOL_CONT,
     VA_PHYS_VOL_HOOK,
+    VA_RAM_GPS_FIX_BYTE,
     VA_RAM_GROUP_LINK_BASE,
     VA_RAM_HW_TICK_BYTE,
+    VA_RAM_MR_DISP_CACHE,
+    VA_RAM_MR_FREE_HEAD,
+    VA_RAM_MR_GRP_NAME_BASE,
+    VA_RAM_MR_GRP_ORDER,
+    VA_RAM_MR_IDX_TABLE,
     VA_RAM_SCOPE_DISP,
     VA_RAM_SCOPE_LOCK_UI,
     VA_RAM_SCOPE_STRUCT,
@@ -99,6 +118,7 @@ from id52mod.beta7_scanner import (
     VA_SCOPE_SET_SWEEP_CONT,
     VA_SCOPE_WF_CLEAR,
     VA_SCOPE_WF_SHIFT,
+    VA_SET_MOD_MODE,
     VA_SET_MR_CH,
     VA_SET_MR_GRP,
     VA_SET_SCAN_DIR,
@@ -113,8 +133,19 @@ from id52mod.beta7_scanner import (
 from id52mod.native_rx import (
     BETA4_HOOK_SITES,
     KEY_CODE_SQL,
+    MAIN_MENU_COUNT,
+    MOD_CH_ICON_ID,
+    MOD_CH_LEAF_ID,
+    MOD_DIAG_ICON_ID,
+    MOD_DIAG_LEAF_ID,
+    MOD_FREQ_ICON_ID,
+    MOD_FREQ_LEAF_ID,
     MOD_ICON_ID,
     MOD_LEAF_ID,
+    MOD_MON_ICON_ID,
+    MOD_MON_LEAF_ID,
+    MOD_PACKS_ICON_ID,
+    MOD_PACKS_LEAF_ID,
     MOD_RFLOG_ICON_ID,
     MOD_RFLOG_LEAF_ID,
     MOD_SCAN_ICON_ID,
@@ -189,7 +220,7 @@ from id52mod.native_rx import (
     MR_MW_CODE_JP_SITES,
     NATIVE_FLASH_OFFSET,
     NATIVE_FLASH_VA,
-    NAV_TABLE_13,
+    NAV_TABLE_18,
     RX_FLASH_BASE,
     SCREEN_WRITE_NEW_CH,
     VA_ADC_TO_DV,
@@ -699,10 +730,10 @@ class TestNativeBeta4(unittest.TestCase):
         mem.write_u8(VA_MENU_LIST_TABLE + 12, 6)
         mem.write_u32_be(VA_MENU_LIST_TABLE + 16, 0xFFE02100)
 
-        # Normal Mode: Main Menu (R1=0) -> 13 items (10 stock + Scanner, RF Log, ID52Mod)
+        # Normal Mode: Main Menu (R1=0) -> 18 items (10 stock + 8 dedicated ID52Mod apps, ID52Mod last!)
         mem.write_u8(MOD_RAM_BASE + MOD_OFF_SAFE_MODE, 0)
         cpu.call(self.syms["fn_mm_count"], args=(0,))
-        self.assertEqual(cpu.regs[12], 13)
+        self.assertEqual(cpu.regs[12], MAIN_MENU_COUNT)
         # Other menu (R1=12) -> stock count 6
         cpu.call(self.syms["fn_mm_count"], args=(12,))
         self.assertEqual(cpu.regs[12], 6)
@@ -715,9 +746,14 @@ class TestNativeBeta4(unittest.TestCase):
         mem.write_u8(MOD_RAM_BASE + MOD_OFF_SAFE_MODE, 0)
         cpu.call(self.syms["fn_mm_ptr"], args=(0, VA_MENU_LIST_TABLE))
         mm_arr = cpu.regs[1]
-        self.assertEqual(mem.read_bytes(mm_arr + 30, 3), bytes([0x03, 0x01, 0xFD]))  # Scanner
-        self.assertEqual(mem.read_bytes(mm_arr + 33, 3), bytes([0x03, 0x01, 0xFE]))  # RF Log
-        self.assertEqual(mem.read_bytes(mm_arr + 36, 3), bytes([0x03, 0x01, 0xFF]))  # ID52Mod (last!)
+        for idx, leaf_id in enumerate((
+            MOD_SCAN_LEAF_ID, MOD_PACKS_LEAF_ID, MOD_RFLOG_LEAF_ID, MOD_MON_LEAF_ID,
+            MOD_CH_LEAF_ID, MOD_FREQ_LEAF_ID, MOD_DIAG_LEAF_ID, MOD_LEAF_ID,
+        )):
+            self.assertEqual(
+                mem.read_bytes(mm_arr + (10 + idx) * 3, 3),
+                bytes([0x03, (leaf_id >> 8) & 0xFF, leaf_id & 0xFF]),
+            )
 
         cpu.regs[15] = 0xCAFEBABE  # LIVE menu_idx * 3 in stock 0xFFE766AB!
         cpu.call(self.syms["fn_mm_save_ptr"], args=(0, VA_MENU_LIST_TABLE))
@@ -730,21 +766,26 @@ class TestNativeBeta4(unittest.TestCase):
         self.assertEqual(cpu.regs[1], 0xFFE02076)
         self.assertEqual(cpu.regs[15], 0xCAFEBABE)
 
-        # fn_mm_slot_count: Normal=13, Safe=10, always decrements R1 by 1
+        # fn_mm_slot_count: Normal=18, Safe=10, always decrements R1 by 1
         mem.write_u8(MOD_RAM_BASE + MOD_OFF_SAFE_MODE, 0)
         cpu.call(self.syms["fn_mm_slot_count"], args=(5,))
-        self.assertEqual(cpu.regs[15], 13)
+        self.assertEqual(cpu.regs[15], MAIN_MENU_COUNT)
         self.assertEqual(cpu.regs[1], 4)
         mem.write_u8(MOD_RAM_BASE + MOD_OFF_SAFE_MODE, 1)
         cpu.call(self.syms["fn_mm_slot_count"], args=(5,))
         self.assertEqual(cpu.regs[15], 10)
         self.assertEqual(cpu.regs[1], 4)
 
-        # fn_mm_leaf_icon: leaves 0x01FD/0x01FE/0x01FF -> pointers to bytes 0x0B/0x0C/0x0D
+        # fn_mm_leaf_icon: leaves 0x01F8..0x01FF -> pointers to bytes 0x0B..0x12
         mem.write_u8(MOD_RAM_BASE + MOD_OFF_SAFE_MODE, 0)
         for leaf_id, expected_icon in (
             (MOD_SCAN_LEAF_ID, MOD_SCAN_ICON_ID),
+            (MOD_PACKS_LEAF_ID, MOD_PACKS_ICON_ID),
             (MOD_RFLOG_LEAF_ID, MOD_RFLOG_ICON_ID),
+            (MOD_MON_LEAF_ID, MOD_MON_ICON_ID),
+            (MOD_CH_LEAF_ID, MOD_CH_ICON_ID),
+            (MOD_FREQ_LEAF_ID, MOD_FREQ_ICON_ID),
+            (MOD_DIAG_LEAF_ID, MOD_DIAG_ICON_ID),
             (MOD_LEAF_ID, MOD_ICON_ID),
         ):
             cpu.regs[7] = leaf_id
@@ -763,11 +804,11 @@ class TestNativeBeta4(unittest.TestCase):
         cpu, mem = self._new_cpu(hooks=hooks)
         mem.write_u8(MOD_RAM_BASE + MOD_OFF_SAFE_MODE, 0)
         mem.write_u8(MOD_RAM_BASE + MOD_OFF_STUB_OPEN, 0)
-        # Test 1: Classic 3x3 Grid mode (CFG_MM_LIST == 0) — all 52 NAV_TABLE_13 transitions!
+        # Test 1: Classic 3x3 Grid mode (CFG_MM_LIST == 0) — all 72 NAV_TABLE_18 transitions (2 full 3x3 pages)!
         mem.write_u8(MOD_RAM_BASE + MOD_OFF_CFG_MM_LIST, 0)
 
         for d in range(4):
-            for cur in range(13):
+            for cur in range(MAIN_MENU_COUNT):
                 calls.clear()
                 mem.write_u16_be(VA_MM_CURSOR_RAM, cur)
                 mem.write_u16_be(VA_MM_TOP_RAM, 9)
@@ -778,19 +819,19 @@ class TestNativeBeta4(unittest.TestCase):
                 self.assertEqual(res.returned_r1, 5)
                 self.assertEqual(cpu.regs[6], 0xAABBCCDD)
                 self.assertEqual(cpu.regs[0], sp_before)
-                self.assertEqual(mem.read_u16_be(VA_MM_CURSOR_RAM), NAV_TABLE_13[d * 13 + cur])
+                self.assertEqual(mem.read_u16_be(VA_MM_CURSOR_RAM), NAV_TABLE_18[d * MAIN_MENU_COUNT + cur])
                 self.assertEqual(mem.read_u16_be(VA_MM_TOP_RAM), 0)
                 self.assertEqual(calls, [("sound", 1), ("save",), ("redraw",)])
 
-        # Test 2: Scrollable Main Menu List mode (CFG_MM_LIST == 1) — 0..12 wrap & viewport mm_top (0..7)!
+        # Test 2: Scrollable Main Menu List mode (CFG_MM_LIST == 1) — 0..17 wrap & viewport mm_top (0..12)!
         mem.write_u8(MOD_RAM_BASE + MOD_OFF_CFG_MM_LIST, 1)
         mem.write_u16_be(VA_MM_CURSOR_RAM, 0)
         mem.write_u8(MOD_RAM_BASE + MOD_OFF_MM_TOP, 0)
-        # UP (dir 1) wraps 0 -> 12 & scrolls viewport mm_top -> 7!
+        # UP (dir 1) wraps 0 -> 17 & scrolls viewport mm_top -> 12!
         cpu.call(self.syms["fn_mm_nav"], args=(1,))
-        self.assertEqual(mem.read_u16_be(VA_MM_CURSOR_RAM), 12)
-        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_MM_TOP), 7)
-        # DOWN (dir 0) wraps 12 -> 0 & scrolls viewport mm_top -> 0!
+        self.assertEqual(mem.read_u16_be(VA_MM_CURSOR_RAM), 17)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_MM_TOP), 12)
+        # DOWN (dir 0) wraps 17 -> 0 & scrolls viewport mm_top -> 0!
         cpu.call(self.syms["fn_mm_nav"], args=(0,))
         self.assertEqual(mem.read_u16_be(VA_MM_CURSOR_RAM), 0)
         self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_MM_TOP), 0)
@@ -1101,10 +1142,10 @@ class TestNativeBeta4(unittest.TestCase):
         icon_rect = pos_base + (0x10 << 3)
         label_rect = pos_base + (0x11 << 3)
         self.assertEqual(dirty, [icon_rect, label_rect])
-        # Verify decoded framebuffer pixels match our Night+Russian Selected Tile 13 (ID52Mod = previews[11]) bit-for-bit!
+        # Verify decoded framebuffer pixels match our Night+Russian Selected Tile 18 (ID52Mod = previews[31]) bit-for-bit!
         ix0, iy0, _, _ = struct.unpack(">4H", mem.read_bytes(icon_rect, 8))
         lx0, ly0, _, _ = struct.unpack(">4H", mem.read_bytes(label_rect, 8))
-        expected_tile = self.previews["tile11"][11]
+        expected_tile = self.previews["tile11"][-1]
         exp_icon = rgb565_bytes(expected_tile.crop((0, 0, 106, 55)))
         exp_lbl = rgb565_bytes(expected_tile.crop((0, 55, 106, 79)))
         for row in (0, 27, 54):
@@ -1448,7 +1489,7 @@ class TestNativeBeta4(unittest.TestCase):
         self.assertEqual(mem.read_u16_be(VA_FRAMEBUFFER + (10 * 320 + 10) * 2), RGB565_LIST_HDR_DAY)
         self.assertEqual(mem.read_u16_be(VA_FRAMEBUFFER + (45 * 320 + 200) * 2), RGB565_LIST_SEL_DAY)
         self.assertTrue(any(e[0] == "draw_text" and e[1] == b"Main Menu" for e in events))
-        self.assertTrue(any(e[0] == "draw_text" and e[1] == b"01/13" for e in events))
+        self.assertTrue(any(e[0] == "draw_text" and e[1] == b"01/18" for e in events))
         # Idle tick (full_redraw=0, unchanged cursor/theme/lang) -> 0 draws!
         events.clear()
         res = cpu.call(self.syms["fn_draw_stub_check"], args=(0,), max_steps=512, stop_at={VA_DRAW_MM_EPILOGUE, VA_DRAW_MM_STOCK_CONT})
@@ -1692,7 +1733,7 @@ class TestNativeBeta4(unittest.TestCase):
         self.assertEqual(res.pc, VA_QM_EXEC_DONE)
         self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SUB_PAGE), 7)
         self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_QM_LAUNCH), 1)
-        self.assertEqual(mem.read_u16_be(VA_MM_CURSOR_RAM), 12)
+        self.assertEqual(mem.read_u16_be(VA_MM_CURSOR_RAM), 17)
         self.assertIn(("push_screen", 1), events)
 
         # 2) Paint UX-01 Dedicated Scan Screen + verify big stock 24x31 freq digits "145.5000", short "SCAN" pill, & idle-tick skip!
@@ -2643,10 +2684,11 @@ class TestNativeBeta4(unittest.TestCase):
         self.assertEqual(mem.read_u8(MOD_COORD_BASE + COORD_OFF_TEMP_AVOID), 0)
         self.assertEqual(events, [("temp_skip_cancel", 0)])
 
-        # 2) UX-05 Channel Browser Pro (sub_page 10): open, scroll, filter, draw, empty no-op, real tune!
+        # 2) UX-05 Channel Browser Pro (sub_page 10): opened directly (Main Menu slot 14 / fn_b7_cb_open)
         mem.write_u8(MOD_RAM_BASE + MOD_OFF_STUB_OPEN, 2)
         mem.write_u8(MOD_RAM_BASE + MOD_OFF_SUB_PAGE, 7)
-        cpu.call(self.syms["fn_scan_exec_action"], args=(6,))
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_DIRECT_APP, 0)
+        cpu.call(self.syms["fn_b7_cb_open"])
         self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SUB_PAGE), SUB_PAGE_CHANNEL_BROWSER)
         self.assertEqual(mem.read_u16_be(MOD_COORD_BASE + COORD_OFF_CB_SEL), 2)
         cpu.call(self.syms["fn_b7_cb_nav"], args=(0,))
@@ -2677,7 +2719,8 @@ class TestNativeBeta4(unittest.TestCase):
         # 3) UX-06 Frequency Editor (sub_page 11): edit digit, Cancel (0 mutation!), out-of-band reject, valid Apply!
         radio["opmode"] = 1
         radio["freq"] = 145_500_000
-        cpu.call(self.syms["fn_scan_exec_action"], args=(7,))
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_DIRECT_APP, 0)
+        cpu.call(self.syms["fn_b7_fe_open"])
         self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SUB_PAGE), SUB_PAGE_FREQ_EDITOR)
         self.assertEqual(mem.read_u32_be(MOD_COORD_BASE + COORD_OFF_FE_EDIT_HZ), 145_500_000)
         self.assertEqual(mem.read_u8(MOD_COORD_BASE + COORD_OFF_FE_CUR), 2)
@@ -2689,7 +2732,7 @@ class TestNativeBeta4(unittest.TestCase):
         self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SUB_PAGE), 7)
         self.assertEqual(radio["freq"], 145_500_000)
         self.assertFalse(any(e[0] == "set_vfo_freq" for e in events))
-        cpu.call(self.syms["fn_scan_exec_action"], args=(7,))
+        cpu.call(self.syms["fn_b7_fe_open"])
         cpu.call(self.syms["fn_b7_fe_nav"], args=(3,))
         cpu.call(self.syms["fn_b7_fe_nav"], args=(1,))
         self.assertEqual(mem.read_u32_be(MOD_COORD_BASE + COORD_OFF_FE_EDIT_HZ), 145_600_000)
@@ -2704,10 +2747,10 @@ class TestNativeBeta4(unittest.TestCase):
         self.assertIn(("set_vfo_freq", 145_600_000, 0), events)
         self.assertIn(("apply_rf", 0), events)
 
-        # 4) UX-07 Tone & Squelch Panel (sub_page 12): renders Band B / SQL OPEN / TSQL / TONE SCAN ON!
+        # 4) UX-07 Tone & Squelch Panel (sub_page 12): Scanner Pro row 6 renders Band B / SQL OPEN / TSQL / TONE SCAN ON!
         radio["band"] = 1
         drawn_texts.clear()
-        cpu.call(self.syms["fn_scan_exec_action"], args=(8,))
+        cpu.call(self.syms["fn_scan_exec_action"], args=(6,))
         self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SUB_PAGE), SUB_PAGE_TONE_SQL)
         cpu.call(self.syms["fn_draw_tone_panel"], stop_at={VA_DRAW_MM_EPILOGUE}, max_steps=8000)
         self.assertTrue(any("BAND: B" in t and "OPEN" in t for t in drawn_texts))
@@ -2731,7 +2774,7 @@ class TestNativeBeta4(unittest.TestCase):
         self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_STUB_OPEN), 0)
         self.assertEqual(events, [("voice_play_enter",)])
 
-        # 6) Resource Budget & Scrollable 10-Action Scanner Pro Navigation
+        # 6) Resource Budget & Scrollable 8-Action Scanner Pro Navigation
         rb = self.audit["resource_budget"]
         self.assertGreaterEqual(rb["flash"]["free_bytes"], 128 * 1024)
         self.assertLessEqual(rb["flash"]["text_bytes"], 32 * 1024)
@@ -2743,10 +2786,10 @@ class TestNativeBeta4(unittest.TestCase):
         mem.write_u8(MOD_RAM_BASE + MOD_OFF_SUB_PAGE, 7)
         mem.write_u8(MOD_RAM_BASE + MOD_OFF_OPT_SEL, 0)
         mem.write_u8(MOD_COORD_BASE + COORD_OFF_SCAN_TOP, 0)
-        for _ in range(9):
+        for _ in range(7):
             cpu.call(self.syms["fn_mm_nav"], args=(0,))
-        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_OPT_SEL), 9)
-        self.assertEqual(mem.read_u8(MOD_COORD_BASE + COORD_OFF_SCAN_TOP), 5)  # 5 visible rows -> max top = 10 - 5 = 5
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_OPT_SEL), 7)
+        self.assertEqual(mem.read_u8(MOD_COORD_BASE + COORD_OFF_SCAN_TOP), 3)  # 5 visible rows -> max top = 8 - 5 = 3
 
     def test_beta71_quick_menu_no_duplicates_and_gps_filter(self):
         """Beta 7.1: Remove Scanner/RF Log from [QUICK] & hide GPS items (0x2B/0x2C/0x51) when GPS Select==0."""
@@ -3067,7 +3110,7 @@ class TestNativeBeta4(unittest.TestCase):
         self.assertNotIn(b"IDLE", texts)
         self.assertFalse(any(b"S:" in t or b"PK:" in t for t in texts))
         self.assertIn(b"VFO ALL", texts)
-        self.assertIn(b" 1/11 v", texts)
+        self.assertIn(b" 1/8  v", texts)
         # Check honest cleared S-meter bar: first bar pixel at (X=40, Y=112) must be track color, NOT active bar!
         bar_bg = mem.read_u16_be(VA_FRAMEBUFFER + (112 * 320 + 40) * 2)
         self.assertEqual(bar_bg, RGB565_FM_DAY_BAR_OFF)
@@ -3079,7 +3122,7 @@ class TestNativeBeta4(unittest.TestCase):
         cpu.call(self.syms["fn_draw_stub_check"], args=(0,), max_steps=900000, stop_at={VA_DRAW_MM_EPILOGUE})
         ru_texts = [e[1] for e in events if e[0] == "text"]
         self.assertFalse(any(b"S:" in t or b"PK:" in t for t in ru_texts))
-        self.assertIn(b" 1/11 v", ru_texts)
+        self.assertIn(b" 1/8  v", ru_texts)
         mem.write_u8(VA_RAM_LANG, 0)
 
         # Exercise the patched BSR and live menu paint, with no status tick.
@@ -3417,13 +3460,48 @@ class TestNativeBeta4(unittest.TestCase):
         self.assertEqual(mem.read_u16_be(MOD_RAM_BASE + MOD_OFF_SCAN_TICK), prev_tick)
 
     def test_beta72_frequency_packs_i52f_validation_band_b_dial_and_zero_user_mem_writes(self):
-        """Beta 7.2: Embedded I52F v1 RU pack runtime CRC/record validation, Band B A_ONLY hide, DIAL browse & 0 user writes."""
+        """Beta 8.0: I52F v1 CRC validation, Band B A_ONLY hide, Live RX tune, fast DIAL/Group switch, Pack Scan & [CLR] restore."""
         import zlib
         events: list[tuple] = []
-        radio = {"band": 0}
+        radio = {
+            "band": 0,
+            "opmode": [1, 1],
+            "freq": [145_500_000, 433_500_000],
+            "mod": [0, 0],
+            "sql": [0, 0],
+            "vol": [18, 12],
+        }
+
+        def _set_vfo(c):
+            b = c.regs[3] & 1
+            radio["freq"][b] = c.regs[1]
+            events.append(("set_vfo", b, c.regs[1]))
+
+        def _set_mod(c):
+            b = c.regs[2] & 1
+            radio["mod"][b] = c.regs[1] & 0xFF
+            events.append(("set_mod", b, c.regs[1] & 0xFF))
+
+        def _switch_op(c):
+            b = radio["band"]
+            radio["opmode"][b] = 1 if c.regs[1] == 0 else (2 if c.regs[1] == 1 else 0)
+            events.append(("switch_op", b, c.regs[1]))
+
         stubs = {
             VA_GET_ACTIVE_BAND: lambda c: c.regs.__setitem__(1, radio["band"]),
+            VA_GET_BAND_OPMODE: lambda c: c.regs.__setitem__(1, radio["opmode"][c.regs[1] & 1]),
+            VA_GET_BAND_FREQ: lambda c: c.regs.__setitem__(1, radio["freq"][c.regs[1] & 1]),
+            VA_GET_BAND_MODE: lambda c: c.regs.__setitem__(1, radio["mod"][c.regs[1] & 1]),
+            VA_IS_SQUELCH_OPEN: lambda c: c.regs.__setitem__(1, radio["sql"][c.regs[1] & 1]),
+            VA_GET_LIVE_VOL: lambda c: c.regs.__setitem__(1, radio["vol"][c.regs[1] & 1]),
             VA_IS_SCANNING: lambda c: c.regs.__setitem__(1, 0),
+            VA_FREQ_IN_BAND_CHK: lambda c: c.regs.__setitem__(1, 0),
+            VA_SCOPE_HW_GATE: lambda c: c.regs.__setitem__(1, 1 if ((c.regs[1] & 1) == 1 and (c.regs[2] & 0xFF) in (2, 3, 4)) else 0),
+            VA_SWITCH_OPMODE: _switch_op,
+            VA_SET_VFO_FREQ: _set_vfo,
+            VA_COMMIT_VFO_FREQ: lambda c: events.append(("commit_vfo", c.regs[2] & 1, c.regs[1])),
+            VA_SET_MOD_MODE: _set_mod,
+            VA_APPLY_RF_TUNE: lambda c: events.append(("apply_rf", c.regs[1] & 1)),
             VA_FMT_FREQ_HZ: _stock_fmt_freq_hz,
             VA_DRAW_FREQ_DIGITS: lambda c: events.append((
                 "freq_digits",
@@ -3433,17 +3511,14 @@ class TestNativeBeta4(unittest.TestCase):
             VA_DIRTY_RECT_MARK: lambda c: None,
             VA_REQ_REDRAW: lambda c: events.append(("redraw",)),
             VA_MM_NAV_SOUND: lambda c: None,
-            VA_SET_VFO_FREQ: lambda c: events.append(("FORBIDDEN_SET_VFO", c.regs[1])),
-            VA_COMMIT_VFO_FREQ: lambda c: events.append(("FORBIDDEN_COMMIT_VFO", c.regs[1])),
-            VA_APPLY_RF_TUNE: lambda c: events.append(("FORBIDDEN_APPLY_RF", c.regs[1])),
             VA_SET_MR_GRP: lambda c: events.append(("FORBIDDEN_SET_MR_GRP", c.regs[1])),
             VA_SET_MR_CH: lambda c: events.append(("FORBIDDEN_SET_MR_CH", c.regs[1])),
-            VA_APPLY_MR_TUNE: lambda c: events.append(("FORBIDDEN_APPLY_MR", c.regs[1])),
+            VA_APPLY_MR_TUNE: lambda c: events.append(("apply_mr", c.regs[1])),
         }
         cpu, mem = self._new_cpu(hooks=stubs)
         cpu.call(self.syms["fn_boot_init"], stop_at={VA_STOCK_PRE_RTOS_INIT})
 
-        # Populate synthetic user MR/DR/Group-Link/VFO/settings RAM and snapshot for byte-identical check!
+        # Populate synthetic user MR/DR/Group-Link/settings RAM and snapshot for byte-identical check!
         user_ranges = [
             (VA_SETTINGS_BASE, 64),
             (0x0004B524 + 0x2F0, 128),
@@ -3466,13 +3541,11 @@ class TestNativeBeta4(unittest.TestCase):
         # 2) Corrupt/truncated/unsafe pack rejection tests (CRC flip, truncation, bad flags, missing RX_ONLY)
         orig_blob = bytearray(mem.read_bytes(blob_va, blob_len))
         scratch_va = 0x00072000
-        # 2a) Truncated pack
         mem.map_data(scratch_va, bytes(orig_blob[:-5]))
         self.assertEqual(
             cpu.call(self.syms["fn_b7_pack_validate"], args=(scratch_va, len(orig_blob) - 5), max_steps=1_500_000).returned_r1,
             0,
         )
-        # 2b) Corrupted CRC byte
         bad_crc = bytearray(orig_blob)
         bad_crc[-1] ^= 0xFF
         mem.map_data(scratch_va, bytes(bad_crc))
@@ -3480,7 +3553,6 @@ class TestNativeBeta4(unittest.TestCase):
             cpu.call(self.syms["fn_b7_pack_validate"], args=(scratch_va, len(bad_crc)), max_steps=1_500_000).returned_r1,
             0,
         )
-        # 2c) Missing RX_ONLY bit (bit 0 cleared) WITH recomputed valid CRC -> MUST STILL BE REJECTED!
         bad_flags = bytearray(orig_blob)
         bad_flags[12 + 8] &= ~0x01
         bad_flags[-4:] = struct.pack(">I", zlib.crc32(bad_flags[:-4]) & 0xFFFFFFFF)
@@ -3490,70 +3562,403 @@ class TestNativeBeta4(unittest.TestCase):
             0,
         )
 
-        # 3) Open Frequency Packs from Scanner Pro Row 10 -> Stage 0 Region & Group counts!
-        mem.write_u8(MOD_RAM_BASE + MOD_OFF_STUB_OPEN, 1)
-        mem.write_u8(MOD_RAM_BASE + MOD_OFF_SUB_PAGE, 7)
-        cpu.call(self.syms["fn_scan_exec_action"], args=(10,), max_steps=1_500_000)
+        # 3) Open Frequency Packs directly via Main Menu slot 11 (MOD_PACKS_LEAF_ID) -> Stage 0 Region & Group counts!
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_STUB_OPEN, 0)
+        cpu.regs[14] = MOD_PACKS_LEAF_ID
+        cpu.call(self.syms["fn_mm_ent"], stop_at={VA_MM_ENT_EPILOGUE}, max_steps=1_500_000)
         self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SUB_PAGE), SUB_PAGE_FREQ_PACKS)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_DIRECT_APP), 1)
         self.assertEqual(mem.read_u8(MOD_COORD_BASE + COORD_OFF_PK_VALID), 1)
-        self.assertEqual(mem.read_u8(MOD_COORD_BASE + COORD_OFF_PK_REG), 1)  # RU default!
+        self.assertEqual(mem.read_u8(MOD_COORD_BASE + COORD_OFF_PK_REG), 1)
 
-        # RU national count on Band A = 131 (single visit across shared LPD/UHF entries, NOT 133!)
         self.assertEqual(cpu.call(self.syms["fn_b7_pack_count"], args=(0, 0), max_steps=300_000).returned_r1, 131)
-        # Switch region to ALL RU (RU+MOW+MOS = 0x07): Band A ALL = 154, Air(5)=13, River(3)=16, LPD(1)=69, PMR(2)=8
         mem.write_u8(MOD_COORD_BASE + COORD_OFF_PK_REG, 7)
         self.assertEqual(cpu.call(self.syms["fn_b7_pack_count"], args=(0, 0), max_steps=300_000).returned_r1, 154)
         self.assertEqual(cpu.call(self.syms["fn_b7_pack_count"], args=(0, 5), max_steps=300_000).returned_r1, 13)
         self.assertEqual(cpu.call(self.syms["fn_b7_pack_count"], args=(0, 3), max_steps=300_000).returned_r1, 16)
         self.assertEqual(cpu.call(self.syms["fn_b7_pack_count"], args=(0, 1), max_steps=300_000).returned_r1, 69)
         self.assertEqual(cpu.call(self.syms["fn_b7_pack_count"], args=(0, 2), max_steps=300_000).returned_r1, 8)
-
-        # Band B filtering: A_ONLY (air + river) MUST be hidden -> air=0, river=0, ALL=125 (154-13-16)!
         self.assertEqual(cpu.call(self.syms["fn_b7_pack_count"], args=(1, 5), max_steps=300_000).returned_r1, 0)
         self.assertEqual(cpu.call(self.syms["fn_b7_pack_count"], args=(1, 3), max_steps=300_000).returned_r1, 0)
         self.assertEqual(cpu.call(self.syms["fn_b7_pack_count"], args=(1, 0), max_steps=300_000).returned_r1, 125)
 
-        # 4) Render Stage 0 & Stage 1 on Band B with Airband selected -> explains "Band A only (MAIN B)", never switches MAIN!
+        def _call_back(ms=300_000):
+            cpu._push32(cpu._sentinel_lr)
+            cpu.regs[0] -= 12
+            return cpu.call(self.syms["fn_mm_back"], max_steps=ms)
+
+        # 4) Band B Airband -> explains "Band A only (MAIN B)", NEVER tunes or switches MAIN!
         radio["band"] = 1
-        mem.write_u8(MOD_COORD_BASE + COORD_OFF_PK_SEL, 6)  # row 6 -> grp 5 (Airband)
+        mem.write_u8(MOD_COORD_BASE + COORD_OFF_PK_SEL, 7)  # row 7 -> grp 5 (Airband; row 1 is Load to MR)
+        events.clear()
         cpu.call(self.syms["fn_mm_ent"], stop_at={VA_MM_ENT_EPILOGUE}, max_steps=300_000)
         self.assertEqual(mem.read_u8(MOD_COORD_BASE + COORD_OFF_PK_STAGE), 1)
-        self.assertEqual(mem.read_u8(MOD_COORD_BASE + COORD_OFF_PK_GRP), 5)
-        events.clear()
+        self.assertEqual(radio["freq"][1], 433_500_000)  # untouched!
         cpu.call(self.syms["fn_draw_stub_check"], args=(0,), max_steps=900_000, stop_at={VA_DRAW_MM_EPILOGUE})
-        self.assertEqual(radio["band"], 1)  # NEVER silently switched MAIN A/B!
+        self.assertEqual(radio["band"], 1)
         self.assertIn(("text", b"Band A only (MAIN B)"), events)
+        _call_back()
 
-        # 5) Switch to Band A, select LPD433 (grp 1), DIAL CW/CCW steps records & renders 16-char names + RX-ONLY BROWSE!
+        # 5) Band A LPD433 (row 3 -> grp 1): ENT immediately live-tunes LPD CH 01 (433.075 MHz, FM) & saves orig 145.500!
         radio["band"] = 0
-        mem.write_u8(MOD_COORD_BASE + COORD_OFF_PK_GRP, 1)
-        mem.write_u16_be(MOD_COORD_BASE + COORD_OFF_PK_IDX, 0)
-        cpu.call(VA_MM_DIAL_HOOK, args=(3,), stop_at={VA_MM_DIAL_HOOK + 4}, max_steps=300_000)  # CW -> idx 1
+        radio["freq"][0] = 145_500_000
+        radio["mod"][0] = 0
+        mem.write_u8(MOD_COORD_BASE + COORD_OFF_PK_SEL, 3)  # row 3 -> grp 1 (LPD433)
+        events.clear()
+        cpu.call(self.syms["fn_mm_ent"], stop_at={VA_MM_ENT_EPILOGUE}, max_steps=500_000)
+        self.assertEqual(mem.read_u8(MOD_COORD_BASE + COORD_OFF_PK_STAGE), 1)
+        self.assertEqual(mem.read_u8(MOD_COORD_BASE + COORD_OFF_PK_LIVE), 1)
+        self.assertEqual(mem.read_u8(MOD_COORD_BASE + COORD_OFF_PK_SAVED), 1)
+        self.assertEqual(radio["freq"][0], 433_075_000)
+
+        # Fast DIAL CW/CCW channel surfing immediately retunes!
+        cpu.call(VA_MM_DIAL_HOOK, args=(3,), stop_at={VA_MM_DIAL_HOOK + 4}, max_steps=500_000)  # CW -> CH 02 (433.100)
         self.assertEqual(mem.read_u16_be(MOD_COORD_BASE + COORD_OFF_PK_IDX), 1)
-        cpu.call(VA_MM_DIAL_HOOK, args=(2,), stop_at={VA_MM_DIAL_HOOK + 4}, max_steps=300_000)  # CCW -> idx 0
-        self.assertEqual(mem.read_u16_be(MOD_COORD_BASE + COORD_OFF_PK_IDX), 0)
-        cpu.call(VA_MM_DIAL_HOOK, args=(2,), stop_at={VA_MM_DIAL_HOOK + 4}, max_steps=300_000)  # CCW wrap -> idx 68!
+        self.assertEqual(radio["freq"][0], 433_100_000)
+        cpu.call(VA_MM_DIAL_HOOK, args=(2,), stop_at={VA_MM_DIAL_HOOK + 4}, max_steps=500_000)  # CCW -> CH 01 (433.075)
+        self.assertEqual(radio["freq"][0], 433_075_000)
+        cpu.call(VA_MM_DIAL_HOOK, args=(2,), stop_at={VA_MM_DIAL_HOOK + 4}, max_steps=500_000)  # CCW wrap -> CH 69 (434.775)
         self.assertEqual(mem.read_u16_be(MOD_COORD_BASE + COORD_OFF_PK_IDX), 68)
+        self.assertEqual(radio["freq"][0], 434_775_000)
+
+        # Fast LEFT/RIGHT group jump: RIGHT from LPD (grp 1) -> PMR446 (grp 2, 446.00625 MHz, FM-N=1)!
+        cpu.call(self.syms["fn_mm_nav"], args=(3,), max_steps=500_000)
+        self.assertEqual(mem.read_u8(MOD_COORD_BASE + COORD_OFF_PK_GRP), 2)
+        self.assertEqual(mem.read_u16_be(MOD_COORD_BASE + COORD_OFF_PK_IDX), 0)
+        self.assertEqual(radio["freq"][0], 446_006_250)
+        self.assertEqual(radio["mod"][0], 1)  # FM-N!
+
+        # 6) Hands-Free Pack Group Scan ([ENT] toggles PK_LIVE=2): unified 4 Hz tick steps when SQL closed, pauses on RX!
+        cpu.call(self.syms["fn_mm_ent"], stop_at={VA_MM_ENT_EPILOGUE}, max_steps=300_000)
+        self.assertEqual(mem.read_u8(MOD_COORD_BASE + COORD_OFF_PK_LIVE), 2)
+        hw = mem.read_u8(VA_RAM_HW_TICK_BYTE)
+        hw = (hw + 25) & 0xFF
+        mem.write_u8(VA_RAM_HW_TICK_BYTE, hw)
+        cpu.call(VA_UI_PUMP_HOOK, stop_at={VA_UI_PUMP_HOOK + 4}, max_steps=500_000)
+        self.assertEqual(mem.read_u16_be(MOD_COORD_BASE + COORD_OFF_PK_IDX), 1)
+        self.assertEqual(radio["freq"][0], 446_018_750)
+        # Signal opens squelch -> next 4 Hz tick PAUSES scan on CH 2 & renders RX SIG! + live VOL!
+        radio["sql"][0] = 1
+        mem.write_u8(VA_RAM_LIVE_SMETER_BASE, 10)
+        hw = (hw + 25) & 0xFF
+        mem.write_u8(VA_RAM_HW_TICK_BYTE, hw)
+        cpu.call(VA_UI_PUMP_HOOK, stop_at={VA_UI_PUMP_HOOK + 4}, max_steps=500_000)
+        self.assertEqual(mem.read_u16_be(MOD_COORD_BASE + COORD_OFF_PK_IDX), 1)
+        self.assertEqual(mem.read_u8(MOD_COORD_BASE + COORD_OFF_PK_SCAN_HOLD), 1)
         events.clear()
         mem.write_u8(MOD_RAM_BASE + MOD_OFF_STUB_OPEN, 2)
         cpu.call(self.syms["fn_draw_stub_check"], args=(0,), max_steps=900_000, stop_at={VA_DRAW_MM_EPILOGUE})
-        self.assertIn(("text", b"RX-ONLY BROWSE - NO TX"), events)
-        self.assertIn(("freq_digits", b"434.7750"), events)  # LPD CH 69!
+        self.assertIn(("text", b"RX SIG!"), events)
+        self.assertIn(("text", b"VOL 18"), events)
+        self.assertIn(("freq_digits", b"446.0187"), events)
 
-        # 6) ENT in Stage 1 is a safe no-op; CLR steps Stage 1 -> Stage 0 -> Scanner Pro (7)!
-        cpu.call(self.syms["fn_mm_ent"], stop_at={VA_MM_ENT_EPILOGUE}, max_steps=300_000)
-        self.assertEqual(mem.read_u8(MOD_COORD_BASE + COORD_OFF_PK_STAGE), 1)
-        cpu.call(self.syms["fn_mm_back"], max_steps=300_000)
+        # 7) CLR from Stage 1 stops Pack Scan AND cleanly restores original 145.500 MHz FM VFO!
+        _call_back(500_000)
         self.assertEqual(mem.read_u8(MOD_COORD_BASE + COORD_OFF_PK_STAGE), 0)
-        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SUB_PAGE), SUB_PAGE_FREQ_PACKS)
-        cpu.call(self.syms["fn_mm_back"], max_steps=300_000)
-        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SUB_PAGE), 7)
+        self.assertEqual(mem.read_u8(MOD_COORD_BASE + COORD_OFF_PK_LIVE), 0)
+        self.assertEqual(mem.read_u8(MOD_COORD_BASE + COORD_OFF_PK_SAVED), 0)
+        self.assertEqual(radio["freq"][0], 145_500_000)
+        self.assertEqual(radio["mod"][0], 0)
+        _call_back()
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_STUB_OPEN), 0)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_REDRAW_MM), 1)
 
-        # 7) HARD INVARIANT: ZERO forbidden RF/VFO/MR calls AND 100% byte-identical user memories & settings!
+        # 8) HARD INVARIANT: ZERO MR writes AND 100% byte-identical user memories & settings!
         forbidden = [e for e in events if str(e[0]).startswith("FORBIDDEN_")]
         self.assertEqual(forbidden, [])
         for a, n in user_ranges:
             self.assertEqual(mem.read_bytes(a, n), user_before[a], f"User RAM mutated at 0x{a:08X}!")
+
+    def test_beta80_monitor_dual_vfo_and_rx_diagnostics_live_tick_and_safemode(self):
+        """Beta 8.0 (#68): UX-10 Dual-VFO Monitor, UX-11 Read-Only RX Diagnostics (GPS/SQL/BAT), 4 Hz 0-px idle tick & Safe Mode."""
+        events: list[tuple] = []
+        radio = {
+            "band": 0,
+            "opmode": [1, 2],
+            "freq": [145_500_000, 439_200_000],
+            "mod": [0, 5],
+            "sql": [1, 0],
+            "scan": [0, 0],
+            "vol": [22, 14],
+            "rec": 0,
+            "sd_err": 0,
+        }
+        stubs = {
+            VA_GET_ACTIVE_BAND: lambda c: c.regs.__setitem__(1, radio["band"]),
+            VA_GET_BAND_OPMODE: lambda c: c.regs.__setitem__(1, radio["opmode"][c.regs[1] & 1]),
+            VA_GET_BAND_FREQ: lambda c: c.regs.__setitem__(1, radio["freq"][c.regs[1] & 1]),
+            VA_GET_BAND_MODE: lambda c: c.regs.__setitem__(1, radio["mod"][c.regs[1] & 1]),
+            VA_IS_SQUELCH_OPEN: lambda c: c.regs.__setitem__(1, radio["sql"][c.regs[1] & 1]),
+            VA_IS_SCANNING: lambda c: c.regs.__setitem__(1, radio["scan"][c.regs[1] & 1]),
+            VA_GET_LIVE_VOL: lambda c: c.regs.__setitem__(1, radio["vol"][c.regs[1] & 1]),
+            VA_IS_QSO_RECORDING: lambda c: c.regs.__setitem__(1, radio["rec"]),
+            VA_VOICE_PLAY_CHECK: lambda c: c.regs.__setitem__(1, radio["sd_err"]),
+            VA_GET_BATT_ADC: lambda c: c.regs.__setitem__(1, 800),
+            VA_ADC_TO_DV: lambda c: c.regs.__setitem__(1, 80),
+            VA_FMT_FREQ_HZ: _stock_fmt_freq_hz,
+            VA_DRAW_TEXT: lambda c: events.append(("text", c.mem.read_bytes(c.regs[1], c.regs[2]))),
+            VA_DIRTY_RECT_MARK: lambda c: None,
+            VA_REQ_REDRAW: lambda c: events.append(("redraw",)),
+            VA_MM_NAV_SOUND: lambda c: None,
+        }
+        cpu, mem = self._new_cpu(hooks=stubs)
+        cpu.call(self.syms["fn_boot_init"], stop_at={VA_STOCK_PRE_RTOS_INIT})
+
+        # 1) Open UX-10 Dual-VFO Monitor directly from Main Menu slot 13 (MOD_MON_LEAF_ID)!
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_STUB_OPEN, 0)
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_SM_A_PEAK, 9)
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_SM_B_PEAK, 6)
+        mem.write_u16_be(MOD_RAM_BASE + MOD_OFF_SM_RX_HITS, 7)
+        mem.write_u8(VA_RAM_LIVE_SMETER_BASE, 8)
+        cpu.regs[14] = MOD_MON_LEAF_ID
+        cpu.call(self.syms["fn_mm_ent"], stop_at={VA_MM_ENT_EPILOGUE}, max_steps=100_000)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SUB_PAGE), SUB_PAGE_MONITOR)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_DIRECT_APP), 1)
+
+        events.clear()
+        cpu.call(self.syms["fn_draw_stub_check"], args=(0,), max_steps=900_000, stop_at={VA_DRAW_MM_EPILOGUE})
+        texts = [e[1] for e in events if e[0] == "text"]
+        self.assertIn(b"Monitor A/B", texts)
+        self.assertIn(b"VOL 22", texts)
+        self.assertTrue(any(b"MAIN A  VFO FM" in t for t in texts))
+        self.assertTrue(any(b"SUB  B  MR  DV" in t for t in texts))
+        self.assertTrue(any(b"145.5000 MHz" in t for t in texts))
+        self.assertTrue(any(b"439.2000 MHz" in t for t in texts))
+
+        self.assertEqual(cpu.call(self.syms["fn_b8_live_tick"], args=(SUB_PAGE_MONITOR,), max_steps=50_000).returned_r1, 1)
+        self.assertEqual(cpu.call(self.syms["fn_b8_live_tick"], args=(SUB_PAGE_MONITOR,), max_steps=50_000).returned_r1, 0)
+        cpu.call(self.syms["fn_mm_ent"], stop_at={VA_MM_ENT_EPILOGUE}, max_steps=50_000)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SM_A_PEAK), 0)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SM_B_PEAK), 0)
+        cpu._push32(cpu._sentinel_lr)
+        cpu.regs[0] -= 12
+        cpu.call(self.syms["fn_mm_back"], max_steps=50_000)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_STUB_OPEN), 0)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_REDRAW_MM), 1)
+
+        # 2) Open UX-11 Read-Only RX Diagnostics directly from Main Menu slot 16 (MOD_DIAG_LEAF_ID)!
+        mem.write_u8(VA_RAM_GPS_SELECT, 1)
+        mem.write_u8(VA_RAM_GPS_FIX_BYTE, 0xFF)
+        cpu.regs[14] = MOD_DIAG_LEAF_ID
+        cpu.call(self.syms["fn_mm_ent"], stop_at={VA_MM_ENT_EPILOGUE}, max_steps=100_000)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SUB_PAGE), SUB_PAGE_RX_DIAG)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_DIRECT_APP), 1)
+        events.clear()
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_STUB_OPEN, 2)
+        cpu.call(self.syms["fn_draw_stub_check"], args=(0,), max_steps=900_000, stop_at={VA_DRAW_MM_EPILOGUE})
+        dtexts = [e[1] for e in events if e[0] == "text"]
+        self.assertIn(b"RX Diagnostics", dtexts)
+        self.assertTrue(any(b"MAIN: A  OP:VFO  VOL:22" in t for t in dtexts))
+        self.assertTrue(any(b"SQL A:OPEN B:CLSD SC:IDL" in t for t in dtexts))
+        self.assertTrue(any(b"GPS: INT  FIX: SEARCH" in t for t in dtexts))
+        self.assertTrue(any(b"SD: READY REC: IDLE" in t for t in dtexts))
+        self.assertTrue(any(b"BAT: 8.0V B8.0  46 HOOKS" in t for t in dtexts))
+
+        self.assertEqual(cpu.call(self.syms["fn_b8_live_tick"], args=(SUB_PAGE_RX_DIAG,), max_steps=50_000).returned_r1, 1)
+        self.assertEqual(cpu.call(self.syms["fn_b8_live_tick"], args=(SUB_PAGE_RX_DIAG,), max_steps=50_000).returned_r1, 0)
+        mem.write_u8(VA_RAM_GPS_FIX_BYTE, 0x01)
+        self.assertEqual(cpu.call(self.syms["fn_b8_live_tick"], args=(SUB_PAGE_RX_DIAG,), max_steps=50_000).returned_r1, 1)
+        events.clear()
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_STUB_OPEN, 2)
+        cpu.call(self.syms["fn_draw_stub_check"], args=(0,), max_steps=900_000, stop_at={VA_DRAW_MM_EPILOGUE})
+        self.assertTrue(any(b"GPS: INT  FIX: FIXED" in e[1] for e in events if e[0] == "text"))
+
+        cpu._push32(cpu._sentinel_lr)
+        cpu.regs[0] -= 12
+        cpu.call(self.syms["fn_mm_back"], max_steps=50_000)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_STUB_OPEN), 0)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_REDRAW_MM), 1)
+
+    def test_beta81_main_menu_18_items_direct_launch_and_clr_return(self):
+        """Beta 8.1: All 8 custom Main Menu leaves (0x01F8..0x01FF) launch directly & [CLR] returns cleanly to Main Menu."""
+        stubs = {
+            VA_GET_ACTIVE_BAND: lambda c: c.regs.__setitem__(1, 0),
+            VA_GET_BAND_OPMODE: lambda c: c.regs.__setitem__(1, 1),
+            VA_GET_BAND_FREQ: lambda c: c.regs.__setitem__(1, 145_500_000),
+            VA_GET_BAND_MEM_GRP: lambda c: c.regs.__setitem__(1, 0),
+            VA_GET_BAND_MEM_CH: lambda c: c.regs.__setitem__(1, 0),
+            VA_REQ_REDRAW: lambda c: None,
+            VA_MM_NAV_SOUND: lambda c: None,
+        }
+        cpu, mem = self._new_cpu(hooks=stubs)
+        cpu.call(self.syms["fn_boot_init"], stop_at={VA_STOCK_PRE_RTOS_INIT})
+
+        expected_direct = (
+            (MOD_SCAN_LEAF_ID, 7, 1),
+            (MOD_PACKS_LEAF_ID, SUB_PAGE_FREQ_PACKS, 1),
+            (MOD_RFLOG_LEAF_ID, 8, 1),
+            (MOD_MON_LEAF_ID, SUB_PAGE_MONITOR, 1),
+            (MOD_CH_LEAF_ID, SUB_PAGE_CHANNEL_BROWSER, 1),
+            (MOD_FREQ_LEAF_ID, SUB_PAGE_FREQ_EDITOR, 1),
+            (MOD_DIAG_LEAF_ID, SUB_PAGE_RX_DIAG, 1),
+            (MOD_LEAF_ID, 0, 0),
+        )
+        for leaf_id, exp_sub, exp_direct in expected_direct:
+            mem.write_u8(MOD_RAM_BASE + MOD_OFF_STUB_OPEN, 0)
+            mem.write_u8(MOD_RAM_BASE + MOD_OFF_REDRAW_MM, 0)
+            cpu.regs[14] = leaf_id
+            res = cpu.call(self.syms["fn_mm_ent"], stop_at={VA_MM_ENT_EPILOGUE}, max_steps=1_500_000)
+            self.assertEqual(res.pc, VA_MM_ENT_EPILOGUE)
+            self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_STUB_OPEN), 2)
+            self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SUB_PAGE), exp_sub)
+            self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_DIRECT_APP), exp_direct)
+            # Pressing [CLR] returns straight to Main Menu (STUB_OPEN=0, REDRAW_MM=1)
+            cpu._push32(cpu._sentinel_lr)
+            cpu.regs[0] -= 12
+            cpu.call(self.syms["fn_mm_back"], max_steps=100_000)
+            self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_STUB_OPEN), 0)
+            self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_REDRAW_MM), 1)
+
+    def test_beta81_mr_packs_preload_paced_import_safemode_nonempty_and_manual_idempotency(self):
+        """Beta 8.1: Native stock MR Frequency Packs loader (paced 4 ch/tick, Safe Mode, non-empty guard, idempotent manual import)."""
+        def _setup_mr_cpu(preload_on: bool):
+            mr_slots: dict[tuple[int, int], dict] = {}
+            mr_grp_names: dict[int, bytes] = {}
+            sync_calls = [0]
+            next_slot = [0]
+
+            def _hook_write_new(c):
+                grp, ch = c.regs[1] & 0xFF, c.regs[2] & 0xFF
+                rec_bytes = c.mem.read_bytes(VA_RAM_MW_STAGING, 0x39)
+                freq_hz = struct.unpack_from(">I", rec_bytes, 0x00)[0]
+                mod_mode = rec_bytes[0x09]
+                step_idx = rec_bytes[0x0A]
+                name = rec_bytes[0x29:0x39]
+                slot_id = next_slot[0]
+                next_slot[0] += 1
+                c.mem.write_u16_be(VA_RAM_MR_IDX_TABLE + grp * 200 + ch * 2, slot_id)
+                c.mem.write_u16_be(VA_RAM_MR_FREE_HEAD, slot_id + 1 if slot_id + 1 < 1000 else 0xFFFF)
+                mr_slots[(grp, ch)] = {
+                    "freq": freq_hz, "mode": mod_mode, "step": step_idx, "name": name,
+                    "cache_freq": None, "cache_mode": None,
+                }
+
+            def _hook_set_freq_cache(c):
+                mr_slots[(c.regs[2] & 0xFF, c.regs[3] & 0xFF)]["cache_freq"] = c.regs[1]
+
+            def _hook_set_mode_cache(c):
+                mr_slots[(c.regs[2] & 0xFF, c.regs[3] & 0xFF)]["cache_mode"] = c.regs[1] & 0xFF
+
+            def _hook_get_mr_freq(c):
+                entry = mr_slots.get((c.regs[1] & 0xFF, c.regs[2] & 0xFF))
+                c.regs[1] = entry["freq"] if entry else 0
+
+            def _hook_set_grp_name(c):
+                grp = c.regs[2] & 0xFF
+                nm = c.mem.read_bytes(c.regs[1], 16)
+                mr_grp_names[grp] = nm
+                phys = c.mem.read_u8(VA_RAM_MR_GRP_ORDER + grp)
+                for bi, bv in enumerate(nm):
+                    c.mem.write_u8(VA_RAM_MR_GRP_NAME_BASE + phys * 0x13 + bi, bv)
+
+            def _hook_sync_counts(c):
+                sync_calls[0] += 1
+
+            stubs = {
+                VA_MR_WRITE_NEW: _hook_write_new,
+                VA_MR_SET_FREQ_CACHE: _hook_set_freq_cache,
+                VA_MR_SET_MODE_CACHE: _hook_set_mode_cache,
+                VA_GET_MR_FREQ: _hook_get_mr_freq,
+                VA_MR_SET_GRP_NAME: _hook_set_grp_name,
+                VA_MR_SYNC_COUNTS: _hook_sync_counts,
+                VA_REQ_REDRAW: lambda c: None,
+                VA_MM_NAV_SOUND: lambda c: None,
+            }
+            cpu, mem = self._new_cpu(hooks=stubs)
+            cpu.call(self.syms["fn_boot_init"], stop_at={VA_STOCK_PRE_RTOS_INIT})
+            # Initialize stock MR RAM tables: all 11 groups empty (0xFFFF), free head=0, identity group order 0..10, blank names!
+            mem.map_data(VA_RAM_MR_IDX_TABLE, b"\xFF\xFF" * (11 * 100))
+            mem.write_u16_be(VA_RAM_MR_FREE_HEAD, 0)
+            mem.write_u16_be(VA_RAM_MR_DISP_CACHE, 0x0001)
+            mem.map_data(VA_RAM_MR_GRP_ORDER, bytes(range(16)))
+            for g in range(11):
+                mem.map_data(VA_RAM_MR_GRP_NAME_BASE + g * 0x13, b" " * 16 + b"\x00\x00\x00")
+            # Patch the 1-byte build-time preload flag in mapped flash image for this test scenario
+            flag_off = self.audit["resource_budget"]["frequency_packs"]["mr_preload_flag_offset"]
+            flag_va = RX_FLASH_BASE + flag_off
+            mem.write_u8(flag_va, 1 if preload_on else 0)
+            return cpu, mem, mr_slots, mr_grp_names, sync_calls
+
+        # Case 1: Default build (preload_packs_mr=False) -> 0 automatic writes; manual Row 1 import writes all 154 ch & is idempotent!
+        cpu, mem, mr_slots, mr_grp_names, sync_calls = _setup_mr_cpu(preload_on=False)
+        for _ in range(12):
+            self.assertEqual(cpu.call(self.syms["fn_b8_mr_preload_tick"], max_steps=1_500_000).returned_r1, 0)
+        self.assertEqual(len(mr_slots), 0)
+        self.assertEqual(mem.read_u8(MOD_COORD_BASE + COORD_OFF_MR_IMP_ST), 0)
+
+        # Trigger manual import via Freq Packs Stage 0 Row 1 ([ENT])
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_STUB_OPEN, 2)
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_SUB_PAGE, SUB_PAGE_FREQ_PACKS)
+        mem.write_u8(MOD_COORD_BASE + COORD_OFF_PK_STAGE, 0)
+        mem.write_u8(MOD_COORD_BASE + COORD_OFF_PK_SEL, 1)  # Row 1: Load to MR (00..10)
+        cpu.call(self.syms["fn_mm_ent"], stop_at={VA_MM_ENT_EPILOGUE}, max_steps=1_500_000)
+        self.assertEqual(mem.read_u8(MOD_COORD_BASE + COORD_OFF_MR_IMP_ST), 1)
+        # First tick writes exactly 4 channels (paced for zero UI freeze / WDT safety!)
+        self.assertEqual(cpu.call(self.syms["fn_b8_mr_preload_tick"], max_steps=1_500_000).returned_r1, 0)
+        self.assertEqual(len(mr_slots), 4)
+        # Pump remaining ticks until done (154 / 4 = 39 ticks total)
+        done_sig = 0
+        for _ in range(45):
+            if cpu.call(self.syms["fn_b8_mr_preload_tick"], max_steps=1_500_000).returned_r1 == 1:
+                done_sig += 1
+                break
+        self.assertEqual(done_sig, 1)
+        self.assertEqual(mem.read_u8(MOD_COORD_BASE + COORD_OFF_MR_IMP_ST), 2)
+        self.assertEqual(len(mr_slots), 154)
+        self.assertEqual(len(mr_grp_names), 11)
+        self.assertEqual(mr_grp_names[0], b"LPD 433         ")
+        self.assertEqual(mr_grp_names[1], b"PMR 446         ")
+        self.assertEqual(mr_grp_names[7], b"HAM VHF         ")
+        self.assertEqual(mr_grp_names[8], b"HAM UHF         ")
+        self.assertEqual(sync_calls[0], 1)
+        self.assertEqual(mem.read_u16_be(VA_RAM_MR_DISP_CACHE), 0xFFFF)
+        # Verify exact LPD CH01 (grp 0, ch 0) & PMR CH01 (grp 1, ch 0) step/mode/cache!
+        self.assertEqual(mr_slots[(0, 0)]["freq"], 433_075_000)
+        self.assertEqual(mr_slots[(0, 0)]["mode"], 0)   # FM
+        self.assertEqual(mr_slots[(0, 0)]["step"], 8)   # 25 kHz
+        self.assertEqual(mr_slots[(0, 0)]["cache_freq"], 433_075_000)
+        self.assertEqual(mr_slots[(1, 0)]["freq"], 446_006_250)
+        self.assertEqual(mr_slots[(1, 0)]["mode"], 1)   # FM-N
+        self.assertEqual(mr_slots[(1, 0)]["step"], 1)   # 6.25 kHz!
+
+        # Re-running manual import MUST write 0 duplicates (100% idempotent)!
+        cpu.call(self.syms["fn_b8_mr_start_manual_import"], max_steps=1_500_000)
+        for _ in range(45):
+            if cpu.call(self.syms["fn_b8_mr_preload_tick"], max_steps=1_500_000).returned_r1 == 1:
+                break
+        self.assertEqual(len(mr_slots), 154)
+
+        # Case 2: Preload ON + empty MR -> waits 6 ticks (~1.5s), then imports all 154 channels & 11 group names!
+        cpu2, mem2, mr2, grp2, sync2 = _setup_mr_cpu(preload_on=True)
+        for _ in range(6):
+            cpu2.call(self.syms["fn_b8_mr_preload_tick"], max_steps=1_500_000)
+            self.assertEqual(len(mr2), 0)
+        for _ in range(45):
+            if cpu2.call(self.syms["fn_b8_mr_preload_tick"], max_steps=1_500_000).returned_r1 == 1:
+                break
+        self.assertEqual(mem2.read_u8(MOD_COORD_BASE + COORD_OFF_MR_IMP_ST), 2)
+        self.assertEqual(len(mr2), 154)
+        self.assertEqual(len(grp2), 11)
+        self.assertEqual(sync2[0], 1)
+
+        # Case 3: Preload ON + user already has 1 saved channel in group 00 -> MUST skip (ST=3) with 0 writes!
+        cpu3, mem3, mr3, grp3, sync3 = _setup_mr_cpu(preload_on=True)
+        mem3.write_u16_be(VA_RAM_MR_IDX_TABLE + 0, 0x0000)  # existing user channel in grp 00 ch 00!
+        for _ in range(10):
+            cpu3.call(self.syms["fn_b8_mr_preload_tick"], max_steps=1_500_000)
+        self.assertEqual(mem3.read_u8(MOD_COORD_BASE + COORD_OFF_MR_IMP_ST), 3)
+        self.assertEqual(len(mr3), 0)
+        self.assertEqual(len(grp3), 0)
+        self.assertEqual(sync3[0], 0)
+
+        # Case 4: Safe Mode -> 0 automatic AND 0 manual writes!
+        cpu4, mem4, mr4, grp4, sync4 = _setup_mr_cpu(preload_on=True)
+        mem4.write_u8(MOD_RAM_BASE + MOD_OFF_SAFE_MODE, 1)
+        for _ in range(10):
+            cpu4.call(self.syms["fn_b8_mr_preload_tick"], max_steps=1_500_000)
+        cpu4.call(self.syms["fn_b8_mr_start_manual_import"], max_steps=1_500_000)
+        self.assertEqual(len(mr4), 0)
+        self.assertEqual(mem4.read_u8(MOD_COORD_BASE + COORD_OFF_MR_IMP_ST), 0)
 
     def test_safety_gates_refuse_126_and_preserve_boot_block(self):
         with self.assertRaises(ValueError):

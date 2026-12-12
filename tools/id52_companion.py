@@ -26,6 +26,7 @@ from id52mod.audio_tools import (
     render_audio_analysis_png,
 )
 from id52mod.channelbook import ChannelBook, plan_channels_by_location
+from id52mod.repeater_merge import merge_repeater_csv_files
 from id52mod.civ_telemetry import CIV_CAPABILITY_MATRIX, CivTelemetryPoller, MockCivTransport
 from id52mod.companion_io import (
     build_synthetic_memory_csv,
@@ -198,6 +199,24 @@ def _cmd_civ_poll(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_repeater_merge(args: argparse.Namespace) -> int:
+    try:
+        report = merge_repeater_csv_files(
+            args.user_csv,
+            args.upstream_csv,
+            out_csv_path=None if args.dry_run else args.out,
+            encoding=args.encoding,
+        )
+    except ValueError as exc:
+        raise SystemExit(f"Error: {exc}") from exc
+    payload = report.to_dict()
+    payload["dry_run"] = bool(args.dry_run)
+    if args.out and not args.dry_run:
+        payload["output_csv"] = str(args.out)
+    print(json.dumps(payload, indent=2, ensure_ascii=False))
+    return 0 if report.ok else 1
+
+
 def _cmd_audio_analyze(args: argparse.Namespace) -> int:
     outdir = Path(args.out)
     outdir.mkdir(parents=True, exist_ok=True)
@@ -299,6 +318,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_aud.add_argument("--out", required=True, help="Output directory for analysis PNG.")
     p_aud.add_argument("--theme", choices=("night", "day"), default="night")
     p_aud.set_defaults(func=_cmd_audio_analyze)
+
+    p_rm = sub.add_parser(
+        "repeater-merge",
+        help="Beta 8 (#68 / #64): Order-preserving ID-52 Repeater List CSV import/merge.",
+    )
+    p_rm.add_argument("--user-csv", required=True, help="Owner-exported ID-52 Repeater List CSV.")
+    p_rm.add_argument("--upstream-csv", required=True, help="Upstream Repeater List CSV to merge.")
+    p_rm.add_argument("--out", help="Separate output CSV path (original inputs are never modified).")
+    p_rm.add_argument("--encoding", default="auto", help="CSV input encoding (default: auto [utf-8-sig, cp932]).")
+    p_rm.add_argument("--dry-run", action="store_true", help="Preview matches/conflicts/capacity without writing.")
+    p_rm.set_defaults(func=_cmd_repeater_merge)
 
     return p
 
