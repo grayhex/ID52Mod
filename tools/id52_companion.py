@@ -108,7 +108,7 @@ def _cmd_channelbook(args: argparse.Namespace) -> int:
         out_csv.parent.mkdir(parents=True, exist_ok=True)
         out_csv.write_text(book.export_compatible_csv(strict=False), encoding="utf-8")
         result["exported_csv"] = str(out_csv)
-    print(json.dumps(result, indent=2, ensure_ascii=False))
+    print(json.dumps(result, indent=2))
     return 0
 
 

@@ -3,22 +3,22 @@ name: Python tests
 on:
   push:
     branches: [main]
-    paths-ignore:
+    paths-ignore: &documentation
       - '**.md'
-      - 'docs/**'
+      - 'docs/media/*.svg'
+      - 'docs/media/*.png'
+      - 'design/ui-concepts/*.html'
       - 'LICENSE'
       - '.gitignore'
+      - '.github/ISSUE_TEMPLATE/**.yml'
   pull_request:
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
-      - 'LICENSE'
-      - '.gitignore'
+    paths-ignore: *documentation
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  # Only revisions of the same PR supersede one another. Keep main and manual runs independent.
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -28,7 +28,8 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python: ['3.10', '3.12', '3.14']
+        # PRs cover 3.12 with the full Windows suite. Also exercise Linux 3.12 on main/manual.
+        python: ${{ fromJSON(github.event_name == 'pull_request' && '["3.10","3.14"]' || '["3.10","3.12","3.14"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -46,15 +47,23 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements-builder.txt
       - uses: msys2/setup-msys2@v2
         id: cairo
         with:
+          # Reuse the hosted MSYS2 base and the action's package cache.
+          release: false
+          cache: true
           msystem: UCRT64
           install: mingw-w64-ucrt-x86_64-cairo
       - name: Windows setup and native Cairo CLI tests
         shell: pwsh
         run: |
           $CairoBin = Join-Path '${{ steps.cairo.outputs.msys2-location }}' 'ucrt64\bin'
+          # Pin the venv to setup-python instead of the newest Windows py launcher default.
+          python -m venv .venv
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           powershell -NoProfile -ExecutionPolicy Bypass -File tools/setup-builder.ps1 -CairoBin $CairoBin
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $env:ID52_CAIRO_BIN = $CairoBin
@@ -63,18 +72,17 @@ jobs:
           .venv\Scripts\python.exe -c "import cairosvg, cairocffi; print(cairocffi.cairo_version_string())"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           .venv\Scripts\python.exe tools/id52_builder.py --help
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           .venv\Scripts\python.exe -m unittest discover -s tests -v
 
   builder-source:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - run: mkdir -p work
-      - run: python tools/package_builder.py work/ID52Mod-Builder-source.zip
+      - run: python3 tools/package_builder.py work/ID52Mod-Builder-source.zip
       - uses: actions/upload-artifact@v4
         with:
           name: ID52Mod-Builder-source
           path: work/ID52Mod-Builder-source.zip
+          retention-days: 3
+          if-no-files-found: error

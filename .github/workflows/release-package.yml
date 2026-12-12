@@ -31,6 +31,8 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-builder.txt
 
       - name: Set up Node.js 22 (JS BYOF PoC parity verification)
         uses: actions/setup-node@v4
@@ -39,8 +41,7 @@ jobs:
 
       - name: Install Python test dependencies
         run: |
-          python3 -m pip install --upgrade pip
-          python3 -m pip install pillow pytest
+          python3 -m pip install -r requirements-builder.txt
 
       - name: Validate centralized release registry
         run: python3 tools/id52_release.py verify-registry
@@ -70,6 +71,8 @@ jobs:
     environment: release-approval
     steps:
       - name: Confirm manual approval gate passed
+        env:
+          RELEASE_ID: ${{ inputs.release_id }}
         run: |
-          echo "Manual approval granted for ID52Mod release ${{ inputs.release_id }}."
+          echo "Manual approval granted for ID52Mod release $RELEASE_ID."
           echo "Reminder: Never upload proprietary .dat files — distribute only .id52patch + release-manifest.json."

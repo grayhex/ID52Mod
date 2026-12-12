@@ -65,7 +65,7 @@ class LocalizationTests(unittest.TestCase):
                 self.assertEqual(label["advance_px"], 6)
                 self.assertFalse(label["fits_original_byte_span"])
                 self.assertTrue(label["fits_preview_width"])
-                self.assertEqual(json.loads((path / "proof/report.json").read_text()), report)
+                self.assertEqual(json.loads((path / "proof/report.json").read_text(encoding="utf-8")), report)
                 image = (path / "proof/menu.png").read_bytes()
                 self.assertEqual(struct.unpack_from(">II", image, 16), (320, 240))
                 config["entries"][0]["offset"] = "0x2"
