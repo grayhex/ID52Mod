@@ -327,6 +327,16 @@ class RxCpu:
             self.pc += 2
             return
 
+        # AND Rs, Rd (53 sd) / OR Rs, Rd (57 sd)
+        if b0 in (0x53, 0x57):
+            b1 = self.mem.fetch_byte(self.pc + 1)
+            rs, rd = (b1 >> 4) & 0xF, b1 & 0xF
+            res = (self.regs[rd] & self.regs[rs]) if b0 == 0x53 else (self.regs[rd] | self.regs[rs])
+            self.regs[rd] = res & 0xFFFFFFFF
+            self._update_zs(self.regs[rd])
+            self.pc += 2
+            return
+
         # MOVU.B [Rs], Rd (58 sd) / disp8[Rs], Rd (59 sd d8) / disp16[Rs], Rd (5a sd d16_le)
         if b0 in (0x58, 0x59, 0x5A):
             b1 = self.mem.fetch_byte(self.pc + 1)
@@ -597,10 +607,18 @@ class RxCpu:
                 return
             raise NotImplementedError(f"Unsupported 0xfb subop 0x{b1:02x} at 0x{self.pc:08x}")
 
-        # DIVU #imm8, Rd (fd 74 9d imm8) / DIVU #imm24, Rd (fd 7c 9d imm24_le)
+        # DIVU #imm8, Rd (fd 74 9d imm8) / DIVU #imm24, Rd (fd 7c 9d imm24_le) / SHLR/SHLL Rs, Rd (fd 60/62 sd)
         if b0 == 0xFD:
             b1 = self.mem.fetch_byte(self.pc + 1)
             b2 = self.mem.fetch_byte(self.pc + 2)
+            if b1 in (0x60, 0x62):
+                rs, rd = (b2 >> 4) & 0xF, b2 & 0xF
+                cnt = self.regs[rs] & 0x1F
+                res = (self.regs[rd] >> cnt) if b1 == 0x60 else (self.regs[rd] << cnt)
+                self.regs[rd] = res & 0xFFFFFFFF
+                self._update_zs(self.regs[rd])
+                self.pc += 3
+                return
             if b1 == 0x74 and (b2 & 0xF0) == 0x90:
                 rd = b2 & 0xF
                 imm8 = self.mem.fetch_byte(self.pc + 3)
@@ -620,9 +638,15 @@ class RxCpu:
                 return
             raise NotImplementedError(f"Unsupported 0xfd subop 0x{b1:02x} 0x{b2:02x} at 0x{self.pc:08x}")
 
-        # SCEQ.L Rd (fc db d0)
+        # SCEQ.L Rd (fc db d0) / XOR Rs, Rd (fc 37 sd)
         if b0 == 0xFC:
             b1, b2 = self.mem.fetch_bytes(self.pc + 1, 2)
+            if b1 == 0x37:
+                rs, rd = (b2 >> 4) & 0xF, b2 & 0xF
+                self.regs[rd] = (self.regs[rd] ^ self.regs[rs]) & 0xFFFFFFFF
+                self._update_zs(self.regs[rd])
+                self.pc += 3
+                return
             if b1 == 0xDB and (b2 & 0xF) == 0x0:
                 rd = (b2 >> 4) & 0xF
                 self.regs[rd] = 1 if self.flag_z else 0
