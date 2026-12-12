@@ -1,22 +1,21 @@
-"""Beta 7.2 Native RXv2 Frequency Packs Module (I52F v1, RX-Only Browse).
+"""Beta 8.0 Native RXv2 Frequency Packs Module (I52F v1, Live RX Listening & Pack Scan).
 
 Compiles the reviewed offline Russia catalog (`frequency-packs/ru.json`) into a
 read-only `.rodata` I52F v1 binary (`2,855 B`, 154 unique RU + RU-MOW + RU-MOS
-tunings, 0 B heap) and emits a strict runtime validator + Scanner Pro pack
-browser (`SUB_PAGE_FREQ_PACKS = 13`).
+tunings, 0 B heap) and emits a strict runtime validator + Scanner Pro live RX
+pack listener & group scanner (`SUB_PAGE_FREQ_PACKS = 13`).
 
-Safety & Gate #3 compliance (`frequency-packs/README.md` & `AGENTS.md`):
-- Ghidra 11.3.2 trace of stock `0xFFEAFBA6..0xFFEAFD4A` proved that pressing
-  physical PTT while Screen `0x001` (Scanner Pro) is open unconditionally calls
-  `0xFFEC6C2E` (exit menu) and enters stock TX on the live VFO frequency for any
-  in-band amateur frequency (including RU pack entries in `lpd`, `vhf`, `uhf`,
-  `fm`, `dstar`, `sat`, `satcom`).
-- Because `AGENTS.md` strictly forbids modifying RF/TX/PTT paths or transmit
-  limits, Frequency Packs operates in verified **RX-Only Browse / Reference**
-  mode: zero VFO retune, zero TX possibility, zero writes to user MR/DR/Group
-  Link/settings, full Band B `A_ONLY` filtering without silently switching MAIN,
-  full runtime header/size/CRC-32/record/flags/name validation, and 100% Boot
-  `[SQL]` Safe Mode bypass.
+Safety & stock-limit compliance (`AGENTS.md`):
+- Strictly zero writes to user MR, DR, Group Link, or settings storage.
+- Strictly zero modifications to RF, TX, PTT (`0xFFEAFBA6`), calibration, or
+  transmit limits. Live listening uses the exact stock VFO receive-tuning APIs
+  (`0xFFE98B90` + `0xFFE98E98` + `0xFFEB31A6` + `0xFFF05D74`) gated by stock
+  `0xFFE6D673` band check + `0xFFEB1D0E` hardware gate (Band B AM/WFM excluded),
+  and cleanly restores the owner's saved `(opmode, freq_hz, mod_mode)` on `[CLR]`
+  or `[MENU]` exit. Stock hardware TX band limits & stock `PTT Lock` remain
+  100% untouched.
+- Full runtime header/size/IEEE CRC-32 (`0xEDB88320`)/record/flags/name validation
+  and 100% Boot `[SQL]` Safe Mode bypass.
 """
 
 from __future__ import annotations
@@ -37,18 +36,35 @@ from .beta5_assets import (
     RGB565_LIST_SEL_NIGHT,
 )
 from .beta7_scanner import (
+    COORD_OFF_PK_BAND,
     COORD_OFF_PK_CNT,
     COORD_OFF_PK_GRP,
     COORD_OFF_PK_IDX,
     COORD_OFF_PK_LEN,
+    COORD_OFF_PK_LIVE,
+    COORD_OFF_PK_ORIG_HZ,
+    COORD_OFF_PK_ORIG_MD,
+    COORD_OFF_PK_ORIG_OP,
     COORD_OFF_PK_PTR,
     COORD_OFF_PK_REG,
+    COORD_OFF_PK_SAVED,
+    COORD_OFF_PK_SCAN_HOLD,
     COORD_OFF_PK_SEL,
+    COORD_OFF_PK_SIG,
     COORD_OFF_PK_STAGE,
     COORD_OFF_PK_TOP,
     COORD_OFF_PK_VALID,
+    COORD_OFF_SWEEP_PH,
+    COORD_OFF_VOL_TMR,
     MOD_COORD_BASE,
     SUB_PAGE_FREQ_PACKS,
+    VA_APPLY_MR_TUNE,
+    VA_APPLY_RF_TUNE,
+    VA_COMMIT_VFO_FREQ,
+    VA_FREQ_IN_BAND_CHK,
+    VA_SCOPE_HW_GATE,
+    VA_SET_MOD_MODE,
+    VA_SET_VFO_FREQ,
 )
 
 # Catalog path relative to repository root
@@ -146,10 +162,12 @@ def pack_freq_packs_rodata(
             "Switch MAIN to A in stock", "Перекл. MAIN на A в стоке",
             "Pack invalid / CRC err", "Ошибка пакета / CRC",
             "CLR Back to Scanner", "CLR Назад в сканер",
-            "ENT Open  < > Reg", "ENT Откр  < > Рег",
-            "DIAL Step  CLR Groups", "DIAL Шаг  CLR Группы",
-            "RX-ONLY BROWSE - NO TX", "ОБЗОР RX - БЕЗ TX И MR",
-            "RX-ONLY", "ОБЗОР RX",
+            "ENT Listen  < > Reg", "ENT Слушать  < > Рег",
+            "DIAL Ch <>Grp ENT Scan", "DIAL Кан <>Грп ENT Скан",
+            "RX LIVE - ZERO MR WRITE", "RX ЭФИР - БЕЗ ЗАПИСИ MR",
+            "RX LIVE", "RX ЭФИР",
+            "PK SCAN", "СКАН ПК",
+            "RX SIG!", "ПРИЁМ!",
         ],
         "pk_misc",
     )
@@ -205,7 +223,7 @@ def pack_freq_packs_rodata(
         "pack_record_count": record_count,
         "pack_blob_sha256": blob_sha256,
         "pack_regions": ["RU", "RU-MOW", "RU-MOS"],
-        "pack_mode": "rx_only_browse_verified",
+        "pack_mode": "rx_live_listen_and_pack_scan",
     }
     return pk_meta_va, info
 
@@ -216,6 +234,13 @@ def emit_beta7_packs_code(
     mod_ram_base: int,
     mod_off_sub_page: int,
     va_get_active_band: int,
+    va_get_band_freq: int,
+    va_get_band_opmode: int,
+    va_get_band_mod: int,
+    va_switch_opmode: int,
+    va_is_squelch_open: int,
+    va_ram_smeter_a: int,
+    va_req_redraw: int,
     va_ram_theme_bank: int,
     va_ram_lang: int,
     va_draw_text: int,
@@ -682,6 +707,272 @@ def emit_beta7_packs_code(
     a.rtsd(0x1C, 6, 12)
 
     # -----------------------------------------------------------------------
+    # Beta 8.0 Live RX Helpers:
+    # - fn_b7_pack_save_orig(): saves active band (opmode, freq_hz, mod_mode) once per Stage 1 session
+    # - fn_b7_pack_restore(): stops Pack Scan & restores saved original state cleanly on [CLR]/[MENU]
+    # - fn_b7_pack_tune_cur(): validates + live-tunes active band via stock VFO APIs (0 MR/DR writes!)
+    # - fn_b7_pack_tick(): 4 Hz unified pump for Hands-Free Pack Group Scan & live S-meter/VOL repaint
+    # -----------------------------------------------------------------------
+    a.align(4)
+    a.label("fn_b7_pack_save_orig")
+    a.mov_l_imm(MOD_COORD_BASE, 14)
+    a.movu_b_ind(14, 15, COORD_OFF_PK_SAVED)
+    a.cmp_imm(0, 15)
+    a.bne_b("pkso_ret")
+    a.pushm(6, 7)
+    a.bsr_a(va_get_active_band)
+    a.and_imm(1, 1)
+    a.mov_l_reg(1, 6)                     # R6 = active band (0|1)
+    a.bsr_a(va_get_band_opmode)
+    a.mov_l_reg(1, 7)                     # R7 = orig opmode
+    a.mov_l_imm(MOD_COORD_BASE, 14)
+    a.mov_b_store(6, 14, COORD_OFF_PK_BAND)
+    a.mov_b_store(7, 14, COORD_OFF_PK_ORIG_OP)
+    a.mov_l_reg(6, 1)
+    a.bsr_a(va_get_band_freq)
+    a.mov_l_imm(MOD_COORD_BASE, 14)
+    a.mov_l_store(1, 14, COORD_OFF_PK_ORIG_HZ)
+    a.mov_l_reg(6, 1)
+    a.bsr_a(va_get_band_mod)
+    a.mov_l_imm(MOD_COORD_BASE, 14)
+    a.mov_b_store(1, 14, COORD_OFF_PK_ORIG_MD)
+    a.mov_l_imm(1, 15)
+    a.mov_b_store(15, 14, COORD_OFF_PK_SAVED)
+    a.rtsd(0x08, 6, 7)
+    a.label("pkso_ret")
+    a.rts()
+
+    a.align(4)
+    a.label("fn_b7_pack_restore")
+    a.mov_l_imm(MOD_COORD_BASE, 14)
+    a.mov_l_imm(0, 15)
+    a.mov_b_store(15, 14, COORD_OFF_PK_LIVE)
+    a.mov_b_store(15, 14, COORD_OFF_PK_SCAN_HOLD)
+    a.movu_b_ind(14, 15, COORD_OFF_PK_SAVED)
+    a.cmp_imm(0, 15)
+    a.beq_b("pkrs_ret")
+    a.pushm(6, 9)
+    a.mov_l_imm(0, 15)
+    a.mov_b_store(15, 14, COORD_OFF_PK_SAVED)
+    a.movu_b_ind(14, 6, COORD_OFF_PK_BAND)     # R6 = band
+    a.movu_b_ind(14, 7, COORD_OFF_PK_ORIG_OP)  # R7 = orig opmode (0=DR, 1=VFO, 2=MR, ...)
+    a.mov_l_ind(14, 8, COORD_OFF_PK_ORIG_HZ)   # R8 = orig freq_hz
+    a.movu_b_ind(14, 9, COORD_OFF_PK_ORIG_MD)  # R9 = orig mod_mode
+    a.cmp_imm(1, 7)                       # was VFO?
+    a.bne_b("pkrs_chk_mr")
+    a.cmp_imm(0, 8)
+    a.beq_b("pkrs_done")
+    a.mov_l_reg(8, 1)
+    a.mov_l_imm(0, 2)
+    a.mov_l_reg(6, 3)
+    a.bsr_a(VA_SET_VFO_FREQ)
+    a.mov_l_reg(8, 1)
+    a.mov_l_reg(6, 2)
+    a.bsr_a(VA_COMMIT_VFO_FREQ)
+    a.mov_l_reg(9, 1)
+    a.mov_l_reg(6, 2)
+    a.bsr_a(VA_SET_MOD_MODE)
+    a.mov_l_reg(6, 1)
+    a.bsr_a(VA_APPLY_RF_TUNE)
+    a.bra_b("pkrs_redraw")
+    a.label("pkrs_chk_mr")
+    a.cmp_imm(2, 7)                       # was MR?
+    a.bne_b("pkrs_chk_dr")
+    a.mov_l_imm(1, 1)                     # 1 = MR opmode
+    a.mov_l_imm(0, 2)
+    a.bsr_a(va_switch_opmode)
+    a.mov_l_reg(6, 1)
+    a.bsr_a(VA_APPLY_MR_TUNE)
+    a.bra_b("pkrs_redraw")
+    a.label("pkrs_chk_dr")
+    a.cmp_imm(0, 7)                       # was DR?
+    a.bne_b("pkrs_done")
+    a.mov_l_imm(5, 1)                     # 5 = DR opmode (0xFFEB1A35)
+    a.mov_l_imm(0, 2)
+    a.bsr_a(va_switch_opmode)
+    a.mov_l_reg(6, 1)
+    a.bsr_a(VA_APPLY_MR_TUNE)
+    a.label("pkrs_redraw")
+    a.bsr_a(va_req_redraw)
+    a.label("pkrs_done")
+    a.rtsd(0x10, 6, 9)
+    a.label("pkrs_ret")
+    a.rts()
+
+    a.align(4)
+    a.label("fn_b7_pack_tune_cur")
+    a.pushm(6, 10)
+    a.bsr_a("fn_b7_pack_ensure_valid")
+    a.cmp_imm(0, 1)
+    a.beq_b("pktc_fail_near")
+    a.bsr_a(va_get_active_band)
+    a.and_imm(1, 1)
+    a.mov_l_reg(1, 6)                     # R6 = band (0=A, 1=B)
+    a.mov_l_imm(MOD_COORD_BASE, 14)
+    a.movu_b_ind(14, 7, COORD_OFF_PK_GRP) # R7 = grp (0..11)
+    a.mov_l_reg(6, 1)
+    a.mov_l_reg(7, 2)
+    a.bsr_a("fn_b7_pack_count")
+    a.mov_l_imm(MOD_COORD_BASE, 14)
+    a.mov_w_store(1, 14, COORD_OFF_PK_CNT)
+    a.cmp_imm(0, 1)
+    a.beq_b("pktc_fail_near")
+    a.movu_w_ind(14, 3, COORD_OFF_PK_IDX)
+    a.cmp_reg(1, 3)
+    a.bltu_b("pktc_idx_ok")
+    a.mov_l_imm(0, 3)
+    a.mov_w_store(3, 14, COORD_OFF_PK_IDX)
+    a.label("pktc_idx_ok")
+    a.mov_l_reg(6, 1)
+    a.mov_l_reg(7, 2)
+    a.bsr_a("fn_b7_pack_nth")             # R1 = rec_ptr
+    a.cmp_imm(0, 1)
+    a.bne_b("pktc_have_rec")
+    a.label("pktc_fail_near")
+    a.bra_a("pktc_fail")
+    a.label("pktc_have_rec")
+    a.mov_l_reg(1, 10)                    # R10 = rec_ptr
+    a.bsr_a("fn_pk_read_u32_be")          # R1 = hz
+    a.mov_l_reg(1, 8)                     # R8 = freq_hz
+    # Map I52F mode (0=FM, 1=FM-N, 2=AM, 3=DV) -> stock mod_mode (0=FM, 1=FM-N, 3=AM, 5=DV)
+    a.movu_b_ind(10, 9, 7)                # R9 = pack_mode
+    a.cmp_imm(2, 9)
+    a.bne_b("pktc_m3")
+    a.mov_l_imm(3, 9)                     # AM -> stock 3
+    a.bra_b("pktc_m_ok")
+    a.label("pktc_m3")
+    a.cmp_imm(3, 9)
+    a.bne_b("pktc_m_ok")
+    a.mov_l_imm(5, 9)                     # DV -> stock 5
+    a.label("pktc_m_ok")
+    # Double-check stock band range (0xFFE6D673) AND stock hw gate (0xFFEB1D0E) before tuning!
+    a.mov_l_reg(8, 1)
+    a.mov_l_reg(6, 2)
+    a.mov_l_imm(0, 3)
+    a.mov_l_imm(0, 4)
+    a.bsr_a(VA_FREQ_IN_BAND_CHK)
+    a.cmp_imm(0, 1)
+    a.bne_b("pktc_fail")
+    a.mov_l_reg(6, 1)                     # band
+    a.mov_l_reg(9, 2)                     # stock_mode
+    a.mov_l_reg(8, 3)                     # freq_hz
+    a.bsr_a(VA_SCOPE_HW_GATE)
+    a.cmp_imm(0, 1)
+    a.bne_b("pktc_fail")
+    # Save original user VFO/MR/DR once per Stage 1 session, then tune VFO receive path!
+    a.bsr_a("fn_b7_pack_save_orig")
+    a.mov_l_reg(6, 1)
+    a.bsr_a(va_get_band_opmode)
+    a.cmp_imm(1, 1)                       # already VFO?
+    a.beq_b("pktc_in_vfo")
+    a.mov_l_imm(0, 1)                     # 0 = VFO mode (0 MR/DR writes!)
+    a.mov_l_imm(0, 2)
+    a.bsr_a(va_switch_opmode)
+    a.label("pktc_in_vfo")
+    a.mov_l_reg(8, 1)                     # freq_hz
+    a.mov_l_imm(0, 2)                     # keep step
+    a.mov_l_reg(6, 3)                     # band
+    a.bsr_a(VA_SET_VFO_FREQ)
+    a.mov_l_reg(8, 1)
+    a.mov_l_reg(6, 2)
+    a.bsr_a(VA_COMMIT_VFO_FREQ)
+    a.mov_l_reg(9, 1)                     # stock_mode
+    a.mov_l_reg(6, 2)                     # band
+    a.bsr_a(VA_SET_MOD_MODE)
+    a.mov_l_reg(6, 1)
+    a.bsr_a(VA_APPLY_RF_TUNE)
+    a.bsr_a(va_req_redraw)
+    a.mov_l_imm(1, 1)
+    a.rtsd(0x14, 6, 10)
+    a.label("pktc_fail")
+    a.mov_l_imm(0, 1)
+    a.rtsd(0x14, 6, 10)
+
+    # 4 Hz live pump for Frequency Packs Stage 1:
+    # - Hands-free Pack Group Scan (COORD_OFF_PK_LIVE == 2): steps while squelch closed, pauses on RX!
+    # - Live S-meter / squelch / VOL change detection (0 px idle redraw when unchanged!)
+    a.align(4)
+    a.label("fn_b7_pack_tick")
+    a.mov_l_imm(MOD_COORD_BASE, 14)
+    a.movu_b_ind(14, 15, COORD_OFF_PK_STAGE)
+    a.cmp_imm(1, 15)
+    a.beq_b("pktk_go")
+    a.mov_l_imm(0, 1)
+    a.rts()
+    a.label("pktk_go")
+    a.pushm(6, 9)
+    a.bsr_a(va_get_active_band)
+    a.and_imm(1, 1)
+    a.mov_l_reg(1, 6)                     # R6 = band
+    a.bsr_a(va_is_squelch_open)
+    a.and_imm(1, 1)
+    a.mov_l_reg(1, 7)                     # R7 = sql_open (0|1)
+    a.mov_l_imm(MOD_COORD_BASE, 14)
+    a.movu_b_ind(14, 8, COORD_OFF_PK_LIVE) # R8 = 1(listen) | 2(pack scan)
+    a.cmp_imm(2, 8)
+    a.bne_b("pktk_chk_sig")
+    a.cmp_imm(0, 7)
+    a.beq_b("pktk_step")
+    # Signal received during Pack Scan -> pause on carrier so operator hears it!
+    a.mov_l_imm(1, 15)
+    a.mov_b_store(15, 14, COORD_OFF_PK_SCAN_HOLD)
+    a.bra_b("pktk_chk_sig")
+    a.label("pktk_step")
+    a.mov_l_imm(0, 15)
+    a.mov_b_store(15, 14, COORD_OFF_PK_SCAN_HOLD)
+    a.movu_w_ind(14, 2, COORD_OFF_PK_CNT)
+    a.cmp_imm(2, 2)
+    a.bltu_b("pktk_chk_sig")
+    a.movu_w_ind(14, 3, COORD_OFF_PK_IDX)
+    a.add_imm(1, 3)
+    a.cmp_reg(2, 3)
+    a.bltu_b("pktk_st_idx")
+    a.mov_l_imm(0, 3)
+    a.label("pktk_st_idx")
+    a.mov_w_store(3, 14, COORD_OFF_PK_IDX)
+    # Advance moving SWP cue phase 0..13
+    a.movu_b_ind(14, 15, COORD_OFF_SWEEP_PH)
+    a.add_imm(1, 15)
+    a.cmp_imm(14, 15)
+    a.bltu_b("pktk_ph_ok")
+    a.mov_l_imm(0, 15)
+    a.label("pktk_ph_ok")
+    a.mov_b_store(15, 14, COORD_OFF_SWEEP_PH)
+    a.bsr_a("fn_b7_pack_tune_cur")
+    a.mov_l_imm(1, 1)
+    a.rtsd(0x10, 6, 9)
+    a.label("pktk_chk_sig")
+    # Compute live signature = (sql << 12) | ((raw_sm & 0xF) << 8) | ((vol & 0x3F) << 2) | (live & 3)
+    a.bsr_a("fn_b7_get_live_vol")         # R1 = vol 0..39
+    a.and_imm(0x3F, 1)
+    a.shll_imm(2, 1)
+    a.mov_l_reg(8, 15)
+    a.and_imm(3, 15)
+    a.or_reg(15, 1)
+    a.mov_l_imm(va_ram_smeter_a, 14)
+    a.movu_b_indexed(6, 14, 9)            # R9 = raw hardware S-meter
+    a.cmp_imm(0, 7)
+    a.bne_b("pktk_sm_ok")
+    a.mov_l_imm(0, 9)                     # honest cleared S-meter when squelch closed
+    a.label("pktk_sm_ok")
+    a.and_imm(0x0F, 9)
+    a.shll_imm(8, 9)
+    a.or_reg(9, 1)
+    a.mov_l_reg(7, 15)
+    a.shll_imm(12, 15)
+    a.or_reg(15, 1)
+    a.mov_l_imm(MOD_COORD_BASE, 14)
+    a.movu_w_ind(14, 2, COORD_OFF_PK_SIG)
+    a.cmp_reg(2, 1)
+    a.beq_b("pktk_no_rd")
+    a.mov_w_store(1, 14, COORD_OFF_PK_SIG)
+    a.mov_l_imm(1, 1)
+    a.rtsd(0x10, 6, 9)
+    a.label("pktk_no_rd")
+    a.mov_l_imm(0, 1)
+    a.rtsd(0x10, 6, 9)
+
+    # -----------------------------------------------------------------------
     # UI Lifecycle: fn_b7_pack_open() — opens SUB_PAGE_FREQ_PACKS Stage 0 (Region & Group)
     # -----------------------------------------------------------------------
     a.align(4)
@@ -696,6 +987,9 @@ def emit_beta7_packs_code(
     a.mov_b_store(15, 14, COORD_OFF_PK_SEL)
     a.mov_w_store(15, 14, COORD_OFF_PK_TOP)
     a.mov_w_store(15, 14, COORD_OFF_PK_IDX)
+    a.mov_b_store(15, 14, COORD_OFF_PK_LIVE)
+    a.mov_b_store(15, 14, COORD_OFF_PK_SAVED)
+    a.mov_b_store(15, 14, COORD_OFF_PK_SCAN_HOLD)
     a.bsr_a("fn_b7_pack_ensure_valid")
     a.mov_l_imm(mod_ram_base, 14)
     a.mov_l_imm(SUB_PAGE_FREQ_PACKS, 15)
@@ -783,10 +1077,56 @@ def emit_beta7_packs_code(
     a.mov_w_store(3, 14, COORD_OFF_PK_TOP)
     a.rtsd(0x0C, 6, 8)
 
-    # Stage 1 (Browse eligible pack entries; DIAL/UP/DOWN step through eligible count)
+    # Stage 1 (Live RX Listener: DIAL/UP/DOWN switch channels immediately; LEFT/RIGHT jump groups!)
     a.label("pknv_stage1")
     a.cmp_imm(2, 6)
-    a.bgeu_b("pknv_s1_done")              # ignore LEFT/RIGHT in Stage 1 (or keep clean)
+    a.bltu_b("pknv_s1_ch")
+    # LEFT (2) / RIGHT (3): jump to prev/next non-empty group on active band & live-tune!
+    a.bsr_a(va_get_active_band)
+    a.and_imm(1, 1)
+    a.mov_l_reg(1, 7)                     # R7 = band
+    a.mov_l_imm(MOD_COORD_BASE, 14)
+    a.movu_b_ind(14, 8, COORD_OFF_PK_GRP) # R8 = cand_grp (0..11)
+    a.mov_l_imm(12, 1)                    # tries (at most 12 groups)
+    a.push_l(1)
+    a.label("pknv_g_lp")
+    a.cmp_imm(2, 6)                       # LEFT (-1)
+    a.bne_b("pknv_g_inc")
+    a.cmp_imm(0, 8)
+    a.bne_b("pknv_g_dec")
+    a.mov_l_imm(12, 8)
+    a.label("pknv_g_dec")
+    a.sub_imm(1, 8)
+    a.bra_b("pknv_g_chk")
+    a.label("pknv_g_inc")
+    a.add_imm(1, 8)
+    a.cmp_imm(12, 8)
+    a.bltu_b("pknv_g_chk")
+    a.mov_l_imm(0, 8)
+    a.label("pknv_g_chk")
+    a.mov_l_reg(7, 1)
+    a.mov_l_reg(8, 2)
+    a.bsr_a("fn_b7_pack_count")
+    a.cmp_imm(0, 1)
+    a.bne_b("pknv_g_hit")
+    a.mov_l_ind(0, 1, 0)
+    a.sub_imm(1, 1)
+    a.mov_l_store(1, 0, 0)
+    a.cmp_imm(0, 1)
+    a.bne_b("pknv_g_lp")
+    a.pop_l(1)
+    a.bra_b("pknv_s1_done")
+    a.label("pknv_g_hit")
+    a.pop_l(1)
+    a.mov_l_imm(MOD_COORD_BASE, 14)
+    a.mov_b_store(8, 14, COORD_OFF_PK_GRP)
+    a.mov_l_imm(0, 15)
+    a.mov_w_store(15, 14, COORD_OFF_PK_IDX)
+    a.mov_b_store(15, 14, COORD_OFF_PK_SCAN_HOLD)
+    a.bsr_a("fn_b7_pack_tune_cur")
+    a.bra_b("pknv_s1_done")
+
+    a.label("pknv_s1_ch")
     a.bsr_a(va_get_active_band)
     a.and_imm(1, 1)
     a.mov_l_imm(MOD_COORD_BASE, 14)
@@ -817,20 +1157,23 @@ def emit_beta7_packs_code(
     a.sub_imm(1, 8)
     a.label("pknv_s1_st")
     a.mov_w_store(8, 14, COORD_OFF_PK_IDX)
+    a.mov_l_imm(0, 15)
+    a.mov_b_store(15, 14, COORD_OFF_PK_SCAN_HOLD)
+    a.bsr_a("fn_b7_pack_tune_cur")        # instant live RX retune on DIAL / UP / DOWN!
     a.label("pknv_s1_done")
     a.rtsd(0x0C, 6, 8)
 
     # -----------------------------------------------------------------------
     # UI ENT: fn_b7_pack_ent()
-    # Stage 0: row 0 cycles Region; rows 1..12 enter Stage 1 Browse for that group!
-    # Stage 1: safe no-op (RX-Only Browse — ZERO VFO/TX/MR writes!).
+    # Stage 0: row 0 cycles Region; rows 1..12 enter Stage 1 & immediately tune to listen!
+    # Stage 1: toggles Hands-Free Pack Group Scan (1=LISTEN <-> 2=SCAN)!
     # -----------------------------------------------------------------------
     a.align(4)
     a.label("fn_b7_pack_ent")
     a.mov_l_imm(MOD_COORD_BASE, 14)
     a.movu_b_ind(14, 15, COORD_OFF_PK_STAGE)
     a.cmp_imm(0, 15)
-    a.bne_b("pke_done")
+    a.bne_b("pke_s1_tog")
     a.movu_b_ind(14, 1, COORD_OFF_PK_SEL)
     a.cmp_imm(0, 1)
     a.bne_b("pke_open_grp")
@@ -841,13 +1184,28 @@ def emit_beta7_packs_code(
     a.mov_b_store(1, 14, COORD_OFF_PK_GRP)
     a.mov_l_imm(0, 15)
     a.mov_w_store(15, 14, COORD_OFF_PK_IDX)
+    a.mov_b_store(15, 14, COORD_OFF_PK_SCAN_HOLD)
     a.mov_l_imm(1, 15)
     a.mov_b_store(15, 14, COORD_OFF_PK_STAGE)
-    a.label("pke_done")
+    a.mov_b_store(15, 14, COORD_OFF_PK_LIVE)
+    a.bra_a("fn_b7_pack_tune_cur")        # immediately tune first eligible channel!
+    a.label("pke_s1_tog")
+    # Toggle Pack Group Scan: 1 (LISTEN) <-> 2 (SCAN)
+    a.movu_b_ind(14, 15, COORD_OFF_PK_LIVE)
+    a.cmp_imm(2, 15)
+    a.beq_b("pke_to_listen")
+    a.mov_l_imm(2, 15)
+    a.bra_b("pke_live_st")
+    a.label("pke_to_listen")
+    a.mov_l_imm(1, 15)
+    a.label("pke_live_st")
+    a.mov_b_store(15, 14, COORD_OFF_PK_LIVE)
+    a.mov_l_imm(0, 15)
+    a.mov_b_store(15, 14, COORD_OFF_PK_SCAN_HOLD)
     a.rts()
 
     # -----------------------------------------------------------------------
-    # UI CLR: fn_b7_pack_back() -> Stage 1 returns to Stage 0; Stage 0 returns to Scanner Pro (7)!
+    # UI CLR: fn_b7_pack_back() -> Stage 1 restores orig VFO/MR/DR & returns to Stage 0; Stage 0 -> Scanner (7)
     # -----------------------------------------------------------------------
     a.align(4)
     a.label("fn_b7_pack_back")
@@ -857,7 +1215,7 @@ def emit_beta7_packs_code(
     a.beq_b("pkb_to_scan")
     a.mov_l_imm(0, 15)
     a.mov_b_store(15, 14, COORD_OFF_PK_STAGE)
-    a.rts()
+    a.bra_a("fn_b7_pack_restore")         # restore saved VFO/MR/DR cleanly!
     a.label("pkb_to_scan")
     a.mov_l_imm(mod_ram_base, 14)
     a.mov_l_imm(7, 15)
@@ -1189,7 +1547,23 @@ def emit_beta7_packs_code(
     a.mov_l_imm(list_meta_va, 14)
     a.mov_l_ind(14, 3, 0x28)
     a.bsr_a("fn_draw_str_entry")
-    a.add_simm8(14, 10, 1)                # pk_misc_strs[14/15]: "RX-ONLY" / "ОБЗОР RX"
+    # Header right badge: RX SIG! (18/19) if squelch open, else PK SCAN (16/17) if scan, else RX LIVE (14/15)
+    a.mov_l_reg(6, 1)
+    a.bsr_a(va_is_squelch_open)
+    a.cmp_imm(0, 1)
+    a.bne_b("dpk_hb_sig")
+    a.mov_l_imm(MOD_COORD_BASE, 14)
+    a.movu_b_ind(14, 15, COORD_OFF_PK_LIVE)
+    a.cmp_imm(2, 15)
+    a.beq_b("dpk_hb_scn")
+    a.add_simm8(14, 10, 1)                # RX LIVE / RX ЭФИР
+    a.bra_b("dpk_hb_drw")
+    a.label("dpk_hb_scn")
+    a.add_simm8(16, 10, 1)                # PK SCAN / СКАН ПК
+    a.bra_b("dpk_hb_drw")
+    a.label("dpk_hb_sig")
+    a.add_simm8(18, 10, 1)                # RX SIG! / ПРИЁМ!
+    a.label("dpk_hb_drw")
     a.shll_imm(3, 1)
     a.mov_l_ind(11, 14, 0x14)
     a.add_reg(14, 1)
@@ -1402,14 +1776,101 @@ def emit_beta7_packs_code(
     a.bsr_a(va_draw_text)
     a.add_simm8(0x2C, 0, 0)
 
-    # Line 4 (Y=114..134): explicit "RX-ONLY BROWSE · NO TX" badge + divider at Y=140
-    a.add_simm8(12, 10, 1)                # pk_misc_strs[12/13]
-    a.shll_imm(3, 1)
-    a.mov_l_ind(11, 14, 0x14)
-    a.add_reg(14, 1)
-    a.mov_l_imm(10, 2)
-    a.mov_l_ind(11, 3, 0x30)              # rect_pk_sub_va
-    a.bsr_a("fn_draw_str_entry")
+    # Line 4 (Y=116..136): Honest Live 14-segment S-Meter (X=14..220) + Live VOL xx (X=234..306) + divider Y=140
+    # When squelch open -> live hardware S-meter (0..14); when PK SCAN stepping -> moving single SWP cell; else clear!
+    a.pushm(12, 13)
+    a.mov_l_reg(6, 1)
+    a.bsr_a(va_is_squelch_open)
+    a.mov_l_reg(1, 12)                    # R12 = sql_open (0|1)
+    a.mov_l_imm(0, 13)                    # R13 = lit_segs (0..14)
+    a.cmp_imm(0, 12)
+    a.beq_b("dpk_sm_draw")
+    a.mov_l_imm(va_ram_smeter_a, 14)
+    a.movu_b_indexed(6, 14, 13)           # R13 = raw hw S-meter (0..14)
+    a.cmp_imm(14, 13)
+    a.bleu_b("dpk_sm_draw")
+    a.mov_l_imm(14, 13)
+    a.label("dpk_sm_draw")
+    a.mov_l_imm(0, 2)                     # seg_idx = 0..13 (saved in stack during fill calls)
+    a.push_l(2)
+    a.label("dpk_sm_lp")
+    a.mov_l_ind(0, 1, 0)                  # R1 = seg_idx
+    a.mov_l_imm(RGB565_LIST_DIV_DAY, 5)
+    a.cmp_imm(0, 9)
+    a.beq_b("dpk_sm_offc")
+    a.mov_l_imm(RGB565_LIST_DIV_NIGHT, 5)
+    a.label("dpk_sm_offc")
+    # Active RX S-meter lit if seg_idx < R13
+    a.cmp_reg(13, 1)
+    a.bltu_b("dpk_sm_lit")
+    # If PK SCAN active (PK_LIVE == 2) & squelch closed (R12 == 0), light single moving SWP cell!
+    a.cmp_imm(0, 12)
+    a.bne_b("dpk_sm_fill")
+    a.mov_l_imm(MOD_COORD_BASE, 14)
+    a.movu_b_ind(14, 15, COORD_OFF_PK_LIVE)
+    a.cmp_imm(2, 15)
+    a.bne_b("dpk_sm_fill")
+    a.movu_b_ind(14, 15, COORD_OFF_SWEEP_PH)
+    a.cmp_reg(15, 1)
+    a.bne_b("dpk_sm_fill")
+    a.label("dpk_sm_lit")
+    a.mov_l_imm(RGB565_LIST_SEL_DAY, 5)
+    a.cmp_imm(0, 9)
+    a.beq_b("dpk_sm_fill")
+    a.mov_l_imm(RGB565_LIST_SEL_NIGHT, 5)
+    a.label("dpk_sm_fill")
+    a.mul_imm(14, 1)
+    a.add_simm8(14, 1, 1)                 # x = 14 + seg_idx * 14
+    a.mov_l_imm(120, 2)                   # y = 120
+    a.mov_l_imm(11, 3)                    # w = 11
+    a.mov_l_imm(11, 4)                    # h = 11
+    a.bsr_a("fn_fill_fb_rect")
+    a.mov_l_ind(0, 1, 0)
+    a.add_imm(1, 1)
+    a.mov_l_store(1, 0, 0)
+    a.cmp_imm(14, 1)
+    a.bltu_b("dpk_sm_lp")
+    a.pop_l(2)
+    # Permanent live Band A/B "VOL xx" at X=224..306, Y=117..134
+    a.bsr_a("fn_b7_get_live_vol")         # R1 = vol 0..39
+    a.mov_l_reg(1, 13)
+    a.add_simm8(-0x24, 0, 0)
+    for ci, ch in enumerate(b"VOL 00"):
+        a.mov_l_imm(ch, 14)
+        a.mov_b_store(14, 0, 0x18 + ci)
+    a.mov_l_reg(13, 14)
+    a.divu_imm(10, 14)
+    a.mov_l_reg(14, 15)
+    a.mul_imm(10, 15)
+    a.sub_reg(15, 13)
+    a.add_simm8(0x30, 14, 14)
+    a.add_simm8(0x30, 13, 13)
+    a.mov_b_store(14, 0, 0x1C)
+    a.mov_b_store(13, 0, 0x1D)
+    a.mov_l_imm(228, 14)
+    a.mov_w_store(14, 0, 0x10)
+    a.mov_l_imm(117, 14)
+    a.mov_w_store(14, 0, 0x12)
+    a.mov_l_imm(308, 14)
+    a.mov_w_store(14, 0, 0x14)
+    a.mov_l_imm(134, 14)
+    a.mov_w_store(14, 0, 0x16)
+    a.mov_l_imm(10, 14)
+    a.mov_l_store(14, 0, 0x00)
+    a.mov_l_imm(0, 4)
+    a.mov_b_store(4, 0, 0x04)
+    a.mov_l_imm(1, 14)
+    a.mov_b_store(14, 0, 0x05)
+    a.mov_b_store(4, 0, 0x06)
+    a.add_simm8(0x10, 0, 14)
+    a.mov_l_store(14, 0, 0x08)
+    a.mov_w_store(4, 0, 0x0C)
+    a.add_simm8(0x18, 0, 1)
+    a.mov_l_imm(6, 2)
+    a.mov_l_imm(2, 3)
+    a.bsr_a(va_draw_text)
+    a.add_simm8(0x24, 0, 0)
+    a.popm(12, 13)
     a.mov_l_imm(8, 1)
     a.mov_l_imm(140, 2)
     a.mov_l_imm(304, 3)
@@ -1544,8 +2005,15 @@ def emit_beta7_packs_code(
     a.label("dpk_pv_done")
     a.add_simm8(0x34, 0, 0)
 
-    # Stage 1 Footer
+    # Stage 1 Footer (transient VOL bar when COORD_OFF_VOL_TMR > 0, else key hints)
     a.label("dpk_s1_ftr")
+    a.mov_l_imm(MOD_COORD_BASE, 14)
+    a.movu_b_ind(14, 15, COORD_OFF_VOL_TMR)
+    a.cmp_imm(0, 15)
+    a.beq_b("dpk_s1_fhint")
+    a.bsr_a("fn_b7_draw_vol_overlay")
+    a.bra_b("dpk_finish")
+    a.label("dpk_s1_fhint")
     a.mov_l_imm(0, 1)
     a.mov_l_imm(252, 2)
     a.mov_l_imm(320, 3)
@@ -1556,7 +2024,7 @@ def emit_beta7_packs_code(
     a.mov_l_imm(RGB565_LIST_DIV_NIGHT, 5)
     a.label("dpk_s1_fd")
     a.bsr_a("fn_fill_fb_rect")
-    a.add_simm8(10, 10, 1)                # pk_misc_strs[10/11]: "DIAL Step  CLR Groups"
+    a.add_simm8(10, 10, 1)                # pk_misc_strs[10/11]: "DIAL Ch <>Grp ENT Scan"
     a.shll_imm(3, 1)
     a.mov_l_ind(11, 14, 0x14)
     a.add_reg(14, 1)

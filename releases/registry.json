@@ -5,7 +5,7 @@
     "ID-52A",
     "ID-52E"
   ],
-  "current_release": "beta-7.2",
+  "current_release": "beta-8",
   "official_sources": {
     "1.26": {
       "dat_name": "52E126.dat",
@@ -26,6 +26,26 @@
   },
   "releases": [
     {
+      "id": "beta-8",
+      "label": "beta 8",
+      "base_release": "1.27",
+      "profile": "current",
+      "native_beta4": true,
+      "bank0_version": "1.94",
+      "bank1_version": "3.45",
+      "dat_filename": "52E12780.dat",
+      "patch_filename": "id52mod-beta8-1.27.id52patch",
+      "safe_mode_key": "SQL",
+      "hardware_status": "pending_hardware_test",
+      "modifications": [
+        "Frequency Packs Live RX Listening, Fast Channel/Group Switching & Hands-Free Pack Scan (#62 -> Beta 8, Subpage 13): upgrades embedded I52F v1 RU+RU-MOW+RU-MOS catalog (154 unique records, 2,855 B .rodata, runtime IEEE CRC-32 validation) to immediate live VFO receive tuning via stock APIs (0xFFE98B90 + 0xFFE98E98 + 0xFFEB31A6 + 0xFFF05D74, gated by stock 0xFFE6D673 & 0xFFEB1D0E Band B AM/WFM checks), 1-detent DIAL/UP/DOWN channel surfing, LEFT/RIGHT instant group jumping, [ENT] Hands-Free Pack Group Scan (auto-stepping at 4 Hz when squelch closed, auto-pausing on RX with live 14-seg S-meter & VOL xx), clean original (opmode, freq_hz, mod_mode) restore on [CLR]/[MENU], zero writes to user MR/DR/Group Link/settings, and 100% untouched stock RF/TX/PTT limits",
+        "Beta 8 (#68) UX-10 Dual-VFO Monitor Layout (Scanner Pro Row 11, Subpage 14): live Band A & Band B cards showing MAIN/SUB rail, opmode, modulation, live frequencies, 14-segment S-meters + Peak Hold markers, session RX Hits, latest SC-02 RF Log hit, live VOL xx, [ENT] Peak Hold reset, and 4 Hz 0-px idle signature refresh",
+        "Beta 8 (#68) UX-11 Read-Only RX Diagnostics (Scanner Pro Row 12, Subpage 15): verified live read-only status across MAIN band/opmode/VOL, Band A/B squelch & scan/Hold state, Band/Memory Scope & sweep lock, stock GPS Select (0x0003D69A) + live satellite fix flag (0x0004EEE6: OFF/MANUAL/SEARCH/FIXED), SD card & voice recording status, and factory-calibrated battery voltage",
+        "Beta 8 (#68 / #64) Host Order-Preserving Repeater List CSV Import & Merge (src/id52mod/repeater_merge.py + tools/id52_companion.py repeater-merge): strict UTF-8/CP932 decoding, normalized (callsign, freq, mode) + group disambiguation, preserves user ordering/SKIP/gateway callsigns, enforces 2,500-entry/50-group stock bounds without silent truncation, and guarantees deterministic idempotent output",
+        "Resource fit: .text inside existing 32 KiB slot (0x1A0000..0x1A7FFF), >128 KiB free Flash, 5,120 B static SRAM used / 64,512 B (63.0 KiB) free (0 new SRAM bytes, 0 B heap), <=88 B worst-case stack (<=128 B ceiling), and 100% Boot [SQL] Safe Mode bypass across all 46 hooks"
+      ]
+    },
+    {
       "id": "beta-7.2",
       "label": "beta 7.2",
       "base_release": "1.27",
@@ -36,7 +56,7 @@
       "dat_filename": "52E12772.dat",
       "patch_filename": "id52mod-beta7.2-1.27.id52patch",
       "safe_mode_key": "SQL",
-      "hardware_status": "pending_hardware_test",
+      "hardware_status": "hardware_verified",
       "modifications": [
         "Ghidra-verified physical VOL & DIAL end-to-end fix (Hooks #45 & #46): replaces stale display-snapshot byte 0x00FF895F with real live Band A/B volume getter 0xFFE8BBA2 (-> 0xFFE9987A / 0x0003D727..8 speaker & 0x0003D72A..B BT/headset), hooks physical VOL knob completion at 0xFFEB33AC (Hook #45) to arm transient VOL bar + immediate Screen 0x001 repaint, and hooks stock main UI loop 0xFFE8A510 (Hook #46) driven by hardware timer byte [0x0004BA19] (0xFFEA5092 ISR) as the single unified ~4 Hz timebase for VOL expiry, live Scanner Pro refresh, moving SWP cue, and RF Log duration ticks across all screens",
         "Dual-band (A & B) DIAL & Operator UX alignment (docs/operator-ux.md P0.1/P0.2/P1 & design/ui-concepts/operator.html): Band B MR DIAL stepping now filters out A-only AM/WFM channels via fn_b7_mr_ch_ok; Scanner Pro separates active moving SWP cue from honest live RX S-meter (zero synthetic meter animation) and keeps permanent Band A/B VOL readout; RF Log replaces ambiguous REC label with localized NEW/TOP (EN) & НОВ/ТОП (RU) preserving cursor across sort toggles",

@@ -1,25 +1,25 @@
 # ID52Mod Resource Budget — Flash, SRAM, Stack & Redraw Cost (Official 1.27)
 
-> **Scope:** Dedicated hardware resource accounting for original **Icom ID-52A / ID-52E (`1.27`)** native RXv2 builds (Beta 7.2, Bank `1.93`/`3.44`). Every figure below is computed deterministically during `build_beta4_native_overlay()` and enforced by automated ceiling checks in `src/id52mod/native_rx.py` and `tests/test_native_beta4.py`.
+> **Scope:** Dedicated hardware resource accounting for original **Icom ID-52A / ID-52E (`1.27`)** native RXv2 builds (Beta 8.0, Bank `1.94`/`3.45`). Every figure below is computed deterministically during `build_beta4_native_overlay()` and enforced by automated ceiling checks in `src/id52mod/native_rx.py` and `tests/test_native_beta4.py`.
 
 ---
 
 ## 1. Internal Main CPU Flash (`component1.bin`, `0xFFE00000`–`0xFFFFFFFF`, 2 MiB)
 
-| Region | Address Range | Capacity | Beta 5 Final (`1.89`/`3.40`) | Beta 7.1 (`1.92`/`3.43`) | Beta 7.2 (`1.93`/`3.44`) | Delta / Free Slack |
+| Region | Address Range | Capacity | Beta 5 Final (`1.89`/`3.40`) | Beta 7.2 (`1.93`/`3.44`) | Beta 8.0 (`1.94`/`3.45`) | Delta / Free Slack |
 |---|---|---:|---:|---:|---:|---:|
-| Stock firmware code & data | `0xFFE00000`–`0xFFF8FFFF` | 1,638,400 B | 30 hook sites / data ptrs | 44 hooks + 21 `MOV.L` | **46 hooks + 21 `MOV.L`** | Stock footprint unchanged |
+| Stock firmware code & data | `0xFFE00000`–`0xFFF8FFFF` | 1,638,400 B | 30 hook sites / data ptrs | 46 hooks + 21 `MOV.L` | **46 hooks + 21 `MOV.L`** | 0 new hooks |
 | Relocated Russian string pool | `0xFFF90000`–`0xFFF9FFFF` | 65,536 B | ~31 KiB | ~31 KiB | ~31 KiB | ~34 KiB free |
-| **Native `.text` (RXv2 BE code)** | `0xFFFA0000`–`0xFFFA7FFF` | **32,768 B** (32 KiB slot) | 6,956 B (16 KiB slot) | 21,100 B | **24,520 B** | **8,248 B free** inside `.text` slot |
-| **Native `.rodata` (RLE assets + UI tables + I52F)** | `0xFFFA8000`–`0xFFFCD63B` | shares 320 KiB window | 316,152 B | 148,140 B | **153,148 B** | **-163,004 B vs Beta 5** |
+| **Native `.text` (RXv2 BE code)** | `0xFFFA0000`–`0xFFFA7FFF` | **32,768 B** (32 KiB slot) | 6,956 B (16 KiB slot) | 24,520 B | **29,448 B** | **3,320 B free** inside `.text` slot |
+| **Native `.rodata` (RLE assets + UI tables + I52F)** | `0xFFFA8000`–`0xFFFCD897` | shares 320 KiB window | 316,152 B | 153,148 B | **153,752 B** | **-162,400 B vs Beta 5** |
 | — Static full-screen module `page_rles` | *(eliminated in Beta 6)* | — | ~117,000 B | 0 B | **0 B** | Procedural Font 3 |
 | — Custom Main Menu Grid tiles (11..13) | `.rodata` | — | 87,344 B (1 raw tile) | 24,034 B (3 Nibble-RLE4) | **24,034 B** (3 Nibble-RLE4) | Unchanged |
 | — Scrollable List icons (13 MM + 8 ID52Mod) | `.rodata` | — | 38,262 B | 41,432 B | **41,432 B** | 16-color PackBits-16 RLE |
 | — FM Radio retro artwork (Day + Night) | `.rodata` | — | ~66,000 B | 66,286 B | **66,286 B** | Light ivory Day + Dark Night |
 | — Share Picture RX zero-fill buffer (`#63b`) | `.rodata` | — | 0 B | 8,192 B | **8,192 B** | 16× fewer FATFS `f_write` calls |
-| — Frequency Packs `I52F v1` RU+MOW+MOS (`0xFFFCC4FC`) | `.rodata` | — | 0 B | 0 B | **2,855 B** (154 records) | Read-only RX catalog + CRC-32 |
-| **Total Native Window (`0x1A0000`–`0x1EFFFF`)** | `0xFFFA0000`–`0xFFFEFFFF` | **327,680 B (320 KiB)** | 325,368 B (99.3%) | 180,908 B (55.2%) | **185,916 B (56.7%)** | **141,764 B (138.4 KiB) FREE** |
-| **Flash Reclaimed vs Beta 5 Final** | — | — | — | +144,460 B (+141.1 KiB) | **+139,452 B (+136.2 KiB)** | — |
+| — Frequency Packs `I52F v1` RU+MOW+MOS (`0xFFFCC560`) | `.rodata` | — | 0 B | 2,855 B | **2,855 B** (154 records) | Live RX listener + Pack Scan |
+| **Total Native Window (`0x1A0000`–`0x1EFFFF`)** | `0xFFFA0000`–`0xFFFEFFFF` | **327,680 B (320 KiB)** | 325,368 B (99.3%) | 185,916 B (56.7%) | **186,520 B (56.9%)** | **141,160 B (137.9 KiB) FREE** |
+| **Flash Reclaimed vs Beta 5 Final** | — | — | — | +139,452 B (+136.2 KiB) | **+138,848 B (+135.6 KiB)** | — |
 | Untouched safety buffer above native limit | `0xFFFF0000`–`0xFFFFDFFF` | 57,344 B (56 KiB) | 100% `0xFF` | 100% `0xFF` | **100% `0xFF`** | Never written |
 | **Resident Boot Block (FORBIDDEN)** | `0xFFFFE000`–`0xFFFFFFFF` | 8,192 B (8 KiB) | 100% stock | 100% stock | **100% stock** | Hard byte-exact safety abort |
 
@@ -78,8 +78,11 @@ Every native hook uses strictly bounded static stack frames (no recursion, no va
 | `fn_scope_edge_force` (`0xFFF0B6B8`, Hook #44) | 0 (tail `BRA.A`) | **0 B** | Forces Center-mode edge labels (`MGG-CC`/`DR XXX`/`---`) when Memory Scope active; 100% stock in VFO/Safe Mode |
 | `fn_phys_vol_hook` (`0xFFEB33AC`, Hook #45) | `R6..R7` + leaf call | **16 B** | Arms transient VOL overlay via live `0xFFE8BBA2` & repaints Screen `0x001` on physical VOL knob turns; 100% Safe Mode bypass |
 | `fn_ui_pump_tick` (`0xFFE8A510`, Hook #46) | `R6..R7` + leaf call | **16 B** | Unified ~4 Hz timebase from `[0x0004BA19]` (sole `MOD_OFF_SCAN_TICK` writer, VOL expiry, `SWP` cue, live refresh); 100% Safe Mode bypass |
-| `fn_b7_pack_validate` | `R6..R13` + CRC loop | **36 B** | Runtime `I52F v1` header/size/IEEE CRC-32 (`0xEDB88320`)/record bounds validator |
-| `fn_draw_freq_packs` (Subpage 13) | `R6..R12` + `0x34` B local | **80 B** | Read-only Frequency Packs Stage 0 (Region/Group) & Stage 1 (`RX-ONLY BROWSE - NO TX`) renderer |
+| `fn_b7_pack_validate` / `tune_cur` / `tick` | `R6..R13` + CRC / VFO tune | **36 B** | Runtime `I52F v1` CRC-32 validator, stock VFO live RX tune, 4 Hz Pack Group Scan pump |
+| `fn_draw_freq_packs` (Subpage 13) | `R6..R12` + `0x34` B local | **80 B** | Frequency Packs Stage 0 (Region/Group) & Stage 1 (Live RX listener + 14-seg S-meter + Pack Scan) |
+| `fn_b8_live_tick` | `R6..R7` | **16 B** | 4 Hz live signature check for UX-10 Monitor & UX-11 RX Diagnostics (`0 px` idle redraw) |
+| `fn_draw_monitor` (Subpage 14) | `R6..R13` + `0x34` B local | **80 B** | UX-10 Dual-VFO Monitor (Band A & B cards, 14-seg S-meter + Peak Hold, RF Log summary) |
+| `fn_draw_rx_diag` (Subpage 15) | `R6..R12` + `0x30` B local | **72 B** | UX-11 Read-Only RX Diagnostics (MAIN/SQL/Scan/Scope/GPS fix/SD/REC/Battery) |
 
 ---
 
