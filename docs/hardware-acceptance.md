@@ -157,31 +157,41 @@ Confirm zero regression on untouched subsystems (components 2 & 3 and all RF/DSP
    - Press `MENU` and confirm **only the 10 stock items** appear (no 11th `ID52Mod` tile) AND FM Radio shows the **stock** FM Radio UI — proving 100% bypass to stock code and guaranteed access to `SET -> SD Card -> Firmware Update`.
    - Power cycle normally (without `[SQL]`) and confirm Normal Mode returns immediately.
 
-### Phase G — Beta 7 Hardware Acceptance & Receive-Only Scan Benchmark (`52E12770.dat`, Bank `1.92`/`3.43`)
-*Reference baseline: Beta 6.5 (`52E12765.dat`, SHA-256 `3fc8a555c019ed6200de1aaafd9f13ede18cfd96619d37a0a2eed8ad646e8793`). Build Beta 7 via `python3 tools/id52_release.py build work/input/52E127.dat --release-id beta-7 --font work/assets/Inter-SemiBold.otf --out work/release_b7 --prev-beta-dat work/release_b65/52E12765.dat --accept-hardware-risk`.*
+### Phase G — Beta 7.1 Hardware Acceptance & Receive-Only Scan Benchmark (`52E12770.dat`, Bank `1.92`/`3.43`, 44 Hooks)
 
-1. **Direct upgrade & Safe Mode check:** Flash `52E12770.dat` over Beta 6.5 (or stock `1.27`), confirm splash banner reads `1.27 mod by grayhex beta 7`, verify `[SQL]` Safe Mode still bypasses all 42 hooks cleanly back to pure stock 10-item Main Menu and stock Band Scope.
-2. **Unified Sweep Coordinator & Zero False RF Log Entries:**
+**Open field report · Beta 7.1.** The owner experienced missing VOL feedback, an apparently inactive main dial and confusing layout on this version. Record the installed hash before comparing against the follow-up. The filename and markers also match Beta 7. Use the [Neon 4 input trace and scenario matrix](operator-ux.md). Keep the 7.1 and follow-up results on separate rows.
+
+| Build SHA / model / band / entry | Control and starting state | Stock value before → after | First visible change / ms | Overlay expiry / focus | Pass or evidence |
+|---|---|---|---|---|---|
+| 7.1 / hash pending | Scanner DIAL and VOL | Unknown | Feedback missing per owner | Unknown | Open |
+| Follow-up / pending | Ready, Run, RX, Hold | | | | |
+
+*Reference baseline: Beta 6.5 (`52E12765.dat`, SHA-256 `3fc8a555c019ed6200de1aaafd9f13ede18cfd96619d37a0a2eed8ad646e8793`). Build Beta 7.1 via `python3 tools/id52_release.py build work/input/52E127.dat --release-id beta-7 --font work/assets/Inter-SemiBold.otf --out work/release_b7 --prev-beta-dat work/release_b65/52E12765.dat --accept-hardware-risk`.*
+
+1. **Direct upgrade & Safe Mode check:** Flash `52E12770.dat` over Beta 6.5 (or stock `1.27`), confirm splash banner reads `1.27 mod by grayhex beta 7`, verify `[SQL]` Safe Mode bypasses all **44 hooks** cleanly back to pure stock 10-item Main Menu, stock `[QUICK]`, and stock Band Scope.
+2. **Main Menu & `[QUICK]` GPS-OFF Filtering:**
+   - Confirm `Scanner (11)` and `RF Log (12)` remain top-level Main Menu apps (`13 = ID52Mod`), and **`[QUICK]` no longer contains duplicate Scanner/RF Log entries** (keeps `Quick Save` top + `Theme Switch` bottom).
+   - Set `SET -> GPS -> GPS Set -> GPS Select` to **`OFF`**: open `[QUICK]` in both VFO/MR and DR modes and confirm GPS-only items (`GPS Position`, `GPS Information`, `<<GPS Logger Only>>`) are hidden, cursor never drifts, and items after them still execute accurately.
+   - Switch `GPS Select` to **`Internal GPS`** (even before first satellite lock) and **`Manual`**: confirm all GPS items immediately reappear in `[QUICK]`.
+3. **Scanner Pro Everyday Workflow, Main Dial, Volume Overlay & Honest S-Meter:**
+   - Open `Scanner (11)` in Ready state: confirm **zero** `"ОЖИДАНИЕ"`/`"IDLE"` banner and **zero** `"S:xx PK:xx"` text; top-right pill shows active source (`VFO ALL` / `MR ALL`), S-meter bar is cleanly cleared (`0`), and 5 visible daily actions show a crisp right-edge scrollbar + `1/10 v` counter.
+   - **Dial in Ready state:** in VFO, turn Main Dial CW/CCW and verify start frequency tunes by stock step (respecting active band edge in `VFO BND` and wrapping inside `Pxx` bounds in `PRG Pxx`); in MR, turn Main Dial CW/CCW and verify start channel steps through programmed channels showing the real 16-char MR channel name (`MGG-CC <Name>`) before launching scan.
+   - **Follow-up navigation:** from the first row in Ready use Right to edit VFO frequency or browse MR. Check the first detent in both directions, Cancel without retune, group 99 ↔ 00, RF Log return and normal stock menu operation. Check 6.25, 8.33 and 12.5 kHz labels where supported.
+   - **Volume:** check persistent VOL against the stock display at 00, 01, 18 and 39 on A and B. Change volume without pressing another key. Check that the bar appears, expires, and restores hints and focus. Measure expiry in seconds, since the current timeout is expressed in status ticks.
+   - **Active scan → Signal → Hold → Skip/Save → Resume:** launch scan (`Start Scan`), verify S-meter stays cleared (`0`) while stepping and Dial flips scan direction UP/DOWN without changing source; when a signal opens squelch, verify live S-meter animates and RF Log increments; press `Hold Signal` and confirm Dial is locked, user Pause/Resume timers (`SET -> Scan`) are untouched, and `Save Ch (0xD3)` returns directly to `Resume Scan`.
+4. **Unified Sweep Coordinator & RF Log After Stopping Scope:**
    - Open `RF Log (12)` and clear/note current entry count.
-   - Run **VFO Band Scope** (Continuous sweep) for 30 seconds across active VHF/UHF frequencies, then run **MR/DR Memory Scope** for 30 seconds.
-   - Return to `RF Log (12)` and confirm **0 false sweep-generated entries** were logged during active sweeps, while opening squelch on a real held signal still logs normally.
-3. **SC-06 + #62 MR/DR Memory Scope & Waterfall (both themes, EN & RU):**
-   - Verify `ID52Mod -> S-Meter Pro -> Memory Scope MR/DR` defaults to `ON` (and toggling `OFF` restores stock VFO-only scope behavior immediately).
-   - Switch Band A to **MR** (with programmed channels) and press `[SCOPE]`: confirm 31-bin (Dual Watch) and 41-bin (Single Band) centered channel spectrum, shared waterfall scrolling, edge labels showing **`MGG-CC`** (not MHz), and turning the main dial pans bars + waterfall 1:1 with the active channel staying centered.
-   - Switch to **DR** repeater mode and press `[SCOPE]`: confirm repeater channels populate the scope with **`DR XXX`** edge labels and empty slots show **`---`**.
+   - Run **VFO Band Scope** and **MR/DR Memory Scope** Continuous sweep for 30 s: confirm **0 false sweep-generated entries** during active sweeping.
+   - **Stop** Continuous Scope (leaving scope screen open in stopped continuous mode `0x3D738 == 2`) and receive a real signal: confirm the real signal **IS logged** in `RF Log (12)`.
+5. **SC-06 + #62 MR/DR Memory Scope & Waterfall (Center & Fixed modes, both themes, EN & RU):**
+   - Switch Band A to **MR** (with programmed channels) and press `[SCOPE]`: confirm 31-bin (Dual Watch) and 41-bin (Single Band) centered channel spectrum, shared waterfall scrolling, **`MGG-CC`** edge labels in **both Center and Fixed** modes, and turning the main dial **both UP and DOWN** shifts bars AND waterfall history synchronously in the correct direction with the active channel staying centered.
+   - Switch to **DR** repeater mode and press `[SCOPE]`: confirm **real neighbor DR repeaters** populate left and right of center with **`DR XXX`** / **`---`** edge labels and bidirectional waterfall panning.
+   - Switch sources (MR -> VFO or DR -> MR) and toggle `ID52Mod -> Scope & UI -> Memory Scope MR/DR` OFF->ON: confirm stale waterfall history resets cleanly.
    - **Hardware boundary check:** Confirm WFM (`mode == 2`) and **Band B AM / Airband** (`band == 1 && mode in {3, 4}`) channels are cleanly skipped without hang or audio glitch (`0xFFEB1D0E` gate).
-4. **SC-03 Smart Scan Quick Groups & Temp Avoid Cancel:**
-   - Open `Scanner (11)`: on Row 1 (`Range`), press `[LEFT]` to cycle Quick Group presets (`All` / `Grp Link 1..3` / `Favorites`) and verify scan launches cleanly.
-   - Trigger `Temp Skip` during an active hit, verify Temp Avoid count increments, then press `[LEFT]` on `Temp Skip` to execute stock `Temp Avoid Cancel` (`0xFFE72333`) and confirm count resets to `0`.
-5. **UX-05 Channel Browser Pro, UX-06 Frequency Editor & UX-07 Tone/SQL:**
-   - Scroll Scanner Pro past row 5 and open **Channels (`UX-05`)**: verify real MR channels (`MGG-CC`, frequency, mode, `SKP` marker), group/mode filter via `[LEFT]`/`[RIGHT]`, cursor persistence across re-entry, and `[ENT]` tuning the radio to the highlighted MR channel.
-   - Open **Freq Edit (`UX-06`)**: adjust digits via `[UP]`/`[DOWN]` and move cursor via `[LEFT]`/`[RIGHT]`; test an out-of-band frequency and verify `OUT OF BAND` refusal; test `[CLR]` Cancel and verify VFO frequency is **100% unchanged**; test `[ENT]` on a valid receive frequency (e.g. `145.500 MHz`) and confirm VFO tunes cleanly.
-   - Open **Tone/SQL (`UX-07`)**: verify active VFO, Tone mode, CTCSS/DTCS values, and live SQL status match stock radio settings with zero TX/calibration side effects.
-6. **SC-05 Instant Replay Lite (`#32`):**
-   - Without an SD card inserted: open **Replay** and verify explicit `NO SD CARD` notice (no crash).
-   - During active QSO voice recording: open **Replay** and verify explicit `REC ACTIVE` guard notice without interrupting the recording.
-   - With SD card mounted and recording stopped: open **Replay** and verify stock Voice Player (`0xFFEAA56E`) opens cleanly and `[BACK]` returns safely.
-7. **Controlled Receive-Only Scan Benchmark (Beta 6.5 vs. Beta 7):**
+6. **SC-03 Real MR Group Link Presets, UX-05..07 & Guarded Voice Player:**
+   - On Row 1 (`Scan Source`), press `[LEFT]` to cycle real stock MR Group Link presets (`All` / `MR LNK1` G00..03 / `MR LNK2` G04..07 / `MR LNK3` G08..11) and verify returning to `All` restores the owner's original MR Group Link mask; verify `Temp Skip` (`[ENT]`) & `Temp Avoid Cancel` (`[LEFT]` -> `0xFFE72333`).
+   - Verify **Channels (`UX-05`)**, **Freq Edit (`UX-06`)** (`OUT OF BAND` refusal, zero-mutation `[CLR]` Cancel, `[ENT]` Apply), **RX Tone/SQL (`UX-07`)** (read-only inspection), and **Voice Player (`SC-05`)** (`NO SD CARD` / `REC ACTIVE` guards + clean launch to stock Voice Player `0xFFEAA56E`).
+7. **Controlled Receive-Only Scan Benchmark (Beta 6.5 vs. Beta 7.1):**
    - Prepare a fixed 50-channel MR group (`G00`, squelch closed, no active carriers, no antenna or 50 Ω dummy load, receive-only).
    - Time 3 full scan loops with stopwatch (or CI-V read-only monitor) under 4 conditions: (a) Single-Band MR Scan, (b) Dual Watch + `#61` Sub Band Mute active, (c) Single-Band MR Scan with microSD Voice Recording active, (d) 41-bin MR Memory Scope continuous sweep cycle time. Record channels/sec and sweep latency in `docs/RESEARCH_LOG.md`.
 

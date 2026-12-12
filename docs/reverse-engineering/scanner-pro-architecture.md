@@ -8,12 +8,12 @@
 
 ## 1. Architectural Principles
 
-1. **Preserve Original Scanner Pro Functionality & UX:** Keep the established Scanner Pro user flow (*find → hold → inspect → save → resume*), dedicated **Scanner** and **RF Log** top-level apps (Main Menu items `11` and `12`, with `ID52Mod` settings always last at `13`), `[QUICK]` shortcuts (UX-03), and Beta 7 UX-05..UX-08 milestones intact.
+1. **Preserve Original Scanner Pro Functionality & UX:** Keep the established Scanner Pro user flow (*configure start -> pick source -> scan -> hold -> skip or save -> resume*) with dedicated **Scanner (`11`)** and **RF Log (`12`)** top-level Main Menu apps (`ID52Mod` settings last at `13`), clean non-duplicate `[QUICK]` shortcuts (`Quick Save` + `Theme Switch` + GPS-OFF filtering), and Beta 7 UX-05..UX-08 tools.
 2. **Single Spectrum Engine (SC-06 + #62):** Integrate **#62 Memory Scope + Waterfall (MR / DR)** directly into **SC-06 Spectrum Pro** as a unified spectrum engine with two channel-source adapters (**VFO Span** and **MR/DR Memory List**), rather than building a parallel spectrum subsystem.
 3. **Single RF Coordinator:** Unify scan/sweep arbitration, Band A / Band B RF receiver ownership, read-only MR/DR channel table access, and Hold/Resume state transitions under one control block in internal SRAM (`0x0005F000`–`0x0005F0FF`).
-4. **Strict Sweep Isolation for RF Log / Discovery (SC-02):** Internal RSSI sweep measurements (Band Scope, Memory Scope, Spectrum Pro) must **never** be logged as real RX events in SC-02 RF Event Log / Discovery or increment `MOD_OFF_SM_RX_HITS`.
+4. **Strict Sweep Isolation for RF Log / Discovery (SC-02):** Internal RSSI sweep measurements (Band Scope, Memory Scope, Spectrum Pro, where `0x0003D738` bit `0 == 1`) must **never** be logged as real RX events in SC-02 RF Event Log / Discovery or increment `MOD_OFF_SM_RX_HITS`, while real RX after stopping Continuous Scope (`0x0003D738 == 2`) logs normally.
 5. **Pre-Qualification Bug Fix (#61):** Port the verified PLUS `1.12` **Scan / Sub Band Mute** bug fix (`0xFFEFAC60`) in **Beta 6.5**, *before* final Beta 6 hardware qualification, so Dual Watch + Scan audio muting is rock-solid prior to Beta 7 scanner work.
-6. **Beta 7 Implementation Complete (Offline Verified, Hardware Qualification Pending):** Beta 7 (`52E12770.dat`, Bank `1.92`/`3.43`, **42 Safe Mode gated hooks**) activates the reserved Coordinator (`0x0005F080..0x0005F0FF`) and Memory Scope SRAM (`0x00060100..0x000603FF`), wires real `MOD_OFF_SWEEP_LOCK` at `0xFFEB59A0` + `0x0003D738` guard in `fn_rflog_on_rx`, integrates **SC-06 + #62 MR/DR Memory Scope & Waterfall** directly into the stock `1.27` Band Scope pipeline (`0xFFEB6164` / `0xFFEB5BFF` / `0xFFEB5FAB` / `0xFFEFC84C` / `0xFFF0B718` / `0xFFF0B770`), and ships **SC-03 Smart Scan Quick Groups & Temp Avoid Cancel**, **UX-05 Channel Browser Pro**, **UX-06 Frequency Editor**, **UX-07 Tone & Squelch Panel**, and **SC-05 Instant Replay Lite**.
+6. **Beta 7.1 Implementation Complete (Offline Verified, Hardware Qualification Pending):** Beta 7 (`52E12770.dat`, Bank `1.92`/`3.43`, **44 Safe Mode gated hooks**) activates the reserved Coordinator (`0x0005F080..0x0005F0FF`) and Memory Scope SRAM (`0x00060100..0x000603FF`), wires `MOD_OFF_SWEEP_LOCK` (`0xFFEB59A0`) + bit-0 active-sweep guard (`0x0003D738 & 1`), integrates **SC-06 + #62 MR/DR Memory Scope & Waterfall** directly into stock `1.27` Band Scope (`0xFFEB6164` / `0xFFEB5BFF` / `0xFFEB5FAB` / `0xFFEFC84C` / `0xFFF0B6B8` / `0xFFF0B718` / `0xFFF0B770`) with stock-exact bidirectional waterfall shift (`0xFFEB5A8C`), `0x4BDA3` display sync, and real neighbor DR repeaters (`0xFFEED438`), adds Scanner Pro Main Dial control (`0xFFEB281A`), Volume bar overlay (`0x00FF895F`), uncluttered 320×280 layout + honest live S-meter, `[QUICK]` GPS-OFF filtering (`0x0003D69A`), real 13-byte MR Group Link bitmask presets (`0x0004B9A8`), **UX-05 Channel Browser Pro**, **UX-06 Frequency Editor**, **UX-07 read-only RX Tone/SQL**, and **SC-05 guarded Voice Player shortcut**.
 
 ---
 
@@ -91,8 +91,8 @@ All native allocations are enforced by automated assertions in `src/id52mod/nati
 | `0x00060400`–`0x0006FFFF` | 64,512 B (63.0 KiB) | **Free Static SRAM Headroom** | Beta 8–9 growth (GPS groups, Favorites, Monitor history) |
 
 ### 4.2 Internal Flash (`0x1A0000`–`0x1EFFFF`, 320 KiB Window)
-- **`.text` slot (`0xFFFA0000`–`0xFFFA7FFF`, 32 KiB):** Owned exclusively by `_assemble_beta4_code()` (`native_rx.py` + `beta7_scanner.py`). All 42 Beta 7 hooks use `18,140 B` (`14,628 B` free inside the 32 KiB `.text` slot).
-- **`.rodata` (`0xFFFA8000`+):** PackBits-16 RLE assets, UI tables, Beta 7 metadata strings, and the aligned `8 KiB` zero-fill block for **#63b Faster Share Picture RX Display**. Automated guard enforces `>= 128 KiB` free Flash inside `0x1A0000`–`0x1EFFFF` (`146,684 B = 143.2 KiB` free in Beta 7) and zero writes at or above `0x1F0000` (56 KiB safety margin below boot block `0x1FE000`).
+- **`.text` slot (`0xFFFA0000`–`0xFFFA7FFF`, 32 KiB):** Owned exclusively by `_assemble_beta4_code()` (`native_rx.py` + `beta7_scanner.py`). All 44 Beta 7.1 hooks use `21,100 B` (`11,668 B` free inside the 32 KiB `.text` slot).
+- **`.rodata` (`0xFFFA8000`+):** PackBits-16 RLE assets, UI tables, Beta 7 metadata strings, and the aligned `8 KiB` zero-fill block for **#63b Faster Share Picture RX Display**. Automated guard enforces `>= 128 KiB` free Flash inside `0x1A0000`–`0x1EFFFF` (`146,772 B = 143.3 KiB` free in Beta 7.1) and zero writes at or above `0x1F0000` (56 KiB safety margin below boot block `0x1FE000`).
 
 ### 4.3 Shared Stock Buffer Ownership
 | Stock Buffer | Address | Owner / Access Rule |
@@ -113,3 +113,15 @@ All native allocations are enforced by automated assertions in `src/id52mod/nati
 | **#62** Memory Scope + Waterfall (MR / DR) | **Beta 7** *(merged into SC-06 Spectrum Pro)* | **Implemented in Beta 7 (`1.92`/`3.43`):** MR/DR channel-source adapter (`0xFFEB6164` / `0xFFEB5BFF` / `0xFFEB5FAB` / `0xFFEFC84C` / `0xFFF0B718` / `0xFFF0B770`) + real sweep lock (`0xFFEB59A0`) — offline verified, hardware qualification pending |
 | **#64** Order-preserving Repeater CSV import/merge | **Companion Track (P1)** | Host-first in `ChannelBook` / `ID52 Studio` (avoids `~200 KiB` ExtRAM & PLUS `1.10` gateway bug) |
 | **#65** PLUS UX extras (Screen Saver, All Repeaters, `MAIN (B)` key) | **Beta 9** *(UX-13 / UX-14 / UX-15)* | Folded into Beta 9 Everyday UX (no separate parallel UX track) |
+
+---
+
+## 6. Everyday Scanner Workflow Comparison: Stock ID-52 `1.27` vs. Scanner Pro (Beta 7.1)
+
+| Scenario | Stock ID-52 `1.27` | Scanner Pro (Beta 7.1) | Gain |
+|---|---|---|---|
+| **Configure start freq/CH + switch source (VFO/BND/PRG/MR/Link) + Start** | `V/M` + dial + hold `[SCAN]` + scroll Scan Type + `[ENT]` (**5–8 actions, 2–3 screens**) | Turn **Dial** (live start freq or MR name) + Row 1 `[ENT]`/`[LEFT]` source + Row 0 `[ENT]` (**3 actions, 1 screen**) | **~2× fewer steps, 0 screen jumps** |
+| **Signal found → Hold indefinitely without changing saved Pause/Resume timers** | `MENU -> SET -> Scan -> Pause/Resume Timer -> HOLD -> CLR×4` + restore after (**12+ actions, mutates settings**) | Row 2 `[ENT]` (`Hold Signal` — zero-mutation virtual HOLD, Dial locked) (**1 action, 0 setting edits**) | **~12× fewer steps, zero mutation** |
+| **Skip noisy carrier → later cancel all Temp Skips** | `[QUICK] -> Temp Skip Set` (3–4 actions); cancel via `[QUICK] -> Temp Skip Cancel` (4–5 actions) | Row 3 `[ENT]` (`Temp Skip`), `[LEFT]` (`Temp Skip Cancel`) (**1 action each, visible count**) | **3–4× fewer steps** |
+| **Save found signal to Memory → return & resume scanning** | Stop scan + `[QUICK] -> Memory Write -> Write to New CH` + save + restart scan from scratch (**8–10 actions**) | Row 4 `[ENT]` (`Save Ch`, auto-holds) → confirm `0xD3` → `[CLR]` returns to Row 2 (`Resume`) → `[ENT]` (**3–4 actions, keeps Hold & resumes**) | **~2.5× fewer steps, zero lost context** |
+| **Review recent hits & save an earlier signal** | Not available on stock ID-52 | Row 5 `[ENT]` (`RF Log`) → highlight hit → `[ENT]` (`0xD3` pre-filled with freq/mode) (**3 actions**) | **Net-new capability** |
