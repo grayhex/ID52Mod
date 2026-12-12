@@ -1,0 +1,311 @@
+{
+  "schema": 1,
+  "regions": {
+    "RU": {
+      "code": 1,
+      "label": "Россия"
+    },
+    "RU-MOW": {
+      "code": 2,
+      "label": "Москва"
+    },
+    "RU-MOS": {
+      "code": 3,
+      "label": "Московская область"
+    }
+  },
+  "groups": {
+    "lpd": {
+      "code": 1,
+      "label": "LPD 433"
+    },
+    "pmr": {
+      "code": 2,
+      "label": "PMR 446"
+    },
+    "river": {
+      "code": 3,
+      "label": "RU RIVER"
+    },
+    "marine": {
+      "code": 4,
+      "label": "MARINE VHF"
+    },
+    "air": {
+      "code": 5,
+      "label": "CIVIL AIR"
+    },
+    "sat": {
+      "code": 6,
+      "label": "HAM SAT"
+    },
+    "satcom": {
+      "code": 7,
+      "label": "SATCOM ISS"
+    },
+    "vhf": {
+      "code": 8,
+      "label": "HAM VHF"
+    },
+    "uhf": {
+      "code": 9,
+      "label": "HAM UHF"
+    },
+    "fm": {
+      "code": 10,
+      "label": "FM REPEATERS"
+    },
+    "dstar": {
+      "code": 11,
+      "label": "D-STAR"
+    }
+  },
+  "sources": {
+    "lpd": {
+      "title": "RadioScanner · LPD433 channel grid",
+      "url": "https://www.radioscanner.ru/bands/document100/",
+      "checked": "2026-12-12",
+      "kind": "plan"
+    },
+    "pmr": {
+      "title": "CEPT ECC Decision (15)05 · analogue PMR446 (first eight)",
+      "url": "https://docdb.cept.org/download/1491",
+      "checked": "2026-12-12",
+      "kind": "plan"
+    },
+    "river": {
+      "title": "RadioScanner · inland waterway table, first sheet",
+      "url": "https://www.radioscanner.ru/bands/files/document121/sea_freq.xls",
+      "checked": "2026-12-12",
+      "kind": "plan"
+    },
+    "marine": {
+      "title": "ITU-R M.1084-5 · existing maritime VHF channel frequencies",
+      "url": "https://www.itu.int/dms_pubrec/itu-r/rec/m/R-REC-M.1084-5-201203-I!!PDF-E.pdf",
+      "checked": "2026-12-12",
+      "kind": "plan"
+    },
+    "iaru": {
+      "title": "IARU Region 1 · VHF Handbook v9.01, 2 m and 70 cm",
+      "url": "https://www.iaru-r1.org/wp-content/uploads/2021/03/VHF_Handbook_V9.01.pdf",
+      "checked": "2026-12-12",
+      "kind": "plan"
+    },
+    "amsat": {
+      "title": "AMSAT · FM satellite summary, 2026-11-15",
+      "url": "https://www.amsat.org/fm-satellite-frequency-summary/",
+      "checked": "2026-12-12",
+      "kind": "schedule"
+    },
+    "ariss": {
+      "title": "ARISS · Contact the ISS",
+      "url": "https://www.ariss.org/contact-the-iss.html",
+      "checked": "2026-12-12",
+      "kind": "schedule"
+    },
+    "airports": {
+      "title": "OurAirports · airport-frequencies.csv",
+      "url": "https://davidmegginson.github.io/ourairports-data/airport-frequencies.csv",
+      "checked": "2026-12-12",
+      "kind": "directory"
+    },
+    "dstar": {
+      "title": "D-STAR.SU · active duplex nodes, VHF and UHF",
+      "url": "https://tracker.dstar.su/api/essence.php?mark=1&format=ircddb-net-v2&band=CB",
+      "checked": "2026-12-12",
+      "kind": "directory"
+    },
+    "rb7026": {
+      "title": "RepeaterBook · Москва / RR3AA",
+      "url": "https://www.repeaterbook.com/row_repeaters/details.php?state_id=RU&ID=7026",
+      "checked": "2026-12-12",
+      "kind": "directory"
+    },
+    "rb15238": {
+      "title": "RepeaterBook · Москва / MSK UHF",
+      "url": "https://www.repeaterbook.com/row_repeaters/details.php?state_id=RU&ID=15238",
+      "checked": "2026-12-12",
+      "kind": "directory",
+      "updated": "2025-05-04"
+    },
+    "rb10164": {
+      "title": "RepeaterBook · Серпухов / RR3DF",
+      "url": "https://www.repeaterbook.com/row_repeaters/details.php?state_id=RU&ID=10164",
+      "checked": "2026-12-12",
+      "kind": "directory",
+      "updated": "2017-12-25"
+    },
+    "rb10163": {
+      "title": "RepeaterBook · Домодедово / RR3DT",
+      "url": "https://www.repeaterbook.com/row_repeaters/details.php?state_id=RU&ID=10163",
+      "checked": "2026-12-12",
+      "kind": "directory",
+      "updated": "2017-12-25"
+    },
+    "rb7424": {
+      "title": "RepeaterBook · Дубна / RR3DS",
+      "url": "https://www.repeaterbook.com/row_repeaters/details.php?state_id=RU&ID=7424",
+      "checked": "2026-12-12",
+      "kind": "directory",
+      "updated": "2015-03-05"
+    }
+  },
+  "channels": [
+    {"group": "lpd", "region": "RU", "name": "LPD 01", "hz": 433075000, "mode": "FM", "purpose": "Канал LPD №1", "source": "lpd", "ref": "1"},
+    {"group": "lpd", "region": "RU", "name": "LPD 02", "hz": 433100000, "mode": "FM", "purpose": "Канал LPD №2", "source": "lpd", "ref": "2"},
+    {"group": "lpd", "region": "RU", "name": "LPD 03", "hz": 433125000, "mode": "FM", "purpose": "Канал LPD №3", "source": "lpd", "ref": "3"},
+    {"group": "lpd", "region": "RU", "name": "LPD 04", "hz": 433150000, "mode": "FM", "purpose": "Канал LPD №4", "source": "lpd", "ref": "4"},
+    {"group": "lpd", "region": "RU", "name": "LPD 05", "hz": 433175000, "mode": "FM", "purpose": "Канал LPD №5", "source": "lpd", "ref": "5"},
+    {"group": "lpd", "region": "RU", "name": "LPD 06", "hz": 433200000, "mode": "FM", "purpose": "Канал LPD №6", "source": "lpd", "ref": "6"},
+    {"group": "lpd", "region": "RU", "name": "LPD 07", "hz": 433225000, "mode": "FM", "purpose": "Канал LPD №7", "source": "lpd", "ref": "7"},
+    {"group": "lpd", "region": "RU", "name": "LPD 08", "hz": 433250000, "mode": "FM", "purpose": "Канал LPD №8", "source": "lpd", "ref": "8"},
+    {"group": "lpd", "region": "RU", "name": "LPD 09", "hz": 433275000, "mode": "FM", "purpose": "Канал LPD №9", "source": "lpd", "ref": "9"},
+    {"group": "lpd", "region": "RU", "name": "LPD 10", "hz": 433300000, "mode": "FM", "purpose": "Канал LPD №10", "source": "lpd", "ref": "10"},
+    {"group": "lpd", "region": "RU", "name": "LPD 11", "hz": 433325000, "mode": "FM", "purpose": "Канал LPD №11", "source": "lpd", "ref": "11"},
+    {"group": "lpd", "region": "RU", "name": "LPD 12", "hz": 433350000, "mode": "FM", "purpose": "Канал LPD №12", "source": "lpd", "ref": "12"},
+    {"group": "lpd", "region": "RU", "name": "LPD 13", "hz": 433375000, "mode": "FM", "purpose": "Канал LPD №13", "source": "lpd", "ref": "13"},
+    {"group": "lpd", "region": "RU", "name": "LPD14 U272 SSTV", "hz": 433400000, "mode": "FM", "purpose": "Канал LPD №14", "source": "lpd", "ref": "14"},
+    {"group": "lpd", "region": "RU", "name": "LPD 15", "hz": 433425000, "mode": "FM", "purpose": "Канал LPD №15", "source": "lpd", "ref": "15"},
+    {"group": "lpd", "region": "RU", "name": "LPD 16", "hz": 433450000, "mode": "FM", "purpose": "Канал LPD №16", "source": "lpd", "ref": "16"},
+    {"group": "lpd", "region": "RU", "name": "LPD 17", "hz": 433475000, "mode": "FM", "purpose": "Канал LPD №17", "source": "lpd", "ref": "17"},
+    {"group": "lpd", "region": "RU", "name": "LPD18 U280 CALL", "hz": 433500000, "mode": "FM", "purpose": "Канал LPD №18", "source": "lpd", "ref": "18"},
+    {"group": "lpd", "region": "RU", "name": "LPD 19", "hz": 433525000, "mode": "FM", "purpose": "Канал LPD №19", "source": "lpd", "ref": "19"},
+    {"group": "lpd", "region": "RU", "name": "LPD 20", "hz": 433550000, "mode": "FM", "purpose": "Канал LPD №20", "source": "lpd", "ref": "20"},
+    {"group": "lpd", "region": "RU", "name": "LPD 21", "hz": 433575000, "mode": "FM", "purpose": "Канал LPD №21", "source": "lpd", "ref": "21"},
+    {"group": "lpd", "region": "RU", "name": "LPD 22", "hz": 433600000, "mode": "FM", "purpose": "Канал LPD №22", "source": "lpd", "ref": "22"},
+    {"group": "lpd", "region": "RU", "name": "LPD 23", "hz": 433625000, "mode": "FM", "purpose": "Канал LPD №23", "source": "lpd", "ref": "23"},
+    {"group": "lpd", "region": "RU", "name": "LPD 24", "hz": 433650000, "mode": "FM", "purpose": "Канал LPD №24", "source": "lpd", "ref": "24"},
+    {"group": "lpd", "region": "RU", "name": "LPD 25", "hz": 433675000, "mode": "FM", "purpose": "Канал LPD №25", "source": "lpd", "ref": "25"},
+    {"group": "lpd", "region": "RU", "name": "LPD 26", "hz": 433700000, "mode": "FM", "purpose": "Канал LPD №26", "source": "lpd", "ref": "26"},
+    {"group": "lpd", "region": "RU", "name": "LPD 27", "hz": 433725000, "mode": "FM", "purpose": "Канал LPD №27", "source": "lpd", "ref": "27"},
+    {"group": "lpd", "region": "RU", "name": "LPD 28", "hz": 433750000, "mode": "FM", "purpose": "Канал LPD №28", "source": "lpd", "ref": "28"},
+    {"group": "lpd", "region": "RU", "name": "LPD 29", "hz": 433775000, "mode": "FM", "purpose": "Канал LPD №29", "source": "lpd", "ref": "29"},
+    {"group": "lpd", "region": "RU", "name": "LPD 30", "hz": 433800000, "mode": "FM", "purpose": "Канал LPD №30", "source": "lpd", "ref": "30"},
+    {"group": "lpd", "region": "RU", "name": "LPD 31", "hz": 433825000, "mode": "FM", "purpose": "Канал LPD №31", "source": "lpd", "ref": "31"},
+    {"group": "lpd", "region": "RU", "name": "LPD 32", "hz": 433850000, "mode": "FM", "purpose": "Канал LPD №32", "source": "lpd", "ref": "32"},
+    {"group": "lpd", "region": "RU", "name": "LPD 33", "hz": 433875000, "mode": "FM", "purpose": "Канал LPD №33", "source": "lpd", "ref": "33"},
+    {"group": "lpd", "region": "RU", "name": "LPD 34", "hz": 433900000, "mode": "FM", "purpose": "Канал LPD №34", "source": "lpd", "ref": "34"},
+    {"group": "lpd", "region": "RU", "name": "LPD 35", "hz": 433925000, "mode": "FM", "purpose": "Канал LPD №35", "source": "lpd", "ref": "35"},
+    {"group": "lpd", "region": "RU", "name": "LPD 36", "hz": 433950000, "mode": "FM", "purpose": "Канал LPD №36", "source": "lpd", "ref": "36"},
+    {"group": "lpd", "region": "RU", "name": "LPD 37", "hz": 433975000, "mode": "FM", "purpose": "Канал LPD №37", "source": "lpd", "ref": "37"},
+    {"group": "lpd", "region": "RU", "name": "LPD 38", "hz": 434000000, "mode": "FM", "purpose": "Канал LPD №38", "source": "lpd", "ref": "38"},
+    {"group": "lpd", "region": "RU", "name": "LPD 39", "hz": 434025000, "mode": "FM", "purpose": "Канал LPD №39", "source": "lpd", "ref": "39"},
+    {"group": "lpd", "region": "RU", "name": "LPD 40", "hz": 434050000, "mode": "FM", "purpose": "Канал LPD №40", "source": "lpd", "ref": "40"},
+    {"group": "lpd", "region": "RU", "name": "LPD 41", "hz": 434075000, "mode": "FM", "purpose": "Канал LPD №41", "source": "lpd", "ref": "41"},
+    {"group": "lpd", "region": "RU", "name": "LPD 42", "hz": 434100000, "mode": "FM", "purpose": "Канал LPD №42", "source": "lpd", "ref": "42"},
+    {"group": "lpd", "region": "RU", "name": "LPD 43", "hz": 434125000, "mode": "FM", "purpose": "Канал LPD №43", "source": "lpd", "ref": "43"},
+    {"group": "lpd", "region": "RU", "name": "LPD 44", "hz": 434150000, "mode": "FM", "purpose": "Канал LPD №44", "source": "lpd", "ref": "44"},
+    {"group": "lpd", "region": "RU", "name": "LPD 45", "hz": 434175000, "mode": "FM", "purpose": "Канал LPD №45", "source": "lpd", "ref": "45"},
+    {"group": "lpd", "region": "RU", "name": "LPD 46", "hz": 434200000, "mode": "FM", "purpose": "Канал LPD №46", "source": "lpd", "ref": "46"},
+    {"group": "lpd", "region": "RU", "name": "LPD 47", "hz": 434225000, "mode": "FM", "purpose": "Канал LPD №47", "source": "lpd", "ref": "47"},
+    {"group": "lpd", "region": "RU", "name": "LPD 48", "hz": 434250000, "mode": "FM", "purpose": "Канал LPD №48", "source": "lpd", "ref": "48"},
+    {"group": "lpd", "region": "RU", "name": "LPD 49", "hz": 434275000, "mode": "FM", "purpose": "Канал LPD №49", "source": "lpd", "ref": "49"},
+    {"group": "lpd", "region": "RU", "name": "LPD 50", "hz": 434300000, "mode": "FM", "purpose": "Канал LPD №50", "source": "lpd", "ref": "50"},
+    {"group": "lpd", "region": "RU", "name": "LPD 51", "hz": 434325000, "mode": "FM", "purpose": "Канал LPD №51", "source": "lpd", "ref": "51"},
+    {"group": "lpd", "region": "RU", "name": "LPD 52", "hz": 434350000, "mode": "FM", "purpose": "Канал LPD №52", "source": "lpd", "ref": "52"},
+    {"group": "lpd", "region": "RU", "name": "LPD 53", "hz": 434375000, "mode": "FM", "purpose": "Канал LPD №53", "source": "lpd", "ref": "53"},
+    {"group": "lpd", "region": "RU", "name": "LPD 54", "hz": 434400000, "mode": "FM", "purpose": "Канал LPD №54", "source": "lpd", "ref": "54"},
+    {"group": "lpd", "region": "RU", "name": "LPD 55", "hz": 434425000, "mode": "FM", "purpose": "Канал LPD №55", "source": "lpd", "ref": "55"},
+    {"group": "lpd", "region": "RU", "name": "LPD 56", "hz": 434450000, "mode": "FM", "purpose": "Канал LPD №56", "source": "lpd", "ref": "56"},
+    {"group": "lpd", "region": "RU", "name": "LPD 57", "hz": 434475000, "mode": "FM", "purpose": "Канал LPD №57", "source": "lpd", "ref": "57"},
+    {"group": "lpd", "region": "RU", "name": "LPD 58", "hz": 434500000, "mode": "FM", "purpose": "Канал LPD №58", "source": "lpd", "ref": "58"},
+    {"group": "lpd", "region": "RU", "name": "LPD 59", "hz": 434525000, "mode": "FM", "purpose": "Канал LPD №59", "source": "lpd", "ref": "59"},
+    {"group": "lpd", "region": "RU", "name": "LPD 60", "hz": 434550000, "mode": "FM", "purpose": "Канал LPD №60", "source": "lpd", "ref": "60"},
+    {"group": "lpd", "region": "RU", "name": "LPD 61", "hz": 434575000, "mode": "FM", "purpose": "Канал LPD №61", "source": "lpd", "ref": "61"},
+    {"group": "lpd", "region": "RU", "name": "LPD 62", "hz": 434600000, "mode": "FM", "purpose": "Канал LPD №62", "source": "lpd", "ref": "62"},
+    {"group": "lpd", "region": "RU", "name": "LPD 63", "hz": 434625000, "mode": "FM", "purpose": "Канал LPD №63", "source": "lpd", "ref": "63"},
+    {"group": "lpd", "region": "RU", "name": "LPD 64", "hz": 434650000, "mode": "FM", "purpose": "Канал LPD №64", "source": "lpd", "ref": "64"},
+    {"group": "lpd", "region": "RU", "name": "LPD 65", "hz": 434675000, "mode": "FM", "purpose": "Канал LPD №65", "source": "lpd", "ref": "65"},
+    {"group": "lpd", "region": "RU", "name": "LPD 66", "hz": 434700000, "mode": "FM", "purpose": "Канал LPD №66", "source": "lpd", "ref": "66"},
+    {"group": "lpd", "region": "RU", "name": "LPD 67", "hz": 434725000, "mode": "FM", "purpose": "Канал LPD №67", "source": "lpd", "ref": "67"},
+    {"group": "lpd", "region": "RU", "name": "LPD 68", "hz": 434750000, "mode": "FM", "purpose": "Канал LPD №68", "source": "lpd", "ref": "68"},
+    {"group": "lpd", "region": "RU", "name": "LPD 69", "hz": 434775000, "mode": "FM", "purpose": "Канал LPD №69", "source": "lpd", "ref": "69"},
+    {"group": "pmr", "region": "RU", "name": "PMR 01", "hz": 446006250, "mode": "FM-N", "purpose": "Аналоговый канал PMR446 №1", "source": "pmr", "ref": "1"},
+    {"group": "pmr", "region": "RU", "name": "PMR 02", "hz": 446018750, "mode": "FM-N", "purpose": "Аналоговый канал PMR446 №2", "source": "pmr", "ref": "2"},
+    {"group": "pmr", "region": "RU", "name": "PMR 03", "hz": 446031250, "mode": "FM-N", "purpose": "Аналоговый канал PMR446 №3", "source": "pmr", "ref": "3"},
+    {"group": "pmr", "region": "RU", "name": "PMR 04", "hz": 446043750, "mode": "FM-N", "purpose": "Аналоговый канал PMR446 №4", "source": "pmr", "ref": "4"},
+    {"group": "pmr", "region": "RU", "name": "PMR 05", "hz": 446056250, "mode": "FM-N", "purpose": "Аналоговый канал PMR446 №5", "source": "pmr", "ref": "5"},
+    {"group": "pmr", "region": "RU", "name": "PMR 06", "hz": 446068750, "mode": "FM-N", "purpose": "Аналоговый канал PMR446 №6", "source": "pmr", "ref": "6"},
+    {"group": "pmr", "region": "RU", "name": "PMR 07", "hz": 446081250, "mode": "FM-N", "purpose": "Аналоговый канал PMR446 №7", "source": "pmr", "ref": "7"},
+    {"group": "pmr", "region": "RU", "name": "PMR 08", "hz": 446093750, "mode": "FM-N", "purpose": "Аналоговый канал PMR446 №8", "source": "pmr", "ref": "8"},
+    {"group": "river", "region": "RU", "name": "RIVER 41", "hz": 300025000, "mode": "FM", "purpose": "Внутренние водные пути, канал 41", "source": "river", "ref": "41"},
+    {"group": "river", "region": "RU", "name": "RIVER 02", "hz": 300050000, "mode": "FM", "purpose": "Внутренние водные пути, канал 2", "source": "river", "ref": "2"},
+    {"group": "river", "region": "RU", "name": "RIVER 42", "hz": 300075000, "mode": "FM", "purpose": "Внутренние водные пути, канал 42", "source": "river", "ref": "42"},
+    {"group": "river", "region": "RU", "name": "RIVER 03", "hz": 300100000, "mode": "FM", "purpose": "Речная связь, шлюзы", "source": "river", "ref": "3"},
+    {"group": "river", "region": "RU", "name": "RIVER 43", "hz": 300125000, "mode": "FM", "purpose": "Внутренние водные пути, канал 43", "source": "river", "ref": "43"},
+    {"group": "river", "region": "RU", "name": "RIVER 04", "hz": 300150000, "mode": "FM", "purpose": "Внутренние водные пути, канал 4", "source": "river", "ref": "4"},
+    {"group": "river", "region": "RU", "name": "RIVER 05", "hz": 300200000, "mode": "FM", "purpose": "Речная связь, бедствие и маневрирование", "source": "river", "ref": "5"},
+    {"group": "river", "region": "RU", "name": "RIVER 61", "hz": 336025000, "mode": "FM", "purpose": "Внутренние водные пути, канал 61", "source": "river", "ref": "61"},
+    {"group": "river", "region": "RU", "name": "RIVER 22", "hz": 336050000, "mode": "FM", "purpose": "Внутренние водные пути, канал 22", "source": "river", "ref": "22"},
+    {"group": "river", "region": "RU", "name": "RIVER 62", "hz": 336075000, "mode": "FM", "purpose": "Внутренние водные пути, канал 62", "source": "river", "ref": "62"},
+    {"group": "river", "region": "RU", "name": "RIVER 23", "hz": 336100000, "mode": "FM", "purpose": "Внутренние водные пути, канал 23", "source": "river", "ref": "23"},
+    {"group": "river", "region": "RU", "name": "RIVER 63", "hz": 336125000, "mode": "FM", "purpose": "Внутренние водные пути, канал 63", "source": "river", "ref": "63"},
+    {"group": "river", "region": "RU", "name": "RIVER 24", "hz": 336150000, "mode": "FM", "purpose": "Внутренние водные пути, канал 24", "source": "river", "ref": "24"},
+    {"group": "river", "region": "RU", "name": "RIVER 64", "hz": 336175000, "mode": "FM", "purpose": "Внутренние водные пути, канал 64", "source": "river", "ref": "64"},
+    {"group": "river", "region": "RU", "name": "RIVER 25", "hz": 336200000, "mode": "FM", "purpose": "Внутренние водные пути, канал 25", "source": "river", "ref": "25"},
+    {"group": "river", "region": "RU", "name": "RIVER 65", "hz": 336225000, "mode": "FM", "purpose": "Внутренние водные пути, канал 65", "source": "river", "ref": "65"},
+    {"group": "marine", "region": "RU", "name": "SEA 06", "hz": 156300000, "mode": "FM", "purpose": "Межсудовая связь", "source": "marine", "ref": "6"},
+    {"group": "marine", "region": "RU", "name": "SEA 08", "hz": 156400000, "mode": "FM", "purpose": "Морская связь, канал 8", "source": "marine", "ref": "8"},
+    {"group": "marine", "region": "RU", "name": "SEA 09", "hz": 156450000, "mode": "FM", "purpose": "Морская связь, канал 9", "source": "marine", "ref": "9"},
+    {"group": "marine", "region": "RU", "name": "SEA 10", "hz": 156500000, "mode": "FM", "purpose": "Морская связь, канал 10", "source": "marine", "ref": "10"},
+    {"group": "marine", "region": "RU", "name": "SEA 11", "hz": 156550000, "mode": "FM", "purpose": "Морская связь, канал 11", "source": "marine", "ref": "11"},
+    {"group": "marine", "region": "RU", "name": "SEA 12", "hz": 156600000, "mode": "FM", "purpose": "Морская связь, канал 12", "source": "marine", "ref": "12"},
+    {"group": "marine", "region": "RU", "name": "SEA 13", "hz": 156650000, "mode": "FM", "purpose": "Безопасность судовождения", "source": "marine", "ref": "13"},
+    {"group": "marine", "region": "RU", "name": "SEA 14", "hz": 156700000, "mode": "FM", "purpose": "Морская связь, канал 14", "source": "marine", "ref": "14"},
+    {"group": "marine", "region": "RU", "name": "SEA 15", "hz": 156750000, "mode": "FM", "purpose": "Морская связь, канал 15", "source": "marine", "ref": "15"},
+    {"group": "marine", "region": "RU", "name": "SEA 16", "hz": 156800000, "mode": "FM", "purpose": "Бедствие, безопасность и вызов", "source": "marine", "ref": "16"},
+    {"group": "marine", "region": "RU", "name": "SEA 17", "hz": 156850000, "mode": "FM", "purpose": "Морская связь, канал 17", "source": "marine", "ref": "17"},
+    {"group": "marine", "region": "RU", "name": "SEA 67", "hz": 156375000, "mode": "FM", "purpose": "Морская связь, канал 67", "source": "marine", "ref": "67"},
+    {"group": "marine", "region": "RU", "name": "SEA 68", "hz": 156425000, "mode": "FM", "purpose": "Морская связь, канал 68", "source": "marine", "ref": "68"},
+    {"group": "marine", "region": "RU", "name": "SEA 69", "hz": 156475000, "mode": "FM", "purpose": "Морская связь, канал 69", "source": "marine", "ref": "69"},
+    {"group": "marine", "region": "RU", "name": "SEA 71", "hz": 156575000, "mode": "FM", "purpose": "Морская связь, канал 71", "source": "marine", "ref": "71"},
+    {"group": "marine", "region": "RU", "name": "SEA 72", "hz": 156625000, "mode": "FM", "purpose": "Морская связь, канал 72", "source": "marine", "ref": "72"},
+    {"group": "marine", "region": "RU", "name": "SEA 73", "hz": 156675000, "mode": "FM", "purpose": "Морская связь, канал 73", "source": "marine", "ref": "73"},
+    {"group": "marine", "region": "RU", "name": "SEA 74", "hz": 156725000, "mode": "FM", "purpose": "Морская связь, канал 74", "source": "marine", "ref": "74"},
+    {"group": "marine", "region": "RU", "name": "SEA 77", "hz": 156875000, "mode": "FM", "purpose": "Морская связь, канал 77", "source": "marine", "ref": "77"},
+    {"group": "air", "region": "RU-MOS", "name": "UUDD ATIS", "hz": 128300000, "mode": "AM", "purpose": "Домодедово, информация аэродрома", "source": "airports", "ref": "56756"},
+    {"group": "air", "region": "RU-MOS", "name": "UUDD DEL", "hz": 123750000, "mode": "AM", "purpose": "Домодедово, диспетчерский пункт", "source": "airports", "ref": "56757"},
+    {"group": "air", "region": "RU-MOS", "name": "UUDD GND", "hz": 119000000, "mode": "AM", "purpose": "Домодедово, руление", "source": "airports", "ref": "56758"},
+    {"group": "air", "region": "RU-MOS", "name": "UUDD VOLMET", "hz": 127875000, "mode": "AM", "purpose": "Домодедово, метеосводка", "source": "airports", "ref": "56760"},
+    {"group": "air", "region": "RU-MOS", "name": "UUDD APRON", "hz": 130600000, "mode": "AM", "purpose": "Домодедово, перрон", "source": "airports", "ref": "56762"},
+    {"group": "air", "region": "RU-MOS", "name": "UUDD TWR", "hz": 118600000, "mode": "AM", "purpose": "Домодедово, вышка", "source": "airports", "ref": "56763"},
+    {"group": "air", "region": "RU-MOS", "name": "UUEE ATIS ARR", "hz": 122075000, "mode": "AM", "purpose": "Шереметьево, информация аэродрома (прилёт)", "source": "airports", "ref": "56686"},
+    {"group": "air", "region": "RU-MOS", "name": "UUEE ATIS DEP", "hz": 125125000, "mode": "AM", "purpose": "Шереметьево, информация аэродрома (вылет)", "source": "airports", "ref": "350805"},
+    {"group": "air", "region": "RU-MOS", "name": "UUEE DEL", "hz": 120875000, "mode": "AM", "purpose": "Шереметьево, диспетчерский пункт", "source": "airports", "ref": "350806"},
+    {"group": "air", "region": "RU-MOS", "name": "UUEE TWR", "hz": 120700000, "mode": "AM", "purpose": "Шереметьево, вышка", "source": "airports", "ref": "56690"},
+    {"group": "air", "region": "RU-MOW", "name": "UUWW ATIS", "hz": 125875000, "mode": "AM", "purpose": "Внуково, информация аэродрома", "source": "airports", "ref": "56708"},
+    {"group": "air", "region": "RU-MOW", "name": "UUWW GND", "hz": 120450000, "mode": "AM", "purpose": "Внуково, руление", "source": "airports", "ref": "56709"},
+    {"group": "air", "region": "RU-MOW", "name": "UUWW TWR", "hz": 118300000, "mode": "AM", "purpose": "Внуково, вышка", "source": "airports", "ref": "56711"},
+    {"group": "sat", "region": "RU", "name": "SO-50", "hz": 436795000, "mode": "FM", "purpose": "Любительский спутник, приём FM-ретранслятора", "source": "amsat", "ref": "SO-50"},
+    {"group": "sat", "region": "RU", "name": "AO-123", "hz": 435400000, "mode": "FM", "purpose": "Любительский спутник, приём FM-ретранслятора", "source": "amsat", "ref": "AO-123"},
+    {"group": "satcom", "region": "RU", "name": "ISS VOICE", "hz": 145800000, "mode": "FM", "purpose": "Голосовая связь с МКС", "source": "ariss", "ref": "ISS VOICE"},
+    {"group": "satcom", "region": "RU", "name": "ISS RPT", "hz": 437800000, "mode": "FM", "purpose": "Любительский FM-ретранслятор МКС", "source": "ariss", "ref": "ISS RPT"},
+    {"group": "satcom", "region": "RU", "name": "ISS SSTV", "hz": 437550000, "mode": "FM", "purpose": "Аудиосигнал SSTV с МКС, по расписанию", "source": "ariss", "ref": "ISS SSTV"},
+    {"group": "vhf", "region": "RU", "name": "V32", "hz": 145400000, "mode": "FM-N", "purpose": "Симплекс 2 м", "source": "iaru", "ref": "V32"},
+    {"group": "vhf", "region": "RU", "name": "V33", "hz": 145412500, "mode": "FM-N", "purpose": "Симплекс 2 м", "source": "iaru", "ref": "V33"},
+    {"group": "vhf", "region": "RU", "name": "V34", "hz": 145425000, "mode": "FM-N", "purpose": "Симплекс 2 м", "source": "iaru", "ref": "V34"},
+    {"group": "vhf", "region": "RU", "name": "V35", "hz": 145437500, "mode": "FM-N", "purpose": "Симплекс 2 м", "source": "iaru", "ref": "V35"},
+    {"group": "vhf", "region": "RU", "name": "V36", "hz": 145450000, "mode": "FM-N", "purpose": "Симплекс 2 м", "source": "iaru", "ref": "V36"},
+    {"group": "vhf", "region": "RU", "name": "V37", "hz": 145462500, "mode": "FM-N", "purpose": "Симплекс 2 м", "source": "iaru", "ref": "V37"},
+    {"group": "vhf", "region": "RU", "name": "V38", "hz": 145475000, "mode": "FM-N", "purpose": "Симплекс 2 м", "source": "iaru", "ref": "V38"},
+    {"group": "vhf", "region": "RU", "name": "V39", "hz": 145487500, "mode": "FM-N", "purpose": "Симплекс 2 м", "source": "iaru", "ref": "V39"},
+    {"group": "vhf", "region": "RU", "name": "V40 CALL", "hz": 145500000, "mode": "FM-N", "purpose": "Вызывная частота 2 м", "source": "iaru", "ref": "V40"},
+    {"group": "vhf", "region": "RU", "name": "V41", "hz": 145512500, "mode": "FM-N", "purpose": "Симплекс 2 м", "source": "iaru", "ref": "V41"},
+    {"group": "vhf", "region": "RU", "name": "V42", "hz": 145525000, "mode": "FM-N", "purpose": "Симплекс 2 м", "source": "iaru", "ref": "V42"},
+    {"group": "vhf", "region": "RU", "name": "V43", "hz": 145537500, "mode": "FM-N", "purpose": "Симплекс 2 м", "source": "iaru", "ref": "V43"},
+    {"group": "vhf", "region": "RU", "name": "V44", "hz": 145550000, "mode": "FM-N", "purpose": "Симплекс 2 м", "source": "iaru", "ref": "V44"},
+    {"group": "vhf", "region": "RU", "name": "V45", "hz": 145562500, "mode": "FM-N", "purpose": "Симплекс 2 м", "source": "iaru", "ref": "V45"},
+    {"group": "uhf", "region": "RU", "name": "U272 SSTV", "hz": 433400000, "mode": "FM", "purpose": "Аудиосигнал SSTV, 70 см", "source": "iaru", "ref": "U272"},
+    {"group": "uhf", "region": "RU", "name": "U280 CALL", "hz": 433500000, "mode": "FM", "purpose": "Вызывная частота 70 см", "source": "iaru", "ref": "U280"},
+    {"group": "fm", "region": "RU-MOW", "name": "RR3AA", "hz": 145625000, "mode": "FM", "purpose": "Москва, аналоговый репитер", "source": "rb7026", "ref": "7026"},
+    {"group": "fm", "region": "RU-MOW", "name": "MSK UHF", "hz": 433012500, "mode": "FM", "purpose": "Москва, аналоговый репитер", "source": "rb15238", "ref": "15238"},
+    {"group": "fm", "region": "RU-MOS", "name": "RR3DF", "hz": 145600000, "mode": "FM", "purpose": "Серпухов, аналоговый репитер", "source": "rb10164", "ref": "10164"},
+    {"group": "fm", "region": "RU-MOS", "name": "RR3DT", "hz": 145675000, "mode": "FM", "purpose": "Домодедово, аналоговый репитер", "source": "rb10163", "ref": "10163"},
+    {"group": "fm", "region": "RU-MOS", "name": "RR3DS", "hz": 145775000, "mode": "FM", "purpose": "Дубна, аналоговый репитер", "source": "rb7424", "ref": "7424"},
+    {"group": "dstar", "region": "RU-MOW", "name": "RD3ANL B", "hz": 434687500, "mode": "DV", "purpose": "Москва, репитер D-STAR", "source": "dstar", "ref": "RD3ANL B"},
+    {"group": "dstar", "region": "RU-MOW", "name": "UB3AFX B", "hz": 433637500, "mode": "DV", "purpose": "Зеленоград, репитер D-STAR", "source": "dstar", "ref": "UB3AFX B"},
+    {"group": "dstar", "region": "RU-MOW", "name": "R2AJV A", "hz": 434850000, "mode": "DV", "purpose": "Москва, репитер D-STAR", "source": "dstar", "ref": "R2AJV A"},
+    {"group": "dstar", "region": "RU-MOW", "name": "RN3AUZ B", "hz": 434812500, "mode": "DV", "purpose": "Москва, репитер D-STAR", "source": "dstar", "ref": "RN3AUZ B"},
+    {"group": "dstar", "region": "RU-MOW", "name": "RN3AUZ C", "hz": 434825000, "mode": "DV", "purpose": "Москва, репитер D-STAR", "source": "dstar", "ref": "RN3AUZ C"}
+  ]
+}
