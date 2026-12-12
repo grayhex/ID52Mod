@@ -27,7 +27,6 @@ from id52mod.beta5_assets import (
     RGB565_SM_PEAK_NIGHT,
 )
 from id52mod.beta7_scanner import (
-    COORD_OFF_CB_FILTER,
     COORD_OFF_CB_GRP,
     COORD_OFF_CB_SEL,
     COORD_OFF_FE_CUR,
@@ -152,6 +151,7 @@ from id52mod.native_rx import (
     MOD_OFF_SCAN_SIG2,
     MOD_OFF_SM_A_ACT,
     MOD_OFF_SM_A_CURR,
+    MOD_OFF_SM_A_TMR,
     MOD_OFF_SM_A_PEAK,
     MOD_OFF_SM_B_ACT,
     MOD_OFF_SM_B_CURR,
@@ -227,6 +227,7 @@ from id52mod.native_rx import (
     VA_MM_ENT_HANDLER,
     VA_MM_ENT_STOCK_CONT,
     VA_MM_NAV_HOOK,
+    VA_MM_DIAL_HOOK,
     VA_MM_NAV_SOUND,
     VA_MM_NAV_STOCK_CONT,
     VA_MM_RIGHT_HOOK,
@@ -1671,7 +1672,7 @@ class TestNativeBeta4(unittest.TestCase):
         res = cpu.call(self.syms["fn_draw_stub_check"], args=(0,), max_steps=900000, stop_at={VA_DRAW_MM_EPILOGUE})
         self.assertEqual(res.pc, VA_DRAW_MM_EPILOGUE)
         self.assertTrue(any(e[0] == "draw_text" and e[1] == b"Scanner Pro" for e in events))
-        self.assertTrue(any(e[0] == "draw_text" and e[1] == b"SCAN" for e in events))
+        self.assertTrue(any(e[0] == "draw_text" and e[1] == b"SCAN +" for e in events))
         self.assertTrue(any(e == ("draw_freq", "145.5000", 3) for e in events))
         # Idle tick -> 0 draw_text / draw_freq calls!
         events.clear()
@@ -1927,6 +1928,8 @@ class TestNativeBeta4(unittest.TestCase):
         self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SUB_PAGE), 7)
         self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_DIRECT_APP), 1)
         # Action 5 (Open RF Discovery) from direct Scanner -> sub_page=8, direct_app=2!
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_OPT_SEL, 5)
+        mem.write_u8(MOD_COORD_BASE + COORD_OFF_SCAN_TOP, 1)
         cpu.call(self.syms["fn_scan_exec_action"], args=(5,))
         self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SUB_PAGE), 8)
         self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_DIRECT_APP), 2)
@@ -1947,6 +1950,8 @@ class TestNativeBeta4(unittest.TestCase):
         self.assertEqual(cpu.regs[0], sp0)
         self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SUB_PAGE), 7)
         self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_DIRECT_APP), 1)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_OPT_SEL), 5)
+        self.assertEqual(mem.read_u8(MOD_COORD_BASE + COORD_OFF_SCAN_TOP), 1)
         # Second [CLR] returns straight to Main Menu (stub_open=0, direct_app=0)!
         cpu._push32(cpu._sentinel_lr)
         for r in (9, 8, 7, 6):
@@ -2269,7 +2274,8 @@ class TestNativeBeta4(unittest.TestCase):
         events.clear()
         cpu.call(self.syms["fn_draw_scan_live"], max_steps=300000)
         self.assertIn(("text", b"RX"), events)
-        self.assertIn(("text", b"SKIP"), events)
+        skip = events.index(("text", b"Temp Skip"))
+        self.assertEqual(events[skip + 1], ("text", b"ENT"))
         self.assertIn(("text", b"MW >"), events)
         self.assertEqual(mem.read_u16_be(MOD_RAM_BASE + MOD_OFF_LOG_COUNT), 1)
         self.assertEqual(mem.read_u32_be(MOD_RFLOG_BASE + 0x00), 145512500)
@@ -2615,8 +2621,15 @@ class TestNativeBeta4(unittest.TestCase):
         self.assertEqual(mem.read_u16_be(MOD_COORD_BASE + COORD_OFF_CB_SEL), 2)
         cpu.call(self.syms["fn_b7_cb_nav"], args=(0,))
         self.assertEqual(mem.read_u16_be(MOD_COORD_BASE + COORD_OFF_CB_SEL), 3)
-        cpu.call(self.syms["fn_b7_cb_nav"], args=(2,))
-        self.assertEqual(mem.read_u8(MOD_COORD_BASE + COORD_OFF_CB_FILTER), 1)
+        for key, group in ((2, 99), (3, 0), (3, 1), (2, 0)):
+            cpu.call(self.syms["fn_b7_cb_nav"], args=(key,))
+            self.assertEqual(mem.read_u8(MOD_COORD_BASE + COORD_OFF_CB_GRP), group)
+            self.assertEqual(mem.read_u16_be(MOD_COORD_BASE + COORD_OFF_CB_SEL), 0)
+        mem.write_u8(MOD_COORD_BASE + COORD_OFF_CB_GRP, 25)
+        cpu.call(self.syms["fn_b7_cb_nav"], args=(3,))
+        self.assertEqual(mem.read_u8(MOD_COORD_BASE + COORD_OFF_CB_GRP), 26)
+        cpu.call(self.syms["fn_b7_cb_open"])
+        cpu.call(self.syms["fn_b7_cb_nav"], args=(0,))
         drawn_texts.clear()
         cpu.call(self.syms["fn_draw_channel_browser"], stop_at={VA_DRAW_MM_EPILOGUE}, max_steps=8000)
         self.assertTrue(any("433.5000" in t and "SKIP" in t for t in drawn_texts))
@@ -3038,6 +3051,40 @@ class TestNativeBeta4(unittest.TestCase):
         self.assertIn(b" 1/10 v", ru_texts)
         mem.write_u8(VA_RAM_LANG, 0)
 
+        # Exercise the patched BSR and live menu paint, with no status tick.
+        mem.write_u16_be(MOD_RAM_BASE + MOD_OFF_LOG_TOP, 7)
+        mem.write_u16_be(MOD_RAM_BASE + MOD_OFF_SM_A_CURR, 0x080A)
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_SM_A_TMR, 17)
+        cpu.call(VA_MM_DIAL_HOOK, args=(3,), stop_at={VA_MM_DIAL_HOOK + 4})
+        self.assertEqual(mem.read_u16_be(MOD_RAM_BASE + MOD_OFF_LOG_TOP), 7)
+        self.assertEqual(mem.read_u16_be(MOD_RAM_BASE + MOD_OFF_SM_A_CURR), 0)
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SM_A_TMR), 17)
+        self.assertEqual(mem.read_u16_be(MOD_RAM_BASE + MOD_OFF_SCAN_SIG), 0xFFFF)
+        cpu.call(VA_MM_DIAL_HOOK, args=(2,), stop_at={VA_MM_DIAL_HOOK + 4})
+        for vol, index, step in ((0, 1, b"6.25"), (39, 2, b"8.33"), (18, 5, b"12.5")):
+            mem.write_u8(VA_RAM_VOL_LEVEL, vol)
+            mem.write_u8(0x4B524 + 0x306, index)
+            events.clear()
+            cpu.call(self.syms["fn_draw_stub_check"], args=(0,), max_steps=900000, stop_at={VA_DRAW_MM_EPILOGUE})
+            self.assertTrue(any(e[0] == "text" and e[1].endswith(f"VOL {vol:02d}".encode()) for e in events))
+            self.assertIn(("text", (b"TS  " + step + b" kHz").ljust(24)), events)
+        # RIGHT opens context-specific input. Exercise the actual dial BSR on each page.
+        for mode, page, offset in ((1, SUB_PAGE_FREQ_EDITOR, COORD_OFF_FE_EDIT_HZ),
+                                   (2, SUB_PAGE_CHANNEL_BROWSER, COORD_OFF_CB_SEL)):
+            radio["opmode"] = mode
+            cpu.call(self.syms["fn_mm_nav"], args=(3,))
+            self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SUB_PAGE), page)
+            read = mem.read_u32_be if mode == 1 else mem.read_u16_be
+            before = read(MOD_COORD_BASE + offset)
+            mem.write_u8(MOD_RAM_BASE + MOD_OFF_STUB_OPEN, 1)
+            events.clear()
+            cpu.call(VA_MM_DIAL_HOOK, args=(3,), stop_at={VA_MM_DIAL_HOOK + 4})
+            self.assertGreater(read(MOD_COORD_BASE + offset), before)
+            self.assertIn(("redraw",), events)
+            self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_STUB_OPEN), 2)
+            self.assertEqual(radio["freq"], 145_500_000)
+            mem.write_u8(MOD_RAM_BASE + MOD_OFF_SUB_PAGE, 7)
+        radio["opmode"] = 1
         # 2) Ready VFO Dial CW (+25 kHz), CCW (-25 kHz), VFO BND boundary clamp, and Program Scan P02 wrap!
         events.clear()
         cpu.call(self.syms["fn_mm_dial"], args=(3,), max_steps=20000)  # CW
@@ -3092,7 +3139,8 @@ class TestNativeBeta4(unittest.TestCase):
         self.assertEqual(mem.read_u8(MOD_COORD_BASE + COORD_OFF_VOL_TMR), 0)
         events.clear()
         cpu.call(self.syms["fn_draw_scan_live"], max_steps=900000)
-        self.assertFalse(any(e[0] == "text" and b"VOL 26" in e[1] for e in events))
+        self.assertNotIn(("text", b"VOL 26"), events)
+        self.assertTrue(any(e[0] == "text" and e[1].endswith(b"VOL 26") for e in events))
         self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_OPT_SEL), 3)
 
         # 5) Active Scan: S-meter cleared to 0 while stepping, Dial flips stock direction UP/DOWN; Signal -> Hold locks Dial!
@@ -3100,6 +3148,9 @@ class TestNativeBeta4(unittest.TestCase):
         radio["vfo_type"] = 0
         cpu.call(self.syms["fn_scan_exec_action"], args=(0,))  # Start Scan!
         self.assertEqual((radio["scan"], radio["run"]), (1, 1))
+        mem.write_u8(MOD_RAM_BASE + MOD_OFF_OPT_SEL, 0)
+        cpu.call(self.syms["fn_mm_nav"], args=(3,))
+        self.assertEqual(mem.read_u8(MOD_RAM_BASE + MOD_OFF_SUB_PAGE), 7)
         events.clear()
         cpu.call(self.syms["fn_mm_dial"], args=(3,), max_steps=20000)  # CW -> UP (0)
         cpu.call(self.syms["fn_mm_dial"], args=(2,), max_steps=20000)  # CCW -> DOWN (1)
@@ -3110,6 +3161,11 @@ class TestNativeBeta4(unittest.TestCase):
         radio["sql"] = 1
         cpu.call(self.syms["fn_draw_scan_live"], max_steps=900000)
         self.assertEqual(mem.read_u16_be(VA_FRAMEBUFFER + (112 * 320 + 40) * 2), RGB565_FM_DAY_BAR_OFF)
+        self.assertIn(("text", b"SCAN +"), events)
+        mem.write_u8(VA_SETTINGS_BASE + 0x1B64, 0x40)
+        cpu.call(self.syms["fn_mm_dial"], args=(2,))
+        cpu.call(self.syms["fn_draw_scan_live"], max_steps=900000)
+        self.assertIn(("text", b"SCAN -"), events)
         # Signal Found (run=0, sql=1, S=10) -> active S-meter lights up!
         radio["run"] = 0
         mem.write_u8(VA_RAM_LIVE_SMETER_BASE, 10)
@@ -3121,6 +3177,9 @@ class TestNativeBeta4(unittest.TestCase):
         events.clear()
         cpu.call(self.syms["fn_mm_dial"], args=(3,), max_steps=20000)
         cpu.call(self.syms["fn_mm_dial"], args=(2,), max_steps=20000)
+        # Virtual Hold may precede the stock pause flag. The lock must still win.
+        radio["run"] = 1
+        cpu.call(VA_MM_DIAL_HOOK, args=(2,), stop_at={VA_MM_DIAL_HOOK + 4})
         self.assertEqual(events, [])
 
     def test_safety_gates_refuse_126_and_preserve_boot_block(self):

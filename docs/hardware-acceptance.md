@@ -158,6 +158,14 @@ Confirm zero regression on untouched subsystems (components 2 & 3 and all RF/DSP
    - Power cycle normally (without `[SQL]`) and confirm Normal Mode returns immediately.
 
 ### Phase G — Beta 7.1 Hardware Acceptance & Receive-Only Scan Benchmark (`52E12770.dat`, Bank `1.92`/`3.43`, 44 Hooks)
+
+**Open field report · Beta 7.1.** The owner experienced missing VOL feedback, an apparently inactive main dial and confusing layout on this version. Record the installed hash before comparing against the follow-up. The filename and markers also match Beta 7. Use the [Neon 4 input trace and scenario matrix](operator-ux.md). Keep the 7.1 and follow-up results on separate rows.
+
+| Build SHA / model / band / entry | Control and starting state | Stock value before → after | First visible change / ms | Overlay expiry / focus | Pass or evidence |
+|---|---|---|---|---|---|
+| 7.1 / hash pending | Scanner DIAL and VOL | Unknown | Feedback missing per owner | Unknown | Open |
+| Follow-up / pending | Ready, Run, RX, Hold | | | | |
+
 *Reference baseline: Beta 6.5 (`52E12765.dat`, SHA-256 `3fc8a555c019ed6200de1aaafd9f13ede18cfd96619d37a0a2eed8ad646e8793`). Build Beta 7.1 via `python3 tools/id52_release.py build work/input/52E127.dat --release-id beta-7 --font work/assets/Inter-SemiBold.otf --out work/release_b7 --prev-beta-dat work/release_b65/52E12765.dat --accept-hardware-risk`.*
 
 1. **Direct upgrade & Safe Mode check:** Flash `52E12770.dat` over Beta 6.5 (or stock `1.27`), confirm splash banner reads `1.27 mod by grayhex beta 7`, verify `[SQL]` Safe Mode bypasses all **44 hooks** cleanly back to pure stock 10-item Main Menu, stock `[QUICK]`, and stock Band Scope.
@@ -168,7 +176,8 @@ Confirm zero regression on untouched subsystems (components 2 & 3 and all RF/DSP
 3. **Scanner Pro Everyday Workflow, Main Dial, Volume Overlay & Honest S-Meter:**
    - Open `Scanner (11)` in Ready state: confirm **zero** `"ОЖИДАНИЕ"`/`"IDLE"` banner and **zero** `"S:xx PK:xx"` text; top-right pill shows active source (`VFO ALL` / `MR ALL`), S-meter bar is cleanly cleared (`0`), and 5 visible daily actions show a crisp right-edge scrollbar + `1/10 v` counter.
    - **Dial in Ready state:** in VFO, turn Main Dial CW/CCW and verify start frequency tunes by stock step (respecting active band edge in `VFO BND` and wrapping inside `Pxx` bounds in `PRG Pxx`); in MR, turn Main Dial CW/CCW and verify start channel steps through programmed channels showing the real 16-char MR channel name (`MGG-CC <Name>`) before launching scan.
-   - **Volume overlay:** turn the **VOL** knob while Scanner Pro is open and verify a brief high-contrast `VOL xx` progress bar appears in the footer, then cleanly restores the normal footer after ~2.5 s with zero artifacts and no cursor focus loss.
+   - **Follow-up navigation:** from the first row in Ready use Right to edit VFO frequency or browse MR. Check the first detent in both directions, Cancel without retune, group 99 ↔ 00, RF Log return and normal stock menu operation. Check 6.25, 8.33 and 12.5 kHz labels where supported.
+   - **Volume:** check persistent VOL against the stock display at 00, 01, 18 and 39 on A and B. Change volume without pressing another key. Check that the bar appears, expires, and restores hints and focus. Measure expiry in seconds, since the current timeout is expressed in status ticks.
    - **Active scan → Signal → Hold → Skip/Save → Resume:** launch scan (`Start Scan`), verify S-meter stays cleared (`0`) while stepping and Dial flips scan direction UP/DOWN without changing source; when a signal opens squelch, verify live S-meter animates and RF Log increments; press `Hold Signal` and confirm Dial is locked, user Pause/Resume timers (`SET -> Scan`) are untouched, and `Save Ch (0xD3)` returns directly to `Resume Scan`.
 4. **Unified Sweep Coordinator & RF Log After Stopping Scope:**
    - Open `RF Log (12)` and clear/note current entry count.

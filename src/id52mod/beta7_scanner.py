@@ -31,7 +31,7 @@ COORD_OFF_SMART_GRP = 0x00     # u8: 0=All, 1=GrpLink1(0..3), 2=GrpLink2(4..7), 
 COORD_OFF_TEMP_AVOID = 0x01    # u8: visible session temp-avoid count (0..32)
 COORD_OFF_AVOID_TICK = 0x02    # u16 BE: monotonic tick when last temp-avoid was set
 COORD_OFF_CB_GRP = 0x04        # u8: UX-05 Channel Browser MR group (0..99)
-COORD_OFF_CB_FILTER = 0x05     # u8: UX-05 filter (0=All, 1=Fav, 2=Recent)
+COORD_OFF_PAINTED_VOL = 0x05   # u8: volume rendered on the scanner, independent of status tick
 COORD_OFF_CB_SEL = 0x06        # u16 BE: UX-05 selected channel index (0..99)
 COORD_OFF_CB_TOP = 0x08        # u16 BE: UX-05 scroll top index
 COORD_OFF_CB_FAV_BM = 0x0A     # 16 B (0x0A..0x19): 128-bit channel favorites bitmap (ch 0..99)
@@ -42,7 +42,7 @@ COORD_OFF_FE_ORIG_HZ = 0x20    # u32 BE: UX-06 original frequency saved for Canc
 COORD_OFF_FE_ERR = 0x24        # u8: UX-06 validation flag (0=OK, 1=Out of Range)
 COORD_OFF_TONE_SEL = 0x25      # u8: UX-07 Tone & Squelch row cursor (0..3)
 COORD_OFF_REPLAY_ST = 0x26     # u8: SC-05 Instant Replay status (0=Ready, 1=No SD/Empty, 2=Rec Active)
-COORD_OFF_SCAN_TOP = 0x27      # u8: UX-01 Scanner Pro 10-action list scroll top (0..4)
+COORD_OFF_SCAN_TOP = 0x27      # u8: UX-01 Scanner Pro 10-action list scroll top (0..5)
 COORD_OFF_MS_PREV_GRP_A = 0x28 # u8: Memory Scope previous MR group Band A (0xFF=none)
 COORD_OFF_MS_PREV_GRP_B = 0x29 # u8: Memory Scope previous MR group Band B (0xFF=none)
 COORD_OFF_MS_PREV_CH_A = 0x2A  # u16 BE: Memory Scope previous center ch Band A (0xFFFF=none)
@@ -1212,14 +1212,13 @@ def emit_beta7_productivity_pages(
     va_switch_opmode: int,
     va_is_squelch_open: int,
     va_set_mr_scan_type: int,
-    va_get_vfo_scan_type: int = 0xFFE9B0E2,
-    va_is_scanning: int = 0xFFE70B53,
-    va_is_scan_active_run: int = 0xFFE70B76,
-    va_mm_nav_stock: int = 0xFFE9F713,
-    mod_off_safe_mode: int = 0x04,
-    mod_off_scan_sig: int = 0x3A,
-    mod_off_sm_a_curr: int = 0x22,
-    mod_off_sm_b_curr: int = 0x24,
+    va_get_vfo_scan_type: int,
+    va_is_scanning: int,
+    va_is_scan_active_run: int,
+    va_mm_nav_stock: int,
+    mod_off_safe_mode: int,
+    mod_off_sm_a_curr: int,
+    mod_off_sm_b_curr: int,
     list_meta_va: int,
     b7_meta_va: int,
     rect_full_va: int,
@@ -1365,7 +1364,7 @@ def emit_beta7_productivity_pages(
     # -----------------------------------------------------------------------
     # Hook #43: fn_mm_dial (hooks 0xFFEB281A: BSR.A 0xFFE9F713 on screen 0x001)
     # R1 = 3 (CW / UP) or 2 (CCW / DOWN).
-    # - Safe Mode or STUB_OPEN != 2 -> stock 0xFFE9F713 (Main Menu unaffected!)
+    # - Safe Mode or STUB_OPEN == 0 -> stock 0xFFE9F713 (Main Menu unaffected!)
     # - Scanner Pro (sub_page == 7):
     #     * Ready (idle):
     #         - VFO: tunes start freq by stock step (0xFFE6D68C) respecting active band & PRG Pxx bounds!
@@ -1386,36 +1385,31 @@ def emit_beta7_productivity_pages(
     a.movu_b_ind(14, 15, mod_off_sub_page)
     a.cmp_imm(7, 15)
     a.beq_b("b7_md_scanner")
-    a.cmp_imm(SUB_PAGE_CHANNEL_BROWSER, 15)
-    a.beq_b("b7_md_cb")
+    # Reuse D-pad navigation, including its cursor clamp and snapshot invalidation.
+    # CW moves down lists and increments a selected frequency digit.
     a.cmp_imm(SUB_PAGE_FREQ_EDITOR, 15)
-    a.beq_b("b7_md_fe")
-    a.mov_l_imm(5, 1)                     # consume dial on other mod subpages
+    a.beq_b("b7_md_editor")
+    a.cmp_imm(8, 15)                      # RF Log
+    a.beq_b("b7_md_list")
+    a.cmp_imm(SUB_PAGE_CHANNEL_BROWSER, 15)
+    a.beq_b("b7_md_list")
+    a.mov_l_imm(5, 1)
     a.rts()
     a.label("b7_md_stock")
     a.bra_a(va_mm_nav_stock)
-
-    a.label("b7_md_cb")
-    # CW (3) -> DOWN (dir=0), CCW (2) -> UP (dir=1)
+    a.label("b7_md_list")
     a.cmp_imm(3, 1)
-    a.mov_l_imm(0, 1)
-    a.beq_b("b7_md_cb_go")
-    a.mov_l_imm(1, 1)
-    a.label("b7_md_cb_go")
-    a.bsr_a("fn_b7_cb_nav")
-    a.mov_l_imm(5, 1)
-    a.rts()
-
-    a.label("b7_md_fe")
-    # CW (3) -> UP (+1 digit, dir=1), CCW (2) -> DOWN (-1 digit, dir=0)
+    a.beq_b("b7_md_down")
+    a.bra_b("b7_md_up")
+    a.label("b7_md_editor")
     a.cmp_imm(3, 1)
+    a.bne_b("b7_md_down")
+    a.label("b7_md_up")
     a.mov_l_imm(1, 1)
-    a.beq_b("b7_md_fe_go")
+    a.bra_a("fn_mm_nav")
+    a.label("b7_md_down")
     a.mov_l_imm(0, 1)
-    a.label("b7_md_fe_go")
-    a.bsr_a("fn_b7_fe_nav")
-    a.mov_l_imm(5, 1)
-    a.rts()
+    a.bra_a("fn_mm_nav")
 
     a.label("b7_md_scanner")
     a.pushm(6, 12)
@@ -1431,7 +1425,11 @@ def emit_beta7_productivity_pages(
     a.bsr_a(va_is_scanning)
     a.cmp_imm(0, 1)
     a.beq_b("b7_mds_ready")
-    # Scanning: check if actively stepping or paused/held
+    # Honor the displayed Hold lock even if the stock run flag has not settled yet.
+    a.mov_l_imm(mod_ram_base, 14)
+    a.movu_b_ind(14, 15, mod_off_scan_hold)
+    a.cmp_imm(0, 15)
+    a.bne_b("b7_mds_ret5_near")
     a.mov_l_reg(7, 1)
     a.bsr_a(va_is_scan_active_run)
     a.cmp_imm(0, 1)
@@ -1610,10 +1608,7 @@ def emit_beta7_productivity_pages(
     a.label("b7_mds_clb")
     a.mov_w_store(15, 14, mod_off_sm_b_curr)
     a.label("b7_mds_redraw")
-    a.mov_l_imm(mod_ram_base, 14)
-    a.mov_l_imm(0xFFFF, 15)
-    a.mov_w_store(15, 14, mod_off_scan_sig)
-    a.bsr_a(va_req_redraw)
+    a.bsr_a("fn_refresh_scanner")
     a.label("b7_mds_ret5")
     a.mov_l_imm(5, 1)
     a.add_simm8(0x18, 0, 0)
@@ -1815,21 +1810,19 @@ def emit_beta7_productivity_pages(
     a.mov_l_imm(MOD_COORD_BASE, 14)
     a.cmp_imm(2, 1)
     a.bltu_b("b7_cbn_ud")
-    # LEFT(2): cycle filter 0(ALL)->1(FAV)->2(REC)->0; RIGHT(3): next MR group (0..99)
-    a.cmp_imm(2, 1)
-    a.bne_b("b7_cbn_grp")
-    a.movu_b_ind(14, 2, COORD_OFF_CB_FILTER)
-    a.add_imm(1, 2)
-    a.cmp_imm(3, 2)
-    a.bltu_b("b7_cbn_fst")
-    a.mov_l_imm(0, 2)
-    a.label("b7_cbn_fst")
-    a.mov_b_store(2, 14, COORD_OFF_CB_FILTER)
-    a.rts()
-    a.label("b7_cbn_grp")
+    # Normal memory groups are 00..99. The 26-bank limit belongs to FM radio.
     a.movu_b_ind(14, 2, COORD_OFF_CB_GRP)
+    a.cmp_imm(2, 1)
+    a.bne_b("b7_cbn_next")
+    a.cmp_imm(0, 2)
+    a.bne_b("b7_cbn_prev")
+    a.mov_l_imm(100, 2)
+    a.label("b7_cbn_prev")
+    a.sub_imm(1, 2)
+    a.bra_b("b7_cbn_gst")
+    a.label("b7_cbn_next")
     a.add_imm(1, 2)
-    a.cmp_imm(26, 2)                      # groups 00..25 (standard ID-52 MR banks)
+    a.cmp_imm(100, 2)
     a.bltu_b("b7_cbn_gst")
     a.mov_l_imm(0, 2)
     a.label("b7_cbn_gst")
@@ -1949,12 +1942,11 @@ def emit_beta7_productivity_pages(
     a.mov_l_imm(list_meta_va, 14)
     a.mov_l_ind(14, 3, 0x28)              # rect_hdr_title_va
     a.bsr_a("fn_draw_str_entry")
-    # Header right badge: "G00 ALL" (7 chars)
+    # Header right badge: "G00  MR" (7 chars)
     a.add_simm8(-0x1C, 0, 0)
     a.mov_l_imm(MOD_COORD_BASE, 14)
     a.movu_b_ind(14, 6, COORD_OFF_CB_GRP)
-    a.movu_b_ind(14, 7, COORD_OFF_CB_FILTER)
-    for ci, ch in enumerate(b"G00 ALL"):
+    for ci, ch in enumerate(b"G00  MR"):
         a.mov_l_imm(ch, 15)
         a.mov_b_store(15, 0, 0x10 + ci)
     a.mov_l_reg(6, 14)
@@ -1967,19 +1959,6 @@ def emit_beta7_productivity_pages(
     a.add_simm8(0x30, 1, 1)
     a.mov_b_store(14, 0, 0x11)
     a.mov_b_store(1, 0, 0x12)
-    a.cmp_imm(1, 7)
-    a.bne_b("b7_dcb_f2")
-    for ci, ch in enumerate(b"FAV"):
-        a.mov_l_imm(ch, 15)
-        a.mov_b_store(15, 0, 0x14 + ci)
-    a.bra_b("b7_dcb_fdrw")
-    a.label("b7_dcb_f2")
-    a.cmp_imm(2, 7)
-    a.bne_b("b7_dcb_fdrw")
-    for ci, ch in enumerate(b"REC"):
-        a.mov_l_imm(ch, 15)
-        a.mov_b_store(15, 0, 0x14 + ci)
-    a.label("b7_dcb_fdrw")
     a.add_simm8(0x10, 0, 1)
     a.mov_l_imm(7, 2)
     a.mov_l_imm(2, 3)
@@ -2167,7 +2146,7 @@ def emit_beta7_productivity_pages(
     a.bsr_a("fn_fill_fb_rect")
     a.mov_l_reg(10, 1)
     a.shll_imm(3, 1)
-    a.mov_l_ind(11, 14, 0x04)             # b7_misc_strs[0/1]: "[ENT] Tune [R] Grp [L] Flt"
+    a.mov_l_ind(11, 14, 0x04)             # b7_misc_strs[0/1]: "ENT Tune   < > Group"
     a.add_reg(14, 1)
     a.mov_l_imm(0, 2)
     a.mov_l_imm(list_meta_va, 14)

@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ID52Mod · Operator</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#111417;color:#f3f5f6;font:15px system-ui,sans-serif}
+main{width:min(740px,96%);margin:5vh auto;padding:12px}
+h1{font-size:23px;margin:0 0 18px;font-weight:650;letter-spacing:-.7px}
+h1 span{color:#ffb640}
+nav,.keys,.options{display:flex;flex-wrap:wrap;gap:6px}
+button{color:inherit;background:#262b30;border:1px solid #363c42;border-radius:7px;padding:9px 13px;font:inherit;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+button:enabled:hover,button:focus-visible{background:#41474d}
+button[aria-pressed=true],button.primary{color:#211605;background:#ffbc53;border-color:#ffc870}
+article{display:flex;align-items:center;gap:32px;flex-wrap:wrap;margin:24px 0}
+#frame{border-radius:12px;box-shadow:0 0 0 1px #34393e,0 12px 40px #0006;border:9px solid #07090a;max-width:100%;overflow:hidden}
+canvas{display:block;max-width:100%;height:auto;image-rendering:pixelated}
+aside{flex:1;min-width:246px}
+.keys{display:grid;grid-template-columns:repeat(3,1fr);margin:10px 0}
+.keys button{font-size:15px;padding:9px 6px;font-weight:600;touch-action:manipulation}
+p{color:#b4bdc4;line-height:1.55;font-size:14px;max-width:650px}
+@media(max-width:420px){main{margin:12px auto;padding:4px}article{gap:10px}#frame{border-width:3px}}
+</style>
+<main>
+<h1><span>ID52</span> / MOD &nbsp;·&nbsp; <small id="title"></small></h1>
+<nav id="views"></nav>
+<article>
+<div id="frame"><canvas width="320" height="280" aria-label="ID52Mod LCD"></canvas></div>
+<aside>
+<div class="keys">
+<button data-key="ccw">DIAL −</button><button data-key="up">▲</button><button data-key="cw">DIAL +</button>
+<button data-key="left">←</button><button data-key="ent" class="primary">ENT</button><button data-key="right">→</button>
+<button data-key="clr">CLR</button><button data-key="down">▼</button><button data-key="quick">QUICK</button>
+<button data-key="quieter">VOL −</button><button data-key="louder">VOL +</button><button data-key="rx">RX</button>
+</div>
+<div class="options"><button data-key="theme">Daylight</button><button data-key="lang">EN</button><button data-key="gps">GPS OFF</button></div>
+</aside>
+</article>
+<p id="guide"></p>
+</main>
+<script>
+"use strict";
+const $ = selector => document.querySelector(selector);
+const lcd = $("canvas").getContext("2d");
+const pages = {scan:["Сканер","Scanner"], home:["Два диапазона","Dual watch"], memory:["Каналы","Channels"],
+               log:["Журнал","RF Log"], scope:["Спектр","Scope"], quick:["QUICK","QUICK"]};
+const banks = [
+  ["#171110","#251e13","#352818","#50402b","#ffb946","#fff0d2","#d5b68b","#221604","#ff7950"],
+  ["#f1f5f2","#e4ebe7","#d1e2de","#9fb7b5","#006b77","#102a32","#415e66","#ffffff","#a43813"]
+];
+let language = 0, theme = 0, gps = false, page = "scan", trail = [];
+let scopeChannel = 1, browseGroup = 2;
+let frequency = 1455000, volume = 18, direction = 1, phase = "ready", source = 0;
+let selection = 0, channel = 1, group = 2, edit = 0, digit = 2, selectedAction = 0;
+let volumeUntil = 0, message = "", messageUntil = 0, sweep = 0, paused = false;
+let bg, panel, bar, line, accent, ink, muted, inverse, warning;
+const names = ["RPT NORTH","CITY FM","RPT 2M","LOCAL","RPT SOUTH"];
+const tune = delta => Math.min(9999999,Math.max(100000,frequency+delta*125));
+const channels = [1452500,1455000,1456250,4335000,4391000];
+const journal = [{freq:1456250,count:8,time:"10:32"}, {freq:4335000,count:3,time:"10:28"},
+                 {freq:1452500,count:1,time:"10:16"}];
+const tr = (ru,en) => language ? en : ru;
+const fmt = n => (n/10000).toFixed(4);
+const two = n => String(n).padStart(2,"0");
+const wrap = (n,length) => (n+length)%length;
+function box(x,y,w,h,color,r=0) {
+  lcd.fillStyle=color;
+  lcd.beginPath();
+  lcd.roundRect(x,y,w,h,r);
+  lcd.fill();
+}
+function text(value,x,y,size,color=ink,align="left",weight=600) {
+  lcd.font=weight+" "+size+"px Arial, sans-serif";
+  lcd.fillStyle=color;
+  lcd.textAlign=align;
+  lcd.textBaseline="middle";
+  const width=lcd.measureText(value).width;
+  const left=align==="left"?x:align==="center"?x-width/2:x-width;
+  if(left<0 || left+width>320) throw Error("LCD overflow "+value);
+  lcd.fillText(value,x,y);
+}
+function marker(label,x,y,w) {
+  box(x,y,w,19,accent,4);
+  text(label,x+w/2,y+10,13,inverse,"center",700);
+}
+function meter(y,n,start=14,w=292,count=18) {
+  const pitch=w/count;
+  for(let i=0;i<count;i++) box(Math.round(start+i*pitch),y,Math.floor(pitch)-2,8,i<n?accent:line,1);
+}
+function header(label,detail) {
+  box(0,0,320,31,bar);
+  text(label,12,16,16);
+  text(detail,308,16,14,accent,"right");
+  box(0,30,320,1,line);
+}
+function footer(left,right) {
+  box(0,249,320,31,bar);
+  box(0,249,320,1,line);
+  text(left,12,265,14,accent);
+  text(right,308,265,14,ink,"right");
+}
+function listRow(y,label,value,active) {
+  if(active) box(8,y,304,33,accent,5);
+  else box(14,y+33,292,1,line);
+  text(label,17,y+17,16,active?inverse:ink);
+  text(value,301,y+17,15,active?inverse:muted,"right");
+}
+function scanner() {
+  const ready=phase==="ready", running=phase==="run", held=phase==="hold";
+  const state=ready ? tr("Сканер","Scanner") : running ? tr("Поиск","Scanning")+(direction>0?"  +":"  −") :
+              held ? tr("Удержание","Hold") : tr("Приём","Receiving");
+  header(state,"VOL  "+two(volume));
+  box(0,31,320,111,panel);
+  marker("A",14,41,23);
+  text(source?"MR   M"+two(group)+"-"+two(channel):"VFO   FM",46,51,14);
+  text(source?names[channel]:"12.5 kHz",305,51,14,muted,"right");
+  text(fmt(frequency),12,86,49,ink,"left",700);
+  text("MHz",305,95,16,muted,"right");
+  if(running){
+    text(tr("Обход","Sweep"),14,124,13,muted);
+    for(let i=0;i<24;i++) box(80+9.5*i,120,7,8,i===sweep?accent:line,1);
+  } else {
+    text("RX",14,124,14,muted);
+    meter(120,ready?0:11,46,262,16);
+  }
+  const actions=ready ? [[tr("Начать поиск","Start scan"),"ENT"],[tr("Источник","Source"),source?"MR  G"+two(group):"VFO  BAND"],
+                          [source?tr("Каналы","Channels"):tr("Ввод частоты","Frequency"),"›"]] :
+                running ? [[tr("Остановить","Stop scan"),"ENT"],[tr("Направление","Direction"),direction>0?"+ MHz":"− MHz"],[tr("Журнал RF","RF log"),"›"]] :
+                [[held?tr("Продолжить","Resume"):tr("Удержать","Hold"),"ENT"],[tr("Пропустить","Skip once"),"SKIP"],[tr("Сохранить канал","Save channel"),"MW"]];
+  actions.forEach(([label,value],i)=>listRow(144+35*i,label,value,selectedAction===i));
+  footer(ready?(source?tr("DIAL  Канал","DIAL  Channel"):tr("DIAL  Частота","DIAL  Tune")):
+         running?tr("DIAL  Направление","DIAL  Direction"):tr("DIAL  Заблок.","DIAL  Locked"),
+         ready?(source?tr("→ Список","→ Browse"):tr("→ Ввод","→ Input")):tr("CLR  Стоп","CLR  Stop"));
+}
+function home(){
+  header("7.8 V     BT     SD","10:32");
+  for(let i=0;i<2;i++){
+    const y=31+109*i;
+    if(!i){box(0,y,320,109,panel);box(0,y,4,109,accent)}
+    if(i)text("B",15,y+18,15,muted);else marker("MAIN A",14,y+8,63);
+    text(i?"DV":"FM",i?38:87,y+18,15);
+    text(i?"MR  012":source?"MR  M"+two(group)+"-"+two(channel):"VFO",305,y+18,14,muted,"right");
+    text(i?"433.500":fmt(frequency),12,y+59,i?41:49);
+    meter(y+93,i?3:12);
+  }
+  footer("QUICK",tr("ENT  Сканер","ENT  Scanner"));
+}
+function scope(){
+  const channel=scopeChannel;
+  header(tr("Спектр памяти","Memory scope"),paused?tr("Пауза","Paused"):"G"+two(group)+"  ·  41");
+  text(fmt(channels[channel]),12,57,34);
+  text(names[channel],308,58,14,accent,"right");
+  for(let i=0;i<41;i++){
+    const x=17+i*7;
+    const peak=Math.round(4+33*Math.exp(-((i-20)**2)/3)+19*Math.exp(-((i-9)**2)/4)+10*Math.sin(i*7+sweep/6)**4);
+    box(x,131-peak,5,peak,i===20?ink:accent);
+    for(let k=0;k<23;k++){
+      const n=peak/48*(.6+.4*Math.sin((k+sweep)*.13+i)**2);
+      box(x,134+4*k,6,4,n>.77?ink:n>.52?accent:n>.26?line:n>.08?bar:panel);
+    }
+  }
+  box(159,79,1,151,ink);
+  text("M"+two(group)+"-"+two(channel),160,240,13,accent,"center");
+  footer(tr("DIAL  Канал","DIAL  Channel"),paused?tr("ENT  Пуск","ENT  Run"):tr("ENT  Пауза","ENT  Pause"));
+}
+function panelList(){
+  const memory=page==="memory", log=page==="log";
+  let rows;
+  if(memory)rows=channels.map((f,i)=>[two(i)+"   "+names[i],fmt(f)]);
+  else if(log)rows=journal.map(hit=>[fmt(hit.freq),"×"+hit.count+"    "+hit.time]);
+  else rows=[[tr("В память","Save channel"),"MW"],[tr("Спектр","Scope"),"›"],
+            ...(gps?[[tr("Позиция GPS","GPS position"),"GPS"]]:[]),
+            [tr("Тема","Theme"),theme?"Daylight":"Amber"]];
+  selection=wrap(selection,rows.length);
+  header(pages[page][language],memory?"G"+two(browseGroup):log?tr("Недавние","Recent"):"A   FM");
+  rows.forEach(([label,value],i)=>listRow(39+39*i,label,value,selection===i));
+  footer(memory?tr("← → Группа","← → Group"):tr("CLR  Назад","CLR  Back"),log?tr("ENT  В память","ENT  Save"):tr("ENT  Выбор","ENT  Select"));
+}
+function dialog(){
+  const saving=page==="save";
+  header(saving?tr("Сохранить канал?","Save channel?"):tr("Ввод частоты","Frequency"),"A   FM");
+  const value=fmt(edit).padStart(8,"0");
+  if(!saving)box(31+(digit+(digit>=3))*32,79,31,53,accent,4);
+  [...value].forEach((ch,i)=>text(ch,46+i*32,106,38,!saving && i===digit+(digit>=3)?inverse:ink,"center"));
+  text(saving?tr("Новая ячейка MR","New MR slot"):tr("← → Разряд     DIAL  Значение","← → Digit     DIAL  Value"),160,172,16,muted,"center");
+  footer(tr("CLR  Отмена","CLR  Cancel"),saving?tr("ENT  Записать","ENT  Save"):tr("ENT  Применить","ENT  Apply"));
+}
+function draw(){
+  [bg,panel,bar,line,accent,ink,muted,inverse,warning]=banks[theme];
+  box(0,0,320,280,bg);
+  if(page==="scan")scanner();
+  else if(page==="home")home();
+  else if(page==="scope")scope();
+  else if(page==="edit" || page==="save")dialog();
+  else panelList();
+  if(Date.now()<volumeUntil){
+    box(0,208,320,41,bar);
+    text("VOL  "+two(volume),12,229,17,accent);
+    meter(225,volume,90,219,39);
+  } else if(Date.now()<messageUntil){
+    box(0,208,320,41,bar);
+    text(message,160,229,16,accent,"center");
+  }
+  $('[data-key="rx"]').disabled=page!=="scan" || phase!=="run";
+  document.querySelectorAll("[data-view]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.view===page));
+}
+function labels(){
+  document.documentElement.lang=language?"en":"ru";
+  $("#title").textContent=tr("Макет управления","Interaction study");
+  $("#guide").textContent=tr("Демонстрационные данные · 320 × 280. Стрелки, Enter и Esc управляют экраном. Колесо мыши над дисплеем вращает DIAL. Во время поиска нажмите RX для имитации сигнала.",
+  "Sample data · 320 × 280. Use arrows, Enter and Esc. Scroll over the LCD to turn DIAL. Press RX during a scan to simulate a signal.");
+  $("#views").replaceChildren();
+  for(const [key,pair] of Object.entries(pages)){
+    const b=document.createElement("button");
+    b.dataset.view=key;
+    b.textContent=pair[language];
+    $("#views").append(b);
+  }
+  $('[data-key="theme"]').textContent=theme?"Night Amber":"Daylight";
+  $('[data-key="lang"]').textContent=language?"RU":"EN";
+  $('[data-key="gps"]').textContent=gps?"GPS ON":"GPS OFF";
+}
+function back(){
+  const target=trail.pop() || {page:"scan",selection:0};
+  page=target.page;
+  selection=target.selection;
+}
+function go(view,root=false){
+  if(root) trail=[];
+  else trail.push({page,selection});
+  page=view;
+  selection=view==="memory"?channel:0;
+  if(view==="scope")scopeChannel=channel;
+  if(view==="memory")browseGroup=group;
+  if(view==="edit"){edit=frequency;digit=2}
+}
+function setPhase(value){phase=value;selectedAction=0}
+function note(value){message=value;messageUntil=Date.now()+1400;setTimeout(draw,1450)}
+function changeSource(){
+  source=1-source;
+  if(source)frequency=channels[channel];
+}
+function press(key){
+  if(!["louder","quieter"].includes(key))volumeUntil=0;
+  messageUntil=0;
+  const turn=key==="cw"?1:key==="ccw"?-1:0;
+  const move=key==="down"?1:key==="up"?-1:0;
+  const side=key==="right"?1:key==="left"?-1:0;
+  if(key==="lang" || key==="theme" || key==="gps"){
+    if(key==="lang")language=1-language;
+    if(key==="theme")theme=1-theme;
+    if(key==="gps")gps=!gps;
+    labels();
+  } else if(key==="louder" || key==="quieter"){
+    volume=Math.max(0,Math.min(39,volume+(key==="louder"?1:-1)));
+    volumeUntil=Date.now()+1500;
+    setTimeout(draw,1550);
+  } else if(key==="quick" && ["scan","home","scope"].includes(page))go("quick");
+  else if(key==="clr"){
+    if(page==="scan"){if(phase==="ready")go("home",true);else setPhase("ready")}
+    else back();
+  } else if(page==="edit"){
+    digit=wrap(digit+side,7);
+    edit=wrap(edit+(turn-move)*10**(6-digit),10000000);
+    if(key==="ent"){
+      if(edit<100000)note(tr("Вне диапазона","Out of range"));
+      else {frequency=edit;source=0;go("scan",true);selectedAction=0}
+    }
+  } else if(page==="save" && key==="ent"){
+    back();
+    if(page==="scan" && phase==="rx")setPhase("hold");
+    note(tr("Сохранено в макете","Saved in demo"));
+  } else if(page==="home"){
+    if(key==="ent")go("scan",true);
+    if(turn){
+      if(source){channel=wrap(channel+turn,channels.length);frequency=channels[channel]}
+      else frequency=tune(turn);
+    }
+  } else if(page==="scope"){
+    scopeChannel=wrap(scopeChannel+turn,channels.length);
+    if(key==="ent")paused=!paused;
+  } else if(page==="memory" || page==="quick" || page==="log"){
+    selection+=move+turn;
+    if(page==="memory" && side){browseGroup=wrap(browseGroup+side,100);selection=0}
+    if(key==="ent"){
+      if(page==="memory"){group=browseGroup;channel=selection;source=1;frequency=channels[channel];go("scan",true);selectedAction=0}
+      else if(page==="log" || selection===0){
+        edit=page==="log"?journal[selection].freq:frequency;
+        go("save");
+      } else if(selection===1)go("scope");
+      else if(gps && selection===2)note(tr("Поиск GPS","Waiting for GPS"));
+      else {theme=1-theme;labels()}
+    }
+  } else if(page==="scan"){
+    selectedAction=wrap(selectedAction+move,3);
+    if(turn && phase==="ready"){
+      if(source){channel=wrap(channel+turn,channels.length);frequency=channels[channel]}
+      else frequency=tune(turn);
+    }
+    if(turn && phase==="run")direction=turn;
+    if(key==="rx" && phase==="run"){
+      setPhase("rx");
+      const recent=journal.findIndex(hit=>hit.freq===frequency);
+      const count=recent<0?1:journal.splice(recent,1)[0].count+1;
+      journal.unshift({freq:frequency,count,time:"10:33"});
+      journal.length=Math.min(5,journal.length);
+    } else if(phase==="ready"){
+      if(key==="right" && selectedAction===0 || key==="ent" && selectedAction===2)go(source?"memory":"edit");
+      else if(selectedAction===1 && (side || key==="ent"))changeSource();
+      else if(key==="ent")setPhase("run");
+    } else if(key==="ent" && phase==="run"){
+      if(selectedAction===0)setPhase("ready");
+      else if(selectedAction===1)direction*=-1;
+      else go("log");
+    } else if(key==="ent"){
+      if(selectedAction===2){edit=frequency;go("save")}
+      else if(selectedAction===1){setPhase("run");note(tr("Пропущено","Skipped"))}
+      else setPhase(phase==="hold"?"run":"hold");
+    }
+  }
+  draw();
+}
+document.addEventListener("click",event=>{
+  const {key,view}=event.target.dataset;
+  if(key)press(key);
+  if(view){setPhase("ready");go(view,true);volumeUntil=messageUntil=0;draw()}
+});
+document.addEventListener("keydown",event=>{
+  const key={ArrowUp:"up",ArrowDown:"down",ArrowRight:"right",ArrowLeft:"left",Escape:"clr",Enter:"ent",
+    "+":"louder","-":"quieter","]":"cw","[":"ccw",r:"rx",q:"quick"}[event.key];
+  if(key){event.preventDefault();press(key)}
+});
+$("canvas").addEventListener("wheel",event=>{event.preventDefault();press(event.deltaY<0?"cw":"ccw")},{passive:false});
+setInterval(()=>{
+  if(page==="scan" && phase==="run"){
+    sweep=wrap(sweep+direction,24);
+    if(source){channel=wrap(channel+direction,channels.length);frequency=channels[channel]}
+    else frequency=frequency-frequency%10000+wrap(frequency%10000+direction*125,10000);
+    draw();
+  }else if(page==="scope" && !paused){sweep=wrap(sweep+1,48);draw()}
+},320);
+labels();
+draw();
+</script>
+</html>

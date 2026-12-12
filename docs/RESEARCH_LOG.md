@@ -566,3 +566,16 @@ All 68 synthetic tests (`python -m unittest discover -s tests -v` and `pytest te
 
 
 
+## 2026-12-12 · Beta 7.1 operator feedback and follow-up candidate
+
+- Original ID-52A/E, official 1.27 input DAT SHA-256 `e89a917dc934fcb975f1021babf449006901f464fd0816d8a2c564403b67c9ce`. Source reference `94bd080`. Owner reports DIAL and VOL issues on **7.1**. The owner's exact tested hash remains unconfirmed. Follow-up private DAT SHA-256 `76ace0f8c8ea0f80fce34862cfa8cc35a351345a240e29f3303372b67f0da3ef`. No radio connected or flashed.
+- Component 1, RX VAs at base `0xFFE00000`, big-endian data, instruction byte at `(VA - base) ^ 3`. Stock Ghidra shows screen test at `0xFFEB280C`, R1 = 2/3 and BSR.A at `0xFFEB281A` to `0xFFE9F713`. Stock direction setter `0xFFE9B141` uses bit 6 at `0x3BBD4 + 0x1B64 + band`. Step lookup `0xFFE98A63` and table `0xFFE1FCBC` (8-byte stride) support fractional TS labels. The stock FM painter reads `0x00FF895F`. The update cadence of this snapshot inside Scanner remains unknown.
+- The 7.1 emitter supplied fallback offsets +0x3A (log top) and +0x22 (A meter timer) instead of +0x32 (scan signature) and +0x20 (A current). Replaced those defaults with shared invalidation and explicit bindings. Browser/editor dial paths now use navigation and request repaint. Volume also participates in paint change detection. A missed upstream menu event, stale snapshot or missing repaint could still explain owner symptoms. Isolated execution starts at the patched BSR with simulated stock calls and RAM.
+- Commands from a configured environment:
+  ```sh
+  python3 -m unittest discover -s tests -v
+  python3 tools/id52_release.py build work/input/52E127.zip --font work/assets/Inter-SemiBold.otf --out work/ux-verified --release-id beta-7 --accept-hardware-risk
+  python3 tools/id52_unpack.py work/ux-verified/52E12770.dat work/ux-verified/decoded
+  ```
+- **199 tests passed**. UI regression passed (4,192 edits), forward install simulated, stock rollback bit-exact and boot block unchanged. Native text 20,880 B, rodata 148,484 B, 146,428 B free Flash. Headless Ghidra 11.3.2 `-processor RX:BE:32:RXv2 -loader BinaryLoader -loader-baseAddr 0xffe00000 -noanalysis` on rebuilt component 1. Disassemble each hook over its reported size and compare flows to target_va. Seed each fn_ symbol restricted to the text range. All 44 targets matched, 100 function entries decoded, 7,494 reachable instructions in that range.
+- [Operator review](operator-ux.md) covers follow-up gating and the distinction between the standalone interaction study and native implementation. Inspected regenerated Russian spectrum, recording and scan examples. Browser smoke test covered all six prototype views in both themes and languages.

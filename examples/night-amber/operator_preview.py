@@ -412,11 +412,8 @@ def native_state_screen(layout, data, bank, ids, layouts, small, state, language
         # Traced scan state blanks the decimal point during sweep (0xfff1b080).
         draw_frequency(canvas, c4, layout.frequency_glyphs[size], "145 625",
                        (bounds, 0), ramp=native_ramp(c1, bank, style))
-        if jp_branch:
-            scan_hdr = _read_compiled_label(c1, "set.scan.hdr")
-            ch_name = f"{scan_hdr}: RPT 2M"
-        else:
-            ch_name = "SCAN: RPT 2M"
+        # This is a channel name fixture. A SET title would describe configuration.
+        ch_name = "Поиск  RPT 2M" if russian else "SCAN  RPT 2M"
         mem_font = layout.fonts[spec["name_font"]]
         draw_native_text(canvas, c4, mem_font, ch_name, spec["name_rect"],
                          native_ramp(c1, bank, spec["name_ramp"]), align="center")
@@ -437,11 +434,8 @@ def native_state_screen(layout, data, bank, ids, layouts, small, state, language
                        (bounds, 0), ramp=native_ramp(c1, bank, style))
         meter(canvas, c1, bank, spec["meter"], segments, 6)
         canvas.paste(image(c4, layout.images[ids["vfo"]]), spec["mode_chip"])
-        if jp_branch:
-            rec_lbl = _read_compiled_label(c1, "quick.rec-start")
-            alert_text = f"{rec_lbl} / GPS"
-        else:
-            alert_text = "REC / NO GPS FIX"
+        # Active recording + searching GPS, independent of the QUICK start command.
+        alert_text = "Запись  /  Поиск GPS" if russian else "REC  /  NO GPS FIX"
         draw_native_text(canvas, c4, text_font, alert_text, spec["bottom_clock"], ramp1, align="center")
 
     else:
