@@ -98,6 +98,8 @@ from .beta7_scanner import (
     SUB_PAGE_CHANNEL_BROWSER,
     SUB_PAGE_FREQ_EDITOR,
     SUB_PAGE_FREQ_PACKS,
+    SUB_PAGE_MONITOR,
+    SUB_PAGE_RX_DIAG,
     SUB_PAGE_TONE_SQL,
     VA_APPLY_MR_TUNE,
     VA_APPLY_RF_TUNE,
@@ -147,6 +149,10 @@ from .beta7_scanner import (
 from .beta7_packs import (
     emit_beta7_packs_code,
     pack_freq_packs_rodata,
+)
+from .beta8_monitor import (
+    emit_beta8_monitor_and_diag_code,
+    pack_beta8_rodata,
 )
 from .container import digest
 from .rx_toolkit import RX_FLASH_BASE, word_swap_rx_be, word_unswap_rx_be
@@ -1719,6 +1725,7 @@ def _assemble_beta4_code(
     b7_meta_va: int,
     zero_buf_8k_va: int,
     pk_meta_va: int,
+    b8_meta_va: int,
 ) -> tuple[bytes, dict[str, int]]:
     """Assemble all Beta 7 RXv2 handlers at NATIVE_FLASH_VA (0xFFFA0000)."""
     a = RxAsm(NATIVE_FLASH_VA)
@@ -2773,9 +2780,23 @@ def _assemble_beta4_code(
     a.bsr_a("fn_b7_instant_replay")
     a.bra_b("sea_ret")
 
-    # Row 10: Beta 7.2 Frequency Packs (RX-Only Browse / Reference Catalog, zero user memory writes!)
+    # Row 10: Beta 8.0 Frequency Packs (Live RX Listener + Hands-Free Pack Scan, zero user memory writes!)
     a.label("sea_act10")
+    a.cmp_imm(10, 6)
+    a.bne_b("sea_act11")
     a.bsr_a("fn_b7_pack_open")
+    a.bra_b("sea_ret")
+
+    # Row 11: Beta 8.0 UX-10 Dual-VFO Monitor Layout (sub_page = 14)
+    a.label("sea_act11")
+    a.cmp_imm(11, 6)
+    a.bne_b("sea_act12")
+    a.bsr_a("fn_b8_open_monitor")
+    a.bra_b("sea_ret")
+
+    # Row 12: Beta 8.0 UX-11 Read-Only RX Diagnostics (sub_page = 15)
+    a.label("sea_act12")
+    a.bsr_a("fn_b8_open_diag")
 
     a.label("sea_ret")
     a.rtsd(0x14, 6, 10)
@@ -3170,6 +3191,13 @@ def _assemble_beta4_code(
     a.bsr_a("fn_trigger_ui_redraw")
     a.bra_a("mm_nav_ret5")
     a.label("mm_nav_not_p13")
+    a.cmp_imm(SUB_PAGE_MONITOR, 15)       # UX-10 Monitor & UX-11 RX Diagnostics ignore D-pad arrows cleanly
+    a.beq_b("mm_nav_ro_b8")
+    a.cmp_imm(SUB_PAGE_RX_DIAG, 15)
+    a.bne_b("mm_nav_not_b8")
+    a.label("mm_nav_ro_b8")
+    a.bra_a("mm_nav_ret5")
+    a.label("mm_nav_not_b8")
     a.cmp_imm(2, 6)
     a.bltu_b("mm_nav_page_ud")
     # On Page 7 (UX-01 Scan Screen):
@@ -3203,10 +3231,10 @@ def _assemble_beta4_code(
     a.bsr_a("fn_trigger_ui_redraw")
     a.bra_a("mm_nav_ret5")
     a.label("mm_nav_p7_chkr")
-    a.cmp_imm(3, 6)                       # RIGHT on Rows 5..8 or Row 10 opens sub-pages cleanly!
+    a.cmp_imm(3, 6)                       # RIGHT on Rows 5..8 or Rows 10..12 opens sub-pages cleanly!
     a.bne_b("mm_nav_ess_ret_tramp")
     a.cmp_imm(10, 4)
-    a.beq_b("mm_nav_do_tog")
+    a.bgeu_b("mm_nav_do_tog")
     a.cmp_imm(5, 4)
     a.bltu_b("mm_nav_ess_ret_tramp")
     a.cmp_imm(8, 4)
@@ -3222,8 +3250,8 @@ def _assemble_beta4_code(
     a.label("mm_nav_ess_ret_tramp")
     a.bra_a("mm_nav_ret5")
     a.label("mm_nav_page_ud")
-    # max_rows: 11 for page 7 (Beta 7.2 Scan Screen + Freq Packs), 4 for page 5 (Profiles), 3 for pages 1,2,4; 2 for 3,9
-    a.mov_l_imm(11, 5)
+    # max_rows: 13 for page 7 (Beta 8.0 Scan Screen + Freq Packs + Monitor + RX Diag), 4 for page 5, 3 for 1,2,4; 2 for 3,9
+    a.mov_l_imm(13, 5)
     a.cmp_imm(7, 15)
     a.beq_b("mm_nav_rows_ok")
     a.mov_l_imm(4, 5)
@@ -3532,11 +3560,24 @@ def _assemble_beta4_code(
     a.mov_l_imm(7, 2)
     a.mov_b_store(2, 15, MOD_OFF_SUB_PAGE)
     a.bra_b("mm_ent_b7_rd")
-    # Page 13 (Beta 7.2 Frequency Packs RX-Only Browse): ENT toggles Region or opens Group Browse!
+    # Page 13 (Beta 8.0 Frequency Packs Live RX): ENT opens group & tunes, or toggles Pack Group Scan!
     a.label("mm_ent_chk_p13")
     a.cmp_imm(SUB_PAGE_FREQ_PACKS, 1)
-    a.bne_b("mm_ent_chk_p8")
+    a.bne_b("mm_ent_chk_p14")
     a.bsr_a("fn_b7_pack_ent")
+    a.bra_b("mm_ent_b7_rd")
+    # Page 14 (Beta 8.0 UX-10 Dual-VFO Monitor): ENT resets session S-Meter Peak Hold!
+    a.label("mm_ent_chk_p14")
+    a.cmp_imm(SUB_PAGE_MONITOR, 1)
+    a.bne_b("mm_ent_chk_p15")
+    a.bsr_a("fn_b8_mon_ent")
+    a.bra_b("mm_ent_b7_rd")
+    # Page 15 (Beta 8.0 UX-11 RX Diagnostics): ENT returns cleanly to Scanner Pro (7)!
+    a.label("mm_ent_chk_p15")
+    a.cmp_imm(SUB_PAGE_RX_DIAG, 1)
+    a.bne_b("mm_ent_chk_p8")
+    a.mov_l_imm(7, 2)
+    a.mov_b_store(2, 15, MOD_OFF_SUB_PAGE)
     a.bra_b("mm_ent_b7_rd")
     a.label("mm_ent_chk_p8")
     # Page 8 (UX-04 RF Discovery — Codex #1 fix!): ENT saves the SELECTED RF Log record's freq_hz & mod_mode via Write to New CH (0xD3)!
@@ -3702,9 +3743,10 @@ def _assemble_beta4_code(
     a.mov_l_imm(VA_SETTINGS_BASE, 6)
     a.bra_a(VA_SCREEN_POP_CONT)
 
-    # 7d. fn_mm_close_clear: clear all ID52Mod menu state & virtual HOLD when closing menus
+    # 7d. fn_mm_close_clear: clear all ID52Mod menu state, restore any live Frequency Pack VFO/MR/DR & clear HOLD
     a.align(4)
     a.label("fn_mm_close_clear")
+    a.bsr_a("fn_b7_pack_restore")
     a.mov_l_imm(MOD_RAM_BASE, 6)
     a.mov_l_imm(0, 14)
     a.mov_b_store(14, 6, MOD_OFF_STUB_OPEN)
@@ -4852,11 +4894,11 @@ def _assemble_beta4_code(
     a.add_simm8(-4, 0, 0)
     a.mov_l_imm(MOD_COORD_BASE, 14)
     a.movu_b_ind(14, 15, COORD_OFF_SCAN_TOP)
-    a.cmp_imm(6, 15)
+    a.cmp_imm(8, 15)
     a.bleu_b("dsr_top_ok")
     a.mov_l_imm(0, 15)
     a.label("dsr_top_ok")
-    a.mov_l_store(15, 0, 0)               # [SP] = scan_top (0..6)
+    a.mov_l_store(15, 0, 0)               # [SP] = scan_top (0..8)
     a.mov_l_imm(0, 8)                     # R8 = vis_row 0..4
     a.label("dsr_loop")
     a.mov_l_ind(0, 7, 0)                  # R7 = scan_top
@@ -4914,10 +4956,10 @@ def _assemble_beta4_code(
     a.mov_l_imm(4, 1)                     # Resume Scan
     a.bra_b("dsr_l_draw")
     a.label("dsr_l3")
-    a.add_simm8(2, 7, 1)                  # act3->5..act10->12
+    a.add_simm8(2, 7, 1)                  # act3->5..act12->14
     a.label("dsr_l_draw")
     a.mov_l_reg(10, 14)
-    a.mul_imm(13, 14)                     # lang * 13
+    a.mul_imm(15, 14)                     # lang * 15
     a.add_reg(14, 1)
     a.shll_imm(3, 1)
     a.mov_l_ind(11, 14, 0x10)             # scan_act_strs_va
@@ -5105,12 +5147,12 @@ def _assemble_beta4_code(
     a.mov_l_imm(RGB565_LIST_DIV_NIGHT, 5)
     a.label("dsr_sbt")
     a.bsr_a("fn_fill_fb_rect")
-    a.mov_l_ind(0, 2, 0)                  # R2 = scan_top (0..6)
-    a.mul_imm(11, 2)
-    a.add_simm8(124, 2, 2)                # thumb_y = 124 + scan_top * 11
+    a.mov_l_ind(0, 2, 0)                  # R2 = scan_top (0..8)
+    a.mul_imm(9, 2)
+    a.add_simm8(124, 2, 2)                # thumb_y = 124 + scan_top * 9
     a.mov_l_imm(312, 1)
     a.mov_l_imm(5, 3)
-    a.mov_l_imm(56, 4)                    # thumb_h = 56 (5/11 visible)
+    a.mov_l_imm(50, 4)                    # thumb_h = 50 (5/13 visible)
     a.mov_l_imm(RGB565_LIST_SEL_DAY, 5)
     a.cmp_imm(0, 9)
     a.beq_b("dsr_sbh")
@@ -5190,12 +5232,12 @@ def _assemble_beta4_code(
     a.mov_l_imm(10, 2)
     a.mov_l_ind(11, 3, 0x54)
     a.bsr_a("fn_draw_str_entry")
-    # Right scroll counter: " 1/11 v" (7 ASCII chars at X=252..314, Y=259..276, Font 2)
+    # Right scroll counter: " 1/13 v" (7 ASCII chars at X=252..314, Y=259..276, Font 2)
     a.add_simm8(-0x24, 0, 0)
-    for ci, ch in enumerate(b" 1/11 v"):
+    for ci, ch in enumerate(b" 1/13 v"):
         a.mov_l_imm(ch, 14)
         a.mov_b_store(14, 0, 0x18 + ci)
-    a.add_simm8(1, 6, 1)                  # 1-based cursor (1..11)
+    a.add_simm8(1, 6, 1)                  # 1-based cursor (1..13)
     a.cmp_imm(10, 1)
     a.bltu_b("dsr_sc_1d")
     a.mov_l_imm(ord("1"), 14)
@@ -5208,12 +5250,12 @@ def _assemble_beta4_code(
     a.add_simm8(0x30, 1, 1)
     a.mov_b_store(1, 0, 0x19)
     a.label("dsr_sc_arr")
-    a.mov_l_ind(0, 15, 0x24)              # saved scan_top (0..6)
+    a.mov_l_ind(0, 15, 0x24)              # saved scan_top (0..8)
     a.cmp_imm(0, 15)
     a.beq_b("dsr_sc_draw")                # top==0 -> " v" (more below!)
     a.mov_l_imm(ord("^"), 14)
-    a.cmp_imm(6, 15)
-    a.beq_b("dsr_sc_up")                  # top==6 -> " ^" (at bottom)
+    a.cmp_imm(8, 15)
+    a.beq_b("dsr_sc_up")                  # top==8 -> " ^" (at bottom)
     a.mov_l_imm(ord(":"), 14)             # middle -> " :" (scroll both ways)
     a.label("dsr_sc_up")
     a.mov_b_store(14, 0, 0x1E)
@@ -6476,8 +6518,16 @@ def _assemble_beta4_code(
     a.bra_a("fn_draw_tone_panel")
     a.label("dsp_chk13")
     a.cmp_imm(SUB_PAGE_FREQ_PACKS, 12)
-    a.bne_b("dsp_mod_proc")
+    a.bne_b("dsp_chk14")
     a.bra_a("fn_draw_freq_packs")
+    a.label("dsp_chk14")
+    a.cmp_imm(SUB_PAGE_MONITOR, 12)
+    a.bne_b("dsp_chk15")
+    a.bra_a("fn_draw_monitor")
+    a.label("dsp_chk15")
+    a.cmp_imm(SUB_PAGE_RX_DIAG, 12)
+    a.bne_b("dsp_mod_proc")
+    a.bra_a("fn_draw_rx_diag")
 
     a.label("dsp_mod_proc")
     a.bsr_a("fn_draw_mod_page")
@@ -8122,6 +8172,13 @@ def _assemble_beta4_code(
         mod_ram_base=MOD_RAM_BASE,
         mod_off_sub_page=MOD_OFF_SUB_PAGE,
         va_get_active_band=VA_GET_ACTIVE_BAND,
+        va_get_band_freq=VA_GET_BAND_FREQ,
+        va_get_band_opmode=VA_GET_BAND_OPMODE,
+        va_get_band_mod=VA_GET_BAND_MODE,
+        va_switch_opmode=VA_SWITCH_OPMODE,
+        va_is_squelch_open=VA_IS_SQUELCH_OPEN,
+        va_ram_smeter_a=VA_RAM_LIVE_SMETER_BASE,
+        va_req_redraw=VA_REQ_REDRAW,
         va_ram_theme_bank=VA_RAM_THEME_BANK,
         va_ram_lang=VA_RAM_LANG,
         va_draw_text=VA_DRAW_TEXT,
@@ -8134,6 +8191,42 @@ def _assemble_beta4_code(
         list_meta_va=list_meta_va,
         b6_meta_va=b6_meta_va,
         pk_meta_va=pk_meta_va,
+    )
+    emit_beta8_monitor_and_diag_code(
+        a,
+        mod_ram_base=MOD_RAM_BASE,
+        mod_rflog_base=MOD_RFLOG_BASE,
+        mod_off_sub_page=MOD_OFF_SUB_PAGE,
+        mod_off_sm_a_cur=MOD_OFF_SM_A_CURR,
+        mod_off_sm_a_peak=MOD_OFF_SM_A_PEAK,
+        mod_off_sm_a_rx_hits=MOD_OFF_SM_RX_HITS,
+        mod_off_sm_b_cur=MOD_OFF_SM_B_CURR,
+        mod_off_sm_b_peak=MOD_OFF_SM_B_PEAK,
+        mod_off_sm_b_rx_hits=MOD_OFF_SM_RX_HITS,
+        mod_off_scan_hold=MOD_OFF_SCAN_HOLD,
+        mod_off_rflog_head=MOD_OFF_LOG_HEAD,
+        mod_off_rflog_count=MOD_OFF_LOG_COUNT,
+        mod_off_sweep_lock=MOD_OFF_SWEEP_LOCK,
+        mod_off_bat_last_dv=MOD_OFF_BATT_DV,
+        va_get_active_band=VA_GET_ACTIVE_BAND,
+        va_get_band_freq=VA_GET_BAND_FREQ,
+        va_get_band_opmode=VA_GET_BAND_OPMODE,
+        va_get_band_mod=VA_GET_BAND_MODE,
+        va_is_squelch_open=VA_IS_SQUELCH_OPEN,
+        va_is_scanning=VA_IS_SCANNING,
+        va_get_raw_bat_adc=VA_GET_BATT_ADC,
+        va_adc_to_decivolt=VA_ADC_TO_DV,
+        va_ram_smeter_a=VA_RAM_LIVE_SMETER_BASE,
+        va_ram_scope_sweep_mode=0x0003D738,
+        va_ram_gps_select=VA_RAM_GPS_SELECT,
+        va_ram_theme_bank=VA_RAM_THEME_BANK,
+        va_ram_lang=VA_RAM_LANG,
+        va_draw_text=VA_DRAW_TEXT,
+        va_dirty_rect_mark=VA_DIRTY_RECT_MARK,
+        va_draw_mm_epilogue=VA_DRAW_MM_EPILOGUE,
+        rect_full_va=rect_full_va,
+        list_meta_va=list_meta_va,
+        b8_meta_va=b8_meta_va,
     )
 
     return a.finish()
@@ -8523,16 +8616,16 @@ def build_beta4_native_overlay(
     )
     scan_act_strs_va = _pack_str_table(
         [
-            # EN (0..12): Start, Stop, Source, Hold, Resume, Temp Skip, Save Ch, RF Log, Browser, Freq, RX Tone, Player, Packs
+            # EN (0..14): Start, Stop, Source, Hold, Resume, Temp Skip, Save Ch, RF Log, Browser, Freq, RX Tone, Player, Packs, Monitor, RX Diag
             "Start Scan", "Stop Scan", "Scan Source", "Hold Signal",
             "Resume Scan", "Temp Skip", "Save Ch (MW)", "RF Discovery",
             "Channel Browser", "Freq Input", "RX Tone / SQL", "Voice Player",
-            "Freq Packs (RX)",
-            # RU (13..25)
+            "Freq Packs (RX)", "Monitor A/B", "RX Diagnostics",
+            # RU (15..29)
             "Начать поиск", "Остановить", "Источник", "Удержать",
             "Продолжить", "Врем. пропуск", "В память (MW)", "RF Лог",
             "Каналы MR", "Ввод частоты", "Тон / ШП (RX)", "Плеер записей",
-            "Пакеты (RX)",
+            "Пакеты (RX)", "Монитор A/B", "RX Диагностика",
         ],
         "scan_act",
     )
@@ -8657,8 +8750,9 @@ def build_beta4_native_overlay(
             rect_fe_stat_va,
         )
     )
-    # Beta 7.2 Frequency Packs (I52F v1 compiled RU + RU-MOW + RU-MOS read-only catalog, 0 B user memory!)
+    # Beta 8.0 Frequency Packs (I52F v1 RU + RU-MOW + RU-MOS live RX listener) & UX-10/UX-11 Monitor/Diagnostics
     pk_meta_va, freq_packs_info = pack_freq_packs_rodata(_alloc, _pack_str_table)
+    b8_meta_va = pack_beta8_rodata(_alloc, _pack_str_table)
 
     while len(ro) % 4:
         ro.append(0xFF)
@@ -8679,6 +8773,7 @@ def build_beta4_native_overlay(
         b7_meta_va=b7_meta_va,
         zero_buf_8k_va=zero_buf_8k_va,
         pk_meta_va=pk_meta_va,
+        b8_meta_va=b8_meta_va,
     )
     if len(text_logical) > (ro_offset - NATIVE_FLASH_OFFSET):
         raise ValueError(f"Native .text ({len(text_logical)} B) overflowed {ro_offset - NATIVE_FLASH_OFFSET} B code slot")
@@ -8831,7 +8926,12 @@ def build_beta4_native_overlay(
             "fn_phys_vol_hook": 16,
             "fn_ui_pump_tick": 16,
             "fn_b7_pack_validate": 36,
+            "fn_b7_pack_tune_cur": 32,
+            "fn_b7_pack_tick": 24,
             "fn_draw_freq_packs": 80,
+            "fn_b8_live_tick": 16,
+            "fn_draw_monitor": 80,
+            "fn_draw_rx_diag": 72,
             "fn_b7_draw_vol_overlay": 52,
             "fn_draw_channel_browser": 80,
             "fn_draw_freq_editor": 64,
