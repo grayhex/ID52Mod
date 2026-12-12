@@ -1,6 +1,6 @@
 import { buildFirmware, inspectFirmware } from "./firmware.js";
 
-self.onmessage = async ({ data: { file, sources, release } }) => {
+self.onmessage = async ({ data: { file, sources, release, options } }) => {
   try {
     const { bytes, source } = await inspectFirmware(file, sources);
     if (!release) {
@@ -12,7 +12,7 @@ self.onmessage = async ({ data: { file, sources, release } }) => {
     if (patchUrl.origin !== self.location.origin) throw new Error("invalidPatch");
     const response = await fetch(patchUrl, { redirect: "error", credentials: "same-origin" });
     if (!response.ok) throw new Error("patchUnavailable");
-    const output = await buildFirmware(bytes, await response.arrayBuffer(), release);
+    const output = await buildFirmware(bytes, await response.arrayBuffer(), release, options);
     self.postMessage({ output }, [output.buffer]);
   } catch (error) {
     self.postMessage({ error: error.message });

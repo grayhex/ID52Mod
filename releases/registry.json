@@ -5,7 +5,7 @@
     "ID-52A",
     "ID-52E"
   ],
-  "current_release": "beta-8",
+  "current_release": "beta-8.1",
   "official_sources": {
     "1.26": {
       "dat_name": "52E126.dat",
@@ -25,6 +25,26 @@
     }
   },
   "releases": [
+    {
+      "id": "beta-8.1",
+      "label": "beta 8.1",
+      "base_release": "1.27",
+      "profile": "current",
+      "native_beta4": true,
+      "bank0_version": "1.95",
+      "bank1_version": "3.46",
+      "dat_filename": "52E12781.dat",
+      "patch_filename": "id52mod-beta8.1-1.27.id52patch",
+      "safe_mode_key": "SQL",
+      "hardware_status": "pending_hardware_test",
+      "modifications": [
+        "18-item Main Menu (exact 2 full 3x3 Grid pages / scrollable List) promoting every new app to its own top-level item with dedicated 4x-supersampled RLE4 vector icons: Scanner (10), Freq Packs (11), RF Log (12), Monitor A/B (13), MR Channels (14), Freq Input (15), RX Diag (16), and settings-only ID52Mod (17, always last); declutters Scanner Pro down to 8 clean scan-only actions with direct [CLR] return to Main Menu",
+        "Native Stock MR Frequency Packs Loader & Optional First-Boot Preload (Groups 00..10: LPD 433, PMR 446, RU RIVER, MARINE VHF, CIVIL AIR, HAM SAT, SATCOM ISS, HAM VHF, HAM UHF, FM REPEATERS, D-STAR — 154 RU+RU-MOW+RU-MOS channels): uses Ghidra-verified official 1.27 MR APIs (0xFFE9D02C, 0xFFE9BA58, 0xFFE9BB29, 0xFFE9EDC2, 0xFFE9C717), paced at 4 ch/tick via 4 Hz UI pump (zero UI freeze / WDT risk), auto-runs ONLY when build option preload_packs_mr=1 AND groups 00..10 are completely empty (never overwrites user channels), plus manual safe 'Load to MR (00..10)' action in Freq Packs (idempotent, skips duplicates) so users get 100% native MR dial surfing + Memory Scope waterfall",
+        "Web BYOF Builder & CLI optional feature toggle (preload_packs_mr, OFF by default) in web/builder/, web/byof-poc/, byof_patch.py, release_pipeline.py, and tools/id52_release.py with verified bit-exact SHA-256 checks for both OFF and ON builds",
+        "Fixes all residual Japanese/garbled glyphs in stock Memory CH folders: tightens 16-byte SMOVF/group-name strings ('-- Пусто --' exact 16 B, 'A: Авто MW' 14 B, 'Вызов CH' 13 B, 'Авто MW CH' 14 B — zero split 2-byte Shift-JIS) and translates remaining 10 half-width katakana UI strings",
+        "RLE4 upgrade for Main Menu List, ID52Mod List, and FM Radio sprites reclaims >46 KiB Flash: 161.4 KiB free native Flash (>128 KiB guard), 5,120 B static SRAM used / 64,512 B free (0 new SRAM bytes, 0 B heap), <=88 B stack, 100% Boot [SQL] Safe Mode bypass"
+      ]
+    },
     {
       "id": "beta-8",
       "label": "beta 8",

@@ -101,6 +101,10 @@ select:disabled { opacity: 1; color: #b7a48e; }
 .preview-caption { color: var(--muted); display: flex; justify-content: space-between; align-items: center; padding: 14px 1px 0; font-size: .76rem; font-variant-numeric: tabular-nums; }
 .preview-theme { display: flex; gap: 8px; align-items: center; }
 .preview-theme i { width: 8px; height: 8px; border-radius: 50%; background: var(--lcd-accent); }
+.option-check { display: flex; align-items: flex-start; gap: 10px; margin-top: 14px; padding: 11px 13px; border: 1px solid #3c3024; border-radius: 10px; background: #1c1814; cursor: pointer; }
+.option-check input { margin-top: 3px; accent-color: #f5a623; width: 16px; height: 16px; flex: 0 0 auto; }
+.option-check strong { display: block; font-size: .88rem; color: var(--ink); font-weight: 600; }
+.option-check small { display: block; font-size: .78rem; color: var(--muted); margin-top: 2px; line-height: 1.35; }
 footer { border-top: 1px solid #3c3024; display: flex; justify-content: space-between; padding-block: 18px 24px; color: var(--muted); font-size: .8rem; }
 footer a { color: inherit; text-decoration: none; }
 

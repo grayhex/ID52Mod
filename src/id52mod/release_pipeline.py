@@ -10,7 +10,7 @@ import shutil
 from .beta_firmware import RadioFlashState, build_beta_dat, simulate_radio_update
 from .builder import build as build_ui_artifacts, verify_source
 from .byof_patch import apply_byof_patch, create_byof_patch
-from .container import digest, read_source
+from .container import DAT_TRAILER, digest, extract_stored_blocks, pack, read_source, unpack
 from .release_config import get_release_entry, load_registry
 
 RELEASE_MANIFEST_SCHEMA = 1
@@ -25,6 +25,7 @@ def build_release_bundle(
     registry_path: Path | None = None,
     accept_hardware_risk: bool = False,
     prev_beta_dat_path: Path | None = None,
+    preload_packs_mr: bool = False,
 ) -> dict:
     """Run the unified end-to-end release build, BYOF patch generation, and verification.
 
@@ -93,10 +94,56 @@ def build_release_bundle(
         native_beta4=bool(entry["native_beta4"]),
         font_path=Path(font_path),
         beta_label=entry["label"],
+        preload_packs_mr=bool(preload_packs_mr),
     )
 
     dat_path = out_dir / entry["dat_filename"]
     dat_path.write_bytes(beta_dat)
+
+    # 2b. Compute verified 1-byte optional feature descriptor for Web/CLI BYOF builders
+    # (when base bundle is built with preload_packs_mr=False, users can opt-in at patch time!)
+    optional_features = None
+    enabled_preload_dat = None
+    native_audit = pack_report.get("native_beta4")
+    if (
+        bool(entry["native_beta4"])
+        and not preload_packs_mr
+        and isinstance(native_audit, dict)
+        and isinstance(native_audit.get("resource_budget", {}).get("frequency_packs"), dict)
+        and "mr_preload_flag_offset" in native_audit["resource_budget"]["frequency_packs"]
+    ):
+        flag_off = int(native_audit["resource_budget"]["frequency_packs"]["mr_preload_flag_offset"])
+        beta_imgs, beta_mf = unpack(beta_dat)
+        stock_blocks = [blk for blk, _ in extract_stored_blocks(stock_dat_raw)]
+        c1_ena = bytearray(beta_imgs[0][1])
+        if c1_ena[flag_off] != 0:
+            raise RuntimeError(f"Expected default preload flag byte 0 at 0x{flag_off:x}, got {c1_ena[flag_off]}")
+        c1_ena[flag_off] = 1
+        c1_ena_bytes = bytes(c1_ena)
+        trailer = bytes.fromhex(beta_mf.get("trailer_hex", DAT_TRAILER.hex()))
+        enabled_preload_dat = pack(
+            [
+                ("component1.bin", c1_ena_bytes),
+                ("component2.bin", beta_imgs[1][1]),
+                ("component3.bin", beta_imgs[2][1]),
+                ("component4.bin", beta_imgs[3][1]),
+            ],
+            beta_mf["header_versions"],
+            trailer=trailer,
+            preserved_blocks=(None, stock_blocks[1], stock_blocks[2], None),
+            verify=True,
+        )
+        optional_features = {
+            "preload_packs_mr": {
+                "component": 0,
+                "offset": flag_off,
+                "default_byte": 0,
+                "enabled_byte": 1,
+                "enabled_component1_sha256": digest(c1_ena_bytes),
+                "enabled_dat_sha256": digest(enabled_preload_dat),
+                "enabled_dat_size": len(enabled_preload_dat),
+            }
+        }
 
     # 3. Generate compact zero-proprietary .id52patch BYOF container
     patch_bytes, patch_header = create_byof_patch(
@@ -106,14 +153,19 @@ def build_release_bundle(
         release=src_release,
         native_rx_enabled=bool(entry["native_beta4"]),
         safe_mode_key=entry.get("safe_mode_key"),
+        optional_features=optional_features,
     )
     patch_path = out_dir / entry["patch_filename"]
     patch_path.write_bytes(patch_bytes)
 
-    # 4. Automated Python BYOF round-trip parity verification (bit-exact SHA-256)
+    # 4. Automated Python BYOF round-trip parity verification (bit-exact SHA-256, both OFF & ON!)
     reconstructed_dat, roundtrip_info = apply_byof_patch(stock_dat_raw, patch_bytes)
     if reconstructed_dat != beta_dat:
         raise RuntimeError("BYOF .id52patch round-trip DAT does not match reference build bit-for-bit")
+    if enabled_preload_dat is not None:
+        reconstructed_ena, _ = apply_byof_patch(stock_dat_raw, patch_bytes, preload_packs_mr=True)
+        if reconstructed_ena != enabled_preload_dat:
+            raise RuntimeError("BYOF .id52patch preload_packs_mr=True round-trip DAT mismatch")
 
     # 5. Optional direct upgrade simulation from a prior beta DAT (e.g. Beta 4.5 -> Beta 4.9)
     prev_upgrade_sim = None

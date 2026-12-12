@@ -1,30 +1,30 @@
 # ID52Mod Resource Budget — Flash, SRAM, Stack & Redraw Cost (Official 1.27)
 
-> **Scope:** Dedicated hardware resource accounting for original **Icom ID-52A / ID-52E (`1.27`)** native RXv2 builds (Beta 8.0, Bank `1.94`/`3.45`). Every figure below is computed deterministically during `build_beta4_native_overlay()` and enforced by automated ceiling checks in `src/id52mod/native_rx.py` and `tests/test_native_beta4.py`.
+> **Scope:** Dedicated hardware resource accounting for original **Icom ID-52A / ID-52E (`1.27`)** native RXv2 builds (Beta 8.1, Bank `1.95`/`3.46`). Every figure below is computed deterministically during `build_beta4_native_overlay()` and enforced by automated ceiling checks in `src/id52mod/native_rx.py` and `tests/test_native_beta4.py`.
 
 ---
 
 ## 1. Internal Main CPU Flash (`component1.bin`, `0xFFE00000`–`0xFFFFFFFF`, 2 MiB)
 
-| Region | Address Range | Capacity | Beta 5 Final (`1.89`/`3.40`) | Beta 7.2 (`1.93`/`3.44`) | Beta 8.0 (`1.94`/`3.45`) | Delta / Free Slack |
+| Region | Address Range | Capacity | Beta 5 Final (`1.89`/`3.40`) | Beta 8.0 (`1.94`/`3.45`) | Beta 8.1 (`1.95`/`3.46`) | Delta / Free Slack |
 |---|---|---:|---:|---:|---:|---:|
-| Stock firmware code & data | `0xFFE00000`–`0xFFF8FFFF` | 1,638,400 B | 30 hook sites / data ptrs | 46 hooks + 21 `MOV.L` | **46 hooks + 21 `MOV.L`** | 0 new hooks |
+| Stock firmware code & data | `0xFFE00000`–`0xFFF8FFFF` | 1,638,400 B | 30 hook sites / data ptrs | 46 hooks + 21 `MOV.L` | **46 hooks + 22 `MOV.L`** | 0 new hooks |
 | Relocated Russian string pool | `0xFFF90000`–`0xFFF9FFFF` | 65,536 B | ~31 KiB | ~31 KiB | ~31 KiB | ~34 KiB free |
-| **Native `.text` (RXv2 BE code)** | `0xFFFA0000`–`0xFFFA7FFF` | **32,768 B** (32 KiB slot) | 6,956 B (16 KiB slot) | 24,520 B | **29,448 B** | **3,320 B free** inside `.text` slot |
-| **Native `.rodata` (RLE assets + UI tables + I52F)** | `0xFFFA8000`–`0xFFFCD897` | shares 320 KiB window | 316,152 B | 153,148 B | **153,752 B** | **-162,400 B vs Beta 5** |
+| **Native `.text` (RXv2 BE code)** | `0xFFFA0000`–`0xFFFA8FFF` | **36,864 B** (36 KiB slot) | 6,956 B (16 KiB slot) | 29,448 B (32 KiB) | **30,420 B** | **6,444 B free** inside `.text` slot |
+| **Native `.rodata` (RLE4 assets + UI tables + I52F)** | `0xFFFA9000`–`0xFFFC897B` | shares 320 KiB window | 316,152 B | 153,752 B | **129,404 B** | **-186,748 B vs Beta 5** |
 | — Static full-screen module `page_rles` | *(eliminated in Beta 6)* | — | ~117,000 B | 0 B | **0 B** | Procedural Font 3 |
-| — Custom Main Menu Grid tiles (11..13) | `.rodata` | — | 87,344 B (1 raw tile) | 24,034 B (3 Nibble-RLE4) | **24,034 B** (3 Nibble-RLE4) | Unchanged |
-| — Scrollable List icons (13 MM + 8 ID52Mod) | `.rodata` | — | 38,262 B | 41,432 B | **41,432 B** | 16-color PackBits-16 RLE |
-| — FM Radio retro artwork (Day + Night) | `.rodata` | — | ~66,000 B | 66,286 B | **66,286 B** | Light ivory Day + Dark Night |
+| — Custom Main Menu Grid tiles (11..18) | `.rodata` | — | 87,344 B (1 raw tile) | 24,034 B (3 Nibble-RLE4) | **66,890 B** (8 Nibble-RLE4) | 8 top-level apps (2 full 3×3 pages) |
+| — Scrollable List icons (18 MM + 8 ID52Mod) | `.rodata` | — | 38,262 B | 41,432 B (PackBits-16) | **19,920 B** (Nibble-RLE4) | **-21.5 KiB** saved despite +5 icons |
+| — FM Radio retro artwork (Day + Night) | `.rodata` | — | ~66,000 B | 66,286 B (PackBits-16) | **19,886 B** (Nibble-RLE4) | **-46.4 KiB** saved |
 | — Share Picture RX zero-fill buffer (`#63b`) | `.rodata` | — | 0 B | 8,192 B | **8,192 B** | 16× fewer FATFS `f_write` calls |
-| — Frequency Packs `I52F v1` RU+MOW+MOS (`0xFFFCC560`) | `.rodata` | — | 0 B | 2,855 B | **2,855 B** (154 records) | Live RX listener + Pack Scan |
-| **Total Native Window (`0x1A0000`–`0x1EFFFF`)** | `0xFFFA0000`–`0xFFFEFFFF` | **327,680 B (320 KiB)** | 325,368 B (99.3%) | 185,916 B (56.7%) | **186,520 B (56.9%)** | **141,160 B (137.9 KiB) FREE** |
-| **Flash Reclaimed vs Beta 5 Final** | — | — | — | +139,452 B (+136.2 KiB) | **+138,848 B (+135.6 KiB)** | — |
+| — Frequency Packs `I52F v1` RU+MOW+MOS (`0xFFFC7548`) | `.rodata` | — | 0 B | 2,855 B | **2,855 B** (154 records) | Live RX + Native MR preload/import |
+| **Total Native Window (`0x1A0000`–`0x1EFFFF`)** | `0xFFFA0000`–`0xFFFEFFFF` | **327,680 B (320 KiB)** | 325,368 B (99.3%) | 186,520 B (56.9%) | **166,268 B (50.7%)** | **161,412 B (157.6 KiB) FREE** |
+| **Flash Reclaimed vs Beta 5 Final** | — | — | — | +138,848 B (+135.6 KiB) | **+159,100 B (+155.4 KiB)** | **+20.3 KiB vs Beta 8.0** |
 | Untouched safety buffer above native limit | `0xFFFF0000`–`0xFFFFDFFF` | 57,344 B (56 KiB) | 100% `0xFF` | 100% `0xFF` | **100% `0xFF`** | Never written |
 | **Resident Boot Block (FORBIDDEN)** | `0xFFFFE000`–`0xFFFFFFFF` | 8,192 B (8 KiB) | 100% stock | 100% stock | **100% stock** | Hard byte-exact safety abort |
 
 **Automated Flash Guard:** `build_beta4_native_overlay()` raises `ValueError` if:
-- `len(.text)` exceeds `MOD_FLASH_TEXT_SLOT` (`32,768 B`), OR
+- `len(.text)` exceeds `MOD_FLASH_TEXT_SLOT` (`36,864 B`), OR
 - `free_bytes` inside `0x1A0000..0x1EFFFF` drops below **`131,072 B` (`128 KiB`)**.
 
 ---

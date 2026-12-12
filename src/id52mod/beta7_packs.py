@@ -36,6 +36,9 @@ from .beta5_assets import (
     RGB565_LIST_SEL_NIGHT,
 )
 from .beta7_scanner import (
+    COORD_OFF_MR_IMP_IDX,
+    COORD_OFF_MR_IMP_ST,
+    COORD_OFF_MR_IMP_TICKS,
     COORD_OFF_PK_BAND,
     COORD_OFF_PK_CNT,
     COORD_OFF_PK_GRP,
@@ -62,10 +65,22 @@ from .beta7_scanner import (
     VA_APPLY_RF_TUNE,
     VA_COMMIT_VFO_FREQ,
     VA_FREQ_IN_BAND_CHK,
+    VA_GET_MR_FREQ,
+    VA_MR_SET_FREQ_CACHE,
+    VA_MR_SET_GRP_NAME,
+    VA_MR_SET_MODE_CACHE,
+    VA_MR_SYNC_COUNTS,
+    VA_MR_WRITE_NEW,
+    VA_RAM_MR_DISP_CACHE,
+    VA_RAM_MR_FREE_HEAD,
+    VA_RAM_MR_GRP_NAME_BASE,
+    VA_RAM_MR_GRP_ORDER,
+    VA_RAM_MR_IDX_TABLE,
     VA_SCOPE_HW_GATE,
     VA_SET_MOD_MODE,
     VA_SET_VFO_FREQ,
 )
+from .rx_toolkit import RX_FLASH_BASE
 
 # Catalog path relative to repository root
 DEFAULT_RU_CATALOG_PATH = Path(__file__).resolve().parents[2] / "frequency-packs" / "ru.json"
@@ -113,6 +128,22 @@ PACK_GROUP_LABELS_RU = (
 )
 
 
+# Exact 16-byte ASCII MR group names for stock groups 00..10 (matching I52F group codes 1..11)
+MR_PACK_GROUP_NAMES_16 = (
+    "LPD 433         ",
+    "PMR 446         ",
+    "RU RIVER        ",
+    "MARINE VHF      ",
+    "CIVIL AIR       ",
+    "HAM SAT         ",
+    "SATCOM ISS      ",
+    "HAM VHF         ",
+    "HAM UHF         ",
+    "FM REPEATERS    ",
+    "D-STAR          ",
+)
+
+
 def compile_embedded_ru_pack(catalog_path: Path | None = None) -> tuple[bytes, str, int]:
     """Compile RU + RU-MOW + RU-MOS into verified I52F v1 bytes and SHA-256."""
     path = catalog_path or DEFAULT_RU_CATALOG_PATH
@@ -131,10 +162,18 @@ def pack_freq_packs_rodata(
     _alloc,
     _pack_str_table,
     catalog_path: Path | None = None,
+    *,
+    preload_packs_mr: bool = False,
 ) -> tuple[int, dict]:
-    """Allocate the compiled I52F v1 binary and UI string/rect tables in `.rodata`."""
+    """Allocate the compiled I52F v1 binary, optional MR preload flag, and UI string/rect tables in `.rodata`."""
     blob, blob_sha256, record_count = compile_embedded_ru_pack(catalog_path)
     pack_blob_va = _alloc(blob, align=4)
+    # 1-byte build-time option (default 0 = safe zero-MR-write; 1 = auto-populate empty MR 00..10 on first boot)
+    mr_preload_flag_va = _alloc(bytes([1 if preload_packs_mr else 0, 0, 0, 0]), align=4)
+    mr_grp_names_va = _alloc(
+        b"".join(name.encode("ascii")[:16].ljust(16, b" ") for name in MR_PACK_GROUP_NAMES_16),
+        align=4,
+    )
 
     pk_hdr_strs_va = _pack_str_table(
         [
@@ -168,6 +207,7 @@ def pack_freq_packs_rodata(
             "RX LIVE", "RX ЭФИР",
             "PK SCAN", "СКАН ПК",
             "RX SIG!", "ПРИЁМ!",
+            "Load to MR (00..10)", "Загрузить в MR",
         ],
         "pk_misc",
     )
@@ -185,7 +225,7 @@ def pack_freq_packs_rodata(
     rect_pk_name_va = _alloc(struct.pack(">4H", 14, 90, 306, 112))
     rect_pk_sub_va = _alloc(struct.pack(">4H", 14, 114, 306, 134))
 
-    # pk_meta_va layout (13 x u32 = 52 B):
+    # pk_meta_va layout (15 x u32 = 60 B):
     # +0x00 pack_blob_va
     # +0x04 pack_blob_len
     # +0x08 pk_hdr_strs_va
@@ -199,9 +239,11 @@ def pack_freq_packs_rodata(
     # +0x28 rect_pk_msg2_va
     # +0x2C rect_pk_name_va
     # +0x30 rect_pk_sub_va
+    # +0x34 mr_preload_flag_va (u8: 0=off, 1=auto-preload empty MR 00..10 on first boot)
+    # +0x38 mr_grp_names_va    (11 x 16 B ASCII MR group names for 00..10)
     pk_meta_va = _alloc(
         struct.pack(
-            ">13I",
+            ">15I",
             pack_blob_va,
             len(blob),
             pk_hdr_strs_va,
@@ -215,6 +257,8 @@ def pack_freq_packs_rodata(
             rect_pk_msg2_va,
             rect_pk_name_va,
             rect_pk_sub_va,
+            mr_preload_flag_va,
+            mr_grp_names_va,
         )
     )
     info = {
@@ -223,7 +267,10 @@ def pack_freq_packs_rodata(
         "pack_record_count": record_count,
         "pack_blob_sha256": blob_sha256,
         "pack_regions": ["RU", "RU-MOW", "RU-MOS"],
-        "pack_mode": "rx_live_listen_and_pack_scan",
+        "pack_mode": "rx_live_listen_and_mr_preload",
+        "preload_packs_mr": bool(preload_packs_mr),
+        "mr_preload_flag_va": f"0x{mr_preload_flag_va:08X}",
+        "mr_preload_flag_offset": mr_preload_flag_va - RX_FLASH_BASE,
     }
     return pk_meta_va, info
 
@@ -232,7 +279,10 @@ def emit_beta7_packs_code(
     a,
     *,
     mod_ram_base: int,
+    mod_off_safe_mode: int,
     mod_off_sub_page: int,
+    mod_off_direct_app: int,
+    va_ram_mw_staging: int,
     va_get_active_band: int,
     va_get_band_freq: int,
     va_get_band_opmode: int,
@@ -1034,7 +1084,7 @@ def emit_beta7_packs_code(
     a.movu_b_ind(14, 15, COORD_OFF_PK_STAGE)
     a.cmp_imm(0, 15)
     a.bne_b("pknv_stage1")
-    # Stage 0 (13 rows: 0=Region, 1=ALL, 2..12=groups 1..11)
+    # Stage 0 (14 rows: 0=Region, 1=Load to MR 00..10, 2=ALL, 3..13=groups 1..11)
     a.cmp_imm(2, 6)
     a.bltu_b("pknv_s0_ud")
     # LEFT/RIGHT: toggle region mask!
@@ -1050,14 +1100,14 @@ def emit_beta7_packs_code(
     a.cmp_imm(0, 6)                       # DOWN (+1)
     a.bne_b("pknv_s0_up")
     a.add_imm(1, 2)
-    a.cmp_imm(13, 2)
+    a.cmp_imm(14, 2)
     a.bltu_b("pknv_s0_cl")
     a.mov_l_imm(0, 2)
     a.bra_b("pknv_s0_cl")
     a.label("pknv_s0_up")
     a.cmp_imm(0, 2)
     a.bne_b("pknv_s0_dec")
-    a.mov_l_imm(13, 2)
+    a.mov_l_imm(14, 2)
     a.label("pknv_s0_dec")
     a.sub_imm(1, 2)
     a.label("pknv_s0_cl")
@@ -1165,7 +1215,7 @@ def emit_beta7_packs_code(
 
     # -----------------------------------------------------------------------
     # UI ENT: fn_b7_pack_ent()
-    # Stage 0: row 0 cycles Region; rows 1..12 enter Stage 1 & immediately tune to listen!
+    # Stage 0: row 0 cycles Region; row 1 starts safe MR import (00..10); rows 2..13 enter Stage 1 & tune!
     # Stage 1: toggles Hands-Free Pack Group Scan (1=LISTEN <-> 2=SCAN)!
     # -----------------------------------------------------------------------
     a.align(4)
@@ -1176,11 +1226,15 @@ def emit_beta7_packs_code(
     a.bne_b("pke_s1_tog")
     a.movu_b_ind(14, 1, COORD_OFF_PK_SEL)
     a.cmp_imm(0, 1)
-    a.bne_b("pke_open_grp")
+    a.bne_b("pke_chk_mr")
     a.mov_l_imm(0, 1)
     a.bra_a("fn_b7_pack_cycle_reg")
+    a.label("pke_chk_mr")
+    a.cmp_imm(1, 1)
+    a.bne_b("pke_open_grp")
+    a.bra_a("fn_b8_mr_start_manual_import")
     a.label("pke_open_grp")
-    a.sub_imm(1, 1)                       # sel 1..12 -> grp 0..11
+    a.sub_imm(2, 1)                       # sel 2..13 -> grp 0..11
     a.mov_b_store(1, 14, COORD_OFF_PK_GRP)
     a.mov_l_imm(0, 15)
     a.mov_w_store(15, 14, COORD_OFF_PK_IDX)
@@ -1205,21 +1259,32 @@ def emit_beta7_packs_code(
     a.rts()
 
     # -----------------------------------------------------------------------
-    # UI CLR: fn_b7_pack_back() -> Stage 1 restores orig VFO/MR/DR & returns to Stage 0; Stage 0 -> Scanner (7)
+    # UI CLR: fn_b7_pack_back() -> R1 = 1 if returning to Main Menu (DIRECT_APP!=0), 0 otherwise!
+    # Stage 1 restores orig VFO/MR/DR & returns to Stage 0 (R1=0);
+    # Stage 0 -> Main Menu (R1=1) if opened from Main Menu, else Scanner (7, R1=0).
     # -----------------------------------------------------------------------
     a.align(4)
     a.label("fn_b7_pack_back")
     a.mov_l_imm(MOD_COORD_BASE, 14)
     a.movu_b_ind(14, 15, COORD_OFF_PK_STAGE)
     a.cmp_imm(0, 15)
-    a.beq_b("pkb_to_scan")
+    a.beq_b("pkb_s0_exit")
     a.mov_l_imm(0, 15)
     a.mov_b_store(15, 14, COORD_OFF_PK_STAGE)
-    a.bra_a("fn_b7_pack_restore")         # restore saved VFO/MR/DR cleanly!
-    a.label("pkb_to_scan")
+    a.bsr_a("fn_b7_pack_restore")         # restore saved VFO/MR/DR cleanly!
+    a.mov_l_imm(0, 1)
+    a.rts()
+    a.label("pkb_s0_exit")
     a.mov_l_imm(mod_ram_base, 14)
+    a.movu_b_ind(14, 15, mod_off_direct_app)
+    a.cmp_imm(0, 15)
+    a.bne_b("pkb_to_mm")
     a.mov_l_imm(7, 15)
     a.mov_b_store(15, 14, mod_off_sub_page)
+    a.mov_l_imm(0, 1)
+    a.rts()
+    a.label("pkb_to_mm")
+    a.mov_l_imm(1, 1)
     a.rts()
 
     # -----------------------------------------------------------------------
@@ -1376,9 +1441,9 @@ def emit_beta7_packs_code(
     a.bsr_a("fn_fill_fb_rect")
 
     a.label("dpk_s0_lbl")
-    # Row 0 -> Region string from pk_reg_strs[(reg_idx*2) + lang]; rows 1..12 -> pk_grp_strs[lang*12 + (row-1)]
+    # Row 0 -> Region; Row 1 -> Load to MR (00..10); Rows 2..13 -> pk_grp_strs[lang*12 + (row-2)]
     a.cmp_imm(0, 12)
-    a.bne_b("dpk_s0_grp_lbl")
+    a.bne_b("dpk_s0_chk_mr")
     a.mov_l_imm(MOD_COORD_BASE, 14)
     a.movu_b_ind(14, 1, COORD_OFF_PK_REG)
     a.shlr_imm(1, 1)
@@ -1389,11 +1454,19 @@ def emit_beta7_packs_code(
     a.mov_l_ind(11, 14, 0x0C)             # pk_reg_strs_va
     a.add_reg(14, 1)
     a.bra_b("dpk_s0_draw_lbl")
+    a.label("dpk_s0_chk_mr")
+    a.cmp_imm(1, 12)
+    a.bne_b("dpk_s0_grp_lbl")
+    a.add_simm8(20, 10, 1)                # pk_misc_strs[20/21]: "Load to MR (00..10)" / "Загрузить в MR"
+    a.shll_imm(3, 1)
+    a.mov_l_ind(11, 14, 0x14)             # pk_misc_strs_va
+    a.add_reg(14, 1)
+    a.bra_b("dpk_s0_draw_lbl")
     a.label("dpk_s0_grp_lbl")
     a.mov_l_reg(10, 1)
     a.mul_imm(12, 1)
     a.add_reg(12, 1)
-    a.sub_imm(1, 1)
+    a.sub_imm(2, 1)
     a.shll_imm(3, 1)
     a.mov_l_ind(11, 14, 0x10)             # pk_grp_strs_va
     a.add_reg(14, 1)
@@ -1411,21 +1484,44 @@ def emit_beta7_packs_code(
     a.add_reg(14, 3)
     a.bsr_a("fn_draw_str_entry")
 
-    # Right column count: for row 0 show "< >", for rows 1..12 show live eligible count "NNN" or " A!" if 0 on Band B!
+    # Right column: row 0 -> "<  >", row 1 -> "LOAD "/" ... "/"  OK ", rows 2..13 -> count "NNN >" or "0  A!"
     a.add_simm8(-0x1C, 0, 0)
     a.mov_l_imm(0x20202020, 14)
     a.mov_l_store(14, 0, 0x10)
     a.mov_l_store(14, 0, 0x14)
     a.cmp_imm(0, 12)
-    a.bne_b("dpk_s0_cnt_grp")
+    a.bne_b("dpk_s0_cnt_mr")
     for ci, ch in enumerate(b"<  >"):
         a.mov_l_imm(ch, 14)
         a.mov_b_store(14, 0, 0x11 + ci)
-    a.bra_b("dpk_s0_cnt_drw")
+    a.bra_a("dpk_s0_cnt_drw")
+    a.label("dpk_s0_cnt_mr")
+    a.cmp_imm(1, 12)
+    a.bne_b("dpk_s0_cnt_grp")
+    a.mov_l_imm(MOD_COORD_BASE, 14)
+    a.movu_b_ind(14, 15, COORD_OFF_MR_IMP_ST)
+    a.cmp_imm(1, 15)
+    a.bne_b("dpk_s0_mr_chk2")
+    for ci, ch in enumerate(b" ... "):
+        a.mov_l_imm(ch, 14)
+        a.mov_b_store(14, 0, 0x10 + ci)
+    a.bra_a("dpk_s0_cnt_drw")
+    a.label("dpk_s0_mr_chk2")
+    a.cmp_imm(2, 15)
+    a.bne_b("dpk_s0_mr_ld")
+    for ci, ch in enumerate(b"  OK "):
+        a.mov_l_imm(ch, 14)
+        a.mov_b_store(14, 0, 0x10 + ci)
+    a.bra_a("dpk_s0_cnt_drw")
+    a.label("dpk_s0_mr_ld")
+    for ci, ch in enumerate(b"LOAD>"):
+        a.mov_l_imm(ch, 14)
+        a.mov_b_store(14, 0, 0x10 + ci)
+    a.bra_a("dpk_s0_cnt_drw")
     a.label("dpk_s0_cnt_grp")
     a.mov_l_reg(6, 1)                     # band
     a.mov_l_reg(12, 2)
-    a.sub_imm(1, 2)                       # grp 0..11
+    a.sub_imm(2, 2)                       # grp 0..11
     a.bsr_a("fn_b7_pack_count")           # R1 = eligible count
     a.cmp_imm(0, 1)
     a.bne_b("dpk_s0_cnt_num")
@@ -1500,11 +1596,11 @@ def emit_beta7_packs_code(
     a.label("dpk_s0_sbt")
     a.bsr_a("fn_fill_fb_rect")
     a.mov_l_reg(7, 2)
-    a.mul_imm(15, 2)
+    a.mul_imm(14, 2)
     a.add_simm8(40, 2, 2)
     a.mov_l_imm(312, 1)
     a.mov_l_imm(5, 3)
-    a.mov_l_imm(76, 4)
+    a.mov_l_imm(71, 4)
     a.mov_l_imm(RGB565_LIST_SEL_DAY, 5)
     a.cmp_imm(0, 9)
     a.beq_b("dpk_s0_sbh")
@@ -2037,3 +2133,362 @@ def emit_beta7_packs_code(
     a.mov_l_imm(rect_full_va, 1)
     a.bsr_a(va_dirty_rect_mark)
     a.bra_a(va_draw_mm_epilogue)
+
+    # =======================================================================
+    # Beta 8.1 Safe Stock MR Importer & Optional First-Boot Preload (Groups 00..10)
+    # - Uses ONLY verified stock 1.27 MR APIs (0xFFE9D02C, 0xFFE9BA58, 0xFFE9BB29, 0xFFE9EDC2, 0xFFE9C717).
+    # - Boot [SQL] Safe Mode = 100% immediate bypass (0 writes).
+    # - Auto-preload (when mr_preload_flag==1) runs ONLY if all 11 groups 00..10 are completely empty!
+    # - Manual import (Row 1 in Freq Packs) NEVER overwrites occupied slots and skips frequency duplicates.
+    # - Paced at 4 channels per 4 Hz UI pump tick (~10 s total, 0 UI freeze, 0 Watchdog risk).
+    # =======================================================================
+
+    # Helper: fn_b8_mr_is_groups_empty() -> R1 = 1 if ALL slots in MR groups 00..10 are 0xFFFF, else 0
+    a.align(4)
+    a.label("fn_b8_mr_is_groups_empty")
+    a.mov_l_imm(VA_RAM_MR_IDX_TABLE, 14)  # 0x070BAE20
+    a.mov_l_imm(I52F_GROUP_COUNT * 100, 15)  # 1100 u16 entries (groups 00..10)
+    a.mov_l_imm(0xFFFF, 2)
+    a.label("b8me_lp")
+    a.movu_w_ind(14, 3, 0)
+    a.cmp_reg(2, 3)
+    a.bne_b("b8me_not_empty")
+    a.add_imm(2, 14)
+    a.sub_imm(1, 15)
+    a.cmp_imm(0, 15)
+    a.bne_b("b8me_lp")
+    a.mov_l_imm(1, 1)
+    a.rts()
+    a.label("b8me_not_empty")
+    a.mov_l_imm(0, 1)
+    a.rts()
+
+    # Helper: fn_b8_mr_write_one_rec(R1=rec_ptr) -> R1 = 1 if written, 0 if skipped/full
+    a.align(4)
+    a.label("fn_b8_mr_write_one_rec")
+    a.pushm(6, 12)
+    a.mov_l_reg(1, 6)                     # R6 = rec_ptr
+    # Check free MR slot head != 0xFFFF first
+    a.mov_l_imm(VA_RAM_MR_FREE_HEAD, 14)
+    a.movu_w_ind(14, 15, 0)
+    a.mov_l_imm(0xFFFF, 2)
+    a.cmp_reg(2, 15)
+    a.bne_b("b8mw_has_free")
+    a.bra_a("b8mw_skip")
+    a.label("b8mw_has_free")
+    # Read freq_hz -> R7
+    a.mov_l_reg(6, 1)
+    a.bsr_a("fn_pk_read_u32_be")
+    a.mov_l_reg(1, 7)                     # R7 = freq_hz
+    a.cmp_imm(0, 7)
+    a.bne_b("b8mw_hz_ok")
+    a.bra_a("b8mw_skip")
+    a.label("b8mw_hz_ok")
+    # Read group_mask (+4..+5) -> find first set bit 0..10 -> R8 = grp (0..10)
+    a.add_simm8(4, 6, 1)
+    a.bsr_a("fn_pk_read_u16_be")          # R1 = group_mask
+    a.mov_l_imm(0, 8)
+    a.label("b8mw_gbit")
+    a.cmp_imm(I52F_GROUP_COUNT, 8)
+    a.bltu_b("b8mw_gchk")
+    a.bra_a("b8mw_skip")
+    a.label("b8mw_gchk")
+    a.mov_l_reg(1, 2)
+    a.and_imm(1, 2)
+    a.cmp_imm(0, 2)
+    a.bne_b("b8mw_got_grp")
+    a.shlr_imm(1, 1)
+    a.add_imm(1, 8)
+    a.bra_b("b8mw_gbit")
+    a.label("b8mw_got_grp")
+    # Scan group R8 slots 0..99 in 0x070BAE20: detect duplicate freq AND locate first empty slot (R9)!
+    a.mov_l_imm(0xFFFF, 9)                # R9 = first_empty_ch (0xFFFF = none)
+    a.mov_l_imm(0, 10)                    # R10 = ch (0..99)
+    a.label("b8mw_scan_lp")
+    a.cmp_imm(100, 10)
+    a.bgeu_b("b8mw_scan_done")
+    a.mov_l_reg(8, 14)
+    a.mul_imm(100, 14)
+    a.shll_imm(1, 14)                     # grp * 200
+    a.mov_l_reg(10, 15)
+    a.shll_imm(1, 15)
+    a.add_reg(15, 14)
+    a.mov_l_imm(VA_RAM_MR_IDX_TABLE, 15)
+    a.add_reg(15, 14)
+    a.movu_w_ind(14, 2, 0)                # R2 = slot_id
+    a.mov_l_imm(0xFFFF, 3)
+    a.cmp_reg(3, 2)
+    a.bne_b("b8mw_occ")
+    a.cmp_reg(3, 9)                       # first_empty_ch still 0xFFFF?
+    a.bne_b("b8mw_scan_nx")
+    a.mov_l_reg(10, 9)
+    a.bra_b("b8mw_scan_nx")
+    a.label("b8mw_occ")
+    # Existing channel in this group -> skip if same frequency (100% idempotent!)
+    a.mov_l_reg(8, 1)
+    a.mov_l_reg(10, 2)
+    a.bsr_a(VA_GET_MR_FREQ)
+    a.cmp_reg(7, 1)
+    a.bne_b("b8mw_scan_nx")
+    a.bra_a("b8mw_skip")
+    a.label("b8mw_scan_nx")
+    a.add_imm(1, 10)
+    a.bra_b("b8mw_scan_lp")
+    a.label("b8mw_scan_done")
+    a.mov_l_imm(0xFFFF, 3)
+    a.cmp_reg(3, 9)
+    a.bne_b("b8mw_have_ch")
+    a.bra_a("b8mw_skip")
+    a.label("b8mw_have_ch")
+    # Map I52F mode (+7: 0=FM, 1=FM-N, 2=AM, 3=DV) -> stock mod_mode (0=FM, 1=FM-N, 3=AM, 5=DV) in R11
+    a.movu_b_ind(6, 11, 7)
+    a.cmp_imm(2, 11)
+    a.bne_b("b8mw_m3")
+    a.mov_l_imm(3, 11)
+    a.bra_b("b8mw_m_ok")
+    a.label("b8mw_m3")
+    a.cmp_imm(3, 11)
+    a.bne_b("b8mw_m_ok")
+    a.mov_l_imm(5, 11)
+    a.label("b8mw_m_ok")
+    # Determine tuning step_idx (0xFFE1FCBC): PMR(grp==1)->1(6.25k), FM-N/DV->5(12.5k), else 8(25k) in R12
+    a.mov_l_imm(8, 12)                    # default 25 kHz
+    a.cmp_imm(1, 8)                       # PMR 446?
+    a.bne_b("b8mw_st_n")
+    a.mov_l_imm(1, 12)                    # 6.25 kHz
+    a.bra_b("b8mw_st_ok")
+    a.label("b8mw_st_n")
+    a.cmp_imm(1, 11)                      # FM-N?
+    a.beq_b("b8mw_st_125")
+    a.cmp_imm(5, 11)                      # DV?
+    a.bne_b("b8mw_st_ok")
+    a.label("b8mw_st_125")
+    a.mov_l_imm(5, 12)                    # 12.5 kHz
+    a.label("b8mw_st_ok")
+    # Populate 57-byte stock MR staging buffer at va_ram_mw_staging (0x0004B29F)
+    # 0x00..0x10 = 0x00; 0x11..0x38 = 0x20 (spaces for UR/R1/R2 & 16-byte channel name)
+    a.mov_l_imm(va_ram_mw_staging, 14)
+    a.mov_l_imm(0, 15)
+    a.mov_l_imm(0, 2)
+    a.label("b8mw_z_lp")
+    a.mov_b_store(15, 14, 0)
+    a.add_imm(1, 14)
+    a.add_imm(1, 2)
+    a.cmp_imm(0x11, 2)
+    a.bltu_b("b8mw_z_lp")
+    a.mov_l_imm(0x20, 15)
+    a.label("b8mw_sp_lp")
+    a.mov_b_store(15, 14, 0)
+    a.add_imm(1, 14)
+    a.add_imm(1, 2)
+    a.cmp_imm(0x39, 2)
+    a.bltu_b("b8mw_sp_lp")
+    # Write freq_hz (+0x00), mod_mode (+0x09), step_idx (+0x0A)
+    a.mov_l_imm(va_ram_mw_staging, 14)
+    a.mov_l_store(7, 14, 0x00)
+    a.mov_b_store(11, 14, 0x09)
+    a.mov_b_store(12, 14, 0x0A)
+    # Copy up to 16 ASCII bytes of record name into staging +0x29..+0x38
+    a.add_simm8(9, 6, 1)
+    a.bsr_a("fn_pk_read_u16_be")          # R1 = name_off
+    a.mov_l_imm(MOD_COORD_BASE, 14)
+    a.mov_l_ind(14, 2, COORD_OFF_PK_PTR)  # R2 = pack_base
+    a.add_simm8(6, 2, 3)                  # &hdr.count
+    a.push_l(1)
+    a.mov_l_reg(3, 1)
+    a.bsr_a("fn_pk_read_u16_be")          # R1 = count
+    a.mul_imm(I52F_STRIDE, 1)
+    a.add_simm8(I52F_HDR_SIZE, 1, 1)      # R1 = str_pool_off
+    a.pop_l(3)                            # R3 = name_off
+    a.add_reg(3, 1)
+    a.add_reg(2, 1)                       # R1 = &name_str[0]
+    a.mov_l_imm(va_ram_mw_staging + 0x29, 14)
+    a.mov_l_imm(0, 2)
+    a.label("b8mw_nm_lp")
+    a.movu_b_ind(1, 3, 0)
+    a.cmp_imm(0, 3)
+    a.beq_b("b8mw_nm_done")
+    a.mov_b_store(3, 14, 0)
+    a.add_imm(1, 1)
+    a.add_imm(1, 14)
+    a.add_imm(1, 2)
+    a.cmp_imm(16, 2)
+    a.bltu_b("b8mw_nm_lp")
+    a.label("b8mw_nm_done")
+    # Commit via verified stock 1.27 MR APIs: write_new -> update freq cache -> update mode cache!
+    a.mov_l_reg(8, 1)                     # grp
+    a.mov_l_reg(9, 2)                     # ch
+    a.bsr_a(VA_MR_WRITE_NEW)
+    a.mov_l_reg(7, 1)                     # freq_hz
+    a.mov_l_reg(8, 2)                     # grp
+    a.mov_l_reg(9, 3)                     # ch
+    a.bsr_a(VA_MR_SET_FREQ_CACHE)
+    a.mov_l_reg(11, 1)                    # stock mod_mode
+    a.mov_l_reg(8, 2)                     # grp
+    a.mov_l_reg(9, 3)                     # ch
+    a.bsr_a(VA_MR_SET_MODE_CACHE)
+    a.mov_l_imm(1, 1)
+    a.rtsd(0x1C, 6, 12)
+    a.label("b8mw_skip")
+    a.mov_l_imm(0, 1)
+    a.rtsd(0x1C, 6, 12)
+
+    # Helper: fn_b8_mr_set_group_names() — labels empty MR group names 00..10 & syncs MR counts/display!
+    a.align(4)
+    a.label("fn_b8_mr_set_group_names")
+    a.pushm(6, 8)
+    a.mov_l_imm(pk_meta_va, 14)
+    a.mov_l_ind(14, 7, 0x38)              # R7 = mr_grp_names_va (11 x 16 B)
+    a.mov_l_imm(0, 6)                     # R6 = grp (0..10)
+    a.label("b8gn_lp")
+    a.cmp_imm(I52F_GROUP_COUNT, 6)
+    a.bgeu_b("b8gn_done")
+    # Check if existing group name is blank (all 0x20 / 0x00 / 0xFF) so we NEVER clobber a custom user group name!
+    a.mov_l_imm(VA_RAM_MR_GRP_ORDER, 14)
+    a.add_reg(6, 14)
+    a.movu_b_ind(14, 15, 0)               # phys_slot
+    a.mul_imm(0x13, 15)
+    a.mov_l_imm(VA_RAM_MR_GRP_NAME_BASE, 14)
+    a.add_reg(15, 14)                     # R14 = &existing_name[0]
+    a.mov_l_imm(0, 8)                     # R8 = has_nonblank (0)
+    a.mov_l_imm(0, 2)
+    a.label("b8gn_chk")
+    a.movu_b_ind(14, 3, 0)
+    a.cmp_imm(0x20, 3)
+    a.beq_b("b8gn_chk_nx")
+    a.cmp_imm(0x00, 3)
+    a.beq_b("b8gn_chk_nx")
+    a.cmp_imm(0xFF, 3)
+    a.beq_b("b8gn_chk_nx")
+    a.mov_l_imm(1, 8)
+    a.bra_b("b8gn_chk_end")
+    a.label("b8gn_chk_nx")
+    a.add_imm(1, 14)
+    a.add_imm(1, 2)
+    a.cmp_imm(16, 2)
+    a.bltu_b("b8gn_chk")
+    a.label("b8gn_chk_end")
+    a.cmp_imm(0, 8)
+    a.bne_b("b8gn_nx")
+    a.mov_l_reg(6, 1)
+    a.shll_imm(4, 1)
+    a.add_reg(7, 1)                       # R1 = mr_grp_names_va + grp*16
+    a.mov_l_reg(6, 2)                     # R2 = grp
+    a.bsr_a(VA_MR_SET_GRP_NAME)
+    a.label("b8gn_nx")
+    a.add_imm(1, 6)
+    a.bra_b("b8gn_lp")
+    a.label("b8gn_done")
+    a.bsr_a(VA_MR_SYNC_COUNTS)
+    a.mov_l_imm(VA_RAM_MR_DISP_CACHE, 14)
+    a.mov_l_imm(0xFFFF, 15)
+    a.mov_w_store(15, 14, 0)
+    a.rtsd(0x0C, 6, 8)
+
+    # Helper: fn_b8_mr_start_manual_import() — triggered from Freq Packs Stage 0 Row 1 ("Load to MR")
+    a.align(4)
+    a.label("fn_b8_mr_start_manual_import")
+    a.mov_l_imm(mod_ram_base, 14)
+    a.movu_b_ind(14, 15, mod_off_safe_mode)
+    a.cmp_imm(0, 15)
+    a.bne_b("b8mi_ret")
+    a.bsr_a("fn_b7_pack_ensure_valid")
+    a.cmp_imm(0, 1)
+    a.beq_b("b8mi_ret")
+    a.mov_l_imm(MOD_COORD_BASE, 14)
+    a.movu_b_ind(14, 15, COORD_OFF_MR_IMP_ST)
+    a.cmp_imm(1, 15)                      # already running?
+    a.beq_b("b8mi_ret")
+    a.mov_l_imm(0, 15)
+    a.mov_w_store(15, 14, COORD_OFF_MR_IMP_IDX)
+    a.mov_l_imm(1, 15)
+    a.mov_b_store(15, 14, COORD_OFF_MR_IMP_ST)
+    a.label("b8mi_ret")
+    a.rts()
+
+    # Unified 4 Hz background tick: fn_b8_mr_preload_tick() -> R1 = 1 if state transitioned (redraw Packs UI)
+    a.align(4)
+    a.label("fn_b8_mr_preload_tick")
+    a.mov_l_imm(mod_ram_base, 14)
+    a.movu_b_ind(14, 15, mod_off_safe_mode)
+    a.cmp_imm(0, 15)
+    a.bne_b("b8pt_zero")
+    a.mov_l_imm(MOD_COORD_BASE, 14)
+    a.movu_b_ind(14, 15, COORD_OFF_MR_IMP_ST)
+    a.cmp_imm(2, 15)                      # 2=done or 3=skipped -> instant exit!
+    a.bgeu_b("b8pt_zero")
+    a.cmp_imm(1, 15)
+    a.beq_b("b8pt_run")
+    # State 0 (unchecked): check build-time preload flag byte first!
+    a.mov_l_imm(pk_meta_va, 15)
+    a.mov_l_ind(15, 15, 0x34)             # mr_preload_flag_va
+    a.movu_b_ind(15, 15, 0)
+    a.cmp_imm(0, 15)
+    a.beq_b("b8pt_zero")                  # option OFF -> stay idle (zero writes!)
+    # Wait 6 unified ticks (~1.5 s) after UI loop starts so EEPROM/MR tables are 100% ready
+    a.movu_b_ind(14, 15, COORD_OFF_MR_IMP_TICKS)
+    a.cmp_imm(6, 15)
+    a.bgeu_b("b8pt_chk_empty")
+    a.add_imm(1, 15)
+    a.mov_b_store(15, 14, COORD_OFF_MR_IMP_TICKS)
+    a.label("b8pt_zero")
+    a.mov_l_imm(0, 1)
+    a.rts()
+    a.label("b8pt_chk_empty")
+    a.bsr_a("fn_b7_pack_ensure_valid")
+    a.cmp_imm(0, 1)
+    a.beq_b("b8pt_skip_all")
+    a.bsr_a("fn_b8_mr_is_groups_empty")
+    a.cmp_imm(0, 1)
+    a.bne_b("b8pt_arm")
+    a.label("b8pt_skip_all")
+    a.mov_l_imm(MOD_COORD_BASE, 14)
+    a.mov_l_imm(3, 15)                    # 3 = skipped (user already has channels OR already preloaded!)
+    a.mov_b_store(15, 14, COORD_OFF_MR_IMP_ST)
+    a.mov_l_imm(0, 1)
+    a.rts()
+    a.label("b8pt_arm")
+    a.mov_l_imm(MOD_COORD_BASE, 14)
+    a.mov_l_imm(0, 15)
+    a.mov_w_store(15, 14, COORD_OFF_MR_IMP_IDX)
+    a.mov_l_imm(1, 15)
+    a.mov_b_store(15, 14, COORD_OFF_MR_IMP_ST)
+    a.label("b8pt_run")
+    a.pushm(6, 9)
+    a.mov_l_imm(MOD_COORD_BASE, 14)
+    a.mov_l_ind(14, 6, COORD_OFF_PK_PTR)  # R6 = pack_base
+    a.cmp_imm(0, 6)
+    a.beq_b("b8pt_fin")
+    a.add_simm8(6, 6, 1)
+    a.bsr_a("fn_pk_read_u16_be")
+    a.mov_l_reg(1, 7)                     # R7 = total record count
+    a.mov_l_imm(MOD_COORD_BASE, 14)
+    a.movu_w_ind(14, 8, COORD_OFF_MR_IMP_IDX)  # R8 = cur idx
+    a.mov_l_imm(4, 9)                     # batch = up to 4 records per 4 Hz tick (0 WDT risk!)
+    a.label("b8pt_batch")
+    a.cmp_reg(7, 8)
+    a.bgeu_b("b8pt_fin")
+    a.cmp_imm(0, 9)
+    a.beq_b("b8pt_save_idx")
+    # rec_ptr = pack_base + I52F_HDR_SIZE + idx * I52F_STRIDE
+    a.mov_l_reg(8, 1)
+    a.mul_imm(I52F_STRIDE, 1)
+    a.add_simm8(I52F_HDR_SIZE, 1, 1)
+    a.add_reg(6, 1)
+    a.bsr_a("fn_b8_mr_write_one_rec")
+    a.add_imm(1, 8)
+    a.sub_imm(1, 9)
+    a.bra_b("b8pt_batch")
+    a.label("b8pt_save_idx")
+    a.mov_l_imm(MOD_COORD_BASE, 14)
+    a.mov_w_store(8, 14, COORD_OFF_MR_IMP_IDX)
+    a.mov_l_imm(0, 1)
+    a.rtsd(0x10, 6, 9)
+    a.label("b8pt_fin")
+    a.bsr_a("fn_b8_mr_set_group_names")
+    a.mov_l_imm(MOD_COORD_BASE, 14)
+    a.mov_w_store(8, 14, COORD_OFF_MR_IMP_IDX)
+    a.mov_l_imm(2, 15)                    # 2 = done!
+    a.mov_b_store(15, 14, COORD_OFF_MR_IMP_ST)
+    a.mov_l_imm(1, 1)                     # signal UI redraw if Freq Packs screen is open!
+    a.rtsd(0x10, 6, 9)

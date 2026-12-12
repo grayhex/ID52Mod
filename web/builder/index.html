@@ -46,6 +46,14 @@
           <div class="step release-step"><label for="release" data-text="release">ID52Mod release</label></div>
           <select id="release" disabled><option value="" data-text="select">Select a release</option></select>
 
+          <label id="preload-option" class="option-check" hidden>
+            <input id="preload-mr" type="checkbox">
+            <span>
+              <strong data-text="preloadMr">Preload Frequency Packs into empty MR groups (00..10)</strong>
+              <small data-text="preloadMrDetail">Optional. Loads RU LPD/PMR/VHF/UHF/Air channels on first boot only if MR groups 00..10 are empty.</small>
+            </span>
+          </label>
+
           <div class="build-actions">
             <button type="submit" id="build" disabled><span data-text="build">Build firmware</span><span aria-hidden="true">→</span></button>
             <a id="download" class="download" data-text="download" hidden>Download DAT</a>

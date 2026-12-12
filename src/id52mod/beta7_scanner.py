@@ -79,6 +79,10 @@ COORD_OFF_PK_SCAN_HOLD = 0x75  # u8: 0=stepping, 1=squelch-paused during Pack Gr
 COORD_OFF_MON_SIG = 0x76       # u16 BE: UX-10 Dual-VFO Monitor redraw signature (0 px idle redraw)
 COORD_OFF_DIAG_SIG = 0x78      # u16 BE: UX-11 RX Diagnostics redraw signature (0 px idle redraw)
 COORD_OFF_PK_SIG = 0x7A        # u16 BE: Frequency Packs live S-meter/VOL/SQL redraw signature
+# Beta 8.1 Native MR Frequency Packs Preload/Import State (0x7C..0x7F inside 128 B MOD_COORD_BASE; 0 new SRAM!)
+COORD_OFF_MR_IMP_ST = 0x7C     # u8: 0=idle/unchecked, 1=importing, 2=done, 3=skipped_nonempty
+COORD_OFF_MR_IMP_TICKS = 0x7D  # u8: startup readiness delay counter (0..6 ticks ~ 1.5s)
+COORD_OFF_MR_IMP_IDX = 0x7E    # u16 BE: next I52F v1 record index (0..count)
 
 # SC-06 Spectrum Pro + #62 Memory Scope Static SRAM Map: 0x00060100..0x000603FF (768 B)
 # Per-band 41 x 4 B = 164 B entry: {u8 grp, u8 flags, u16 ch_idx}
@@ -125,6 +129,17 @@ VA_GET_MR_SKIP = 0xFFE98DD3            # (grp=R1, ch=R2) -> R1 = 0=norm, 1=SKIP,
 VA_SET_MR_GRP = 0xFFE98D28             # (grp=R1, band=R2, save_prev=R3) -> sets active MR group
 VA_SET_MR_CH = 0xFFE98CD2              # (ch=R1, band=R2) -> sets active MR channel
 VA_APPLY_MR_TUNE = 0xFFEB1E2C          # (band=R1) -> commits MR/DR channel & refreshes RF + UI
+# Verified 1.27 MR Write & Group Name APIs (Ghidra 11.3.2 on id52-v127: 0xFFE9D89D / 0xFFEA34F8)
+VA_MR_WRITE_NEW = 0xFFE9D02C           # (grp=R1, ch=R2) -> allocates MR slot, packs 0x4B29F, writes EEPROM!
+VA_MR_SET_FREQ_CACHE = 0xFFE9BA58      # (freq_hz=R1, grp=R2, ch=R3) -> updates in-RAM MR freq cache
+VA_MR_SET_MODE_CACHE = 0xFFE9BB29      # (mod_mode=R1, grp=R2, ch=R3) -> updates in-RAM MR mode cache
+VA_MR_SET_GRP_NAME = 0xFFE9EDC2        # (name16_ptr=R1, grp=R2) -> writes 16-byte group name to 0x3DBEF
+VA_MR_SYNC_COUNTS = 0xFFE9C717         # () -> recalculates free MR slot counts (0x070BFD08 etc.)
+VA_RAM_MR_IDX_TABLE = 0x070BAE20       # u16[100][100] BE slot index table (grp*200 + ch*2; 0xFFFF=empty)
+VA_RAM_MR_FREE_HEAD = 0x0003F03D       # u16 BE free MR slot list head (0xFFFF = MR full)
+VA_RAM_MR_DISP_CACHE = 0x0003DBC4      # u16 BE MR display cache tag (write 0xFFFF to invalidate)
+VA_RAM_MR_GRP_ORDER = 0x070C0D07       # u8[100] logical grp -> physical grp slot index
+VA_RAM_MR_GRP_NAME_BASE = 0x0003DBEF   # physical grp slot * 0x13 + 0x0003DBEF -> 16-byte group name
 
 VA_GET_ACTIVE_DR_IDX = 0xFFEEE402      # (band=R1) -> R1 = u16 active DR repeater index
 VA_GET_DR_COUNT = 0xFFEECFED           # () -> R1 = u16 total DR repeater count
@@ -1365,13 +1380,16 @@ def emit_beta7_productivity_pages(
     a.movu_w_ind(6, 15, mod_off_scan_tick)
     a.add_imm(1, 15)
     a.mov_w_store(15, 6, mod_off_scan_tick)
+    # 1b) Beta 8.1 paced background MR Frequency Packs preload/import (4 ch/tick, 0 WDT risk, Safe Mode gated!)
+    a.bsr_a("fn_b8_mr_preload_tick")
+    a.mov_l_reg(1, 7)                     # R7 = 1 if MR import progress updated (redraw Packs screen!)
+    a.mov_l_imm(MOD_COORD_BASE, 14)
     # 2) Only refresh Screen 0x001 when our custom UI is open
     a.movu_b_ind(6, 15, mod_off_stub_open)
     a.cmp_imm(0, 15)
     a.bne_b("b7_upt_is_open")
     a.bra_a("b7_upt_done")
     a.label("b7_upt_is_open")
-    a.mov_l_imm(0, 7)                     # R7 = need_refresh flag (0|1)
     # 3) Tick transient VOL overlay timer down to 0
     a.movu_b_ind(14, 15, COORD_OFF_VOL_TMR)
     a.cmp_imm(0, 15)

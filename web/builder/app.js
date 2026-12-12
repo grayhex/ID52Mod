@@ -11,6 +11,8 @@ const messages = {
     extract: "Extract the DAT from the Icom ZIP archive.",
     release: "ID52Mod release",
     select: "Select a release",
+    preloadMr: "Preload Frequency Packs into empty MR groups (00..10)",
+    preloadMrDetail: "Optional (OFF by default). Loads RU LPD/PMR/VHF/UHF/Air channels on first boot only if MR groups 00..10 are empty.",
     build: "Build firmware",
     download: "Download DAT",
     preview: "On-screen preview",
@@ -41,6 +43,8 @@ const messages = {
     extract: "Извлеките DAT из ZIP-архива Icom.",
     release: "Выпуск ID52Mod",
     select: "Выберите выпуск",
+    preloadMr: "Загрузить пакеты частот в пустые папки MR (00..10)",
+    preloadMrDetail: "По желанию (выкл. по умолчанию). Загрузит RU каналы (LPD, PMR, УКВ, Авиа…) при первом запуске, только если группы MR 00..10 пусты.",
     build: "Собрать прошивку",
     download: "Скачать DAT",
     preview: "Вид экрана",
@@ -90,6 +94,8 @@ for (const button of document.querySelectorAll("[data-theme]")) {
 
 const stock = el("stock");
 const select = el("release");
+const preloadWrap = el("preload-option");
+const preloadMr = el("preload-mr");
 const build = el("build");
 const download = el("download");
 const catalog = fetch("./catalog.json", { redirect: "error" }).then(async response => {
@@ -129,6 +135,10 @@ function selectedRelease() {
 
 function syncControls() {
   const release = selectedRelease();
+  const hasPreload = Boolean(release?.optionalFeatures?.preloadPacksMr);
+  preloadWrap.hidden = !hasPreload;
+  if (!hasPreload) preloadMr.checked = false;
+  preloadMr.disabled = busy || !hasPreload;
   stock.disabled = busy;
   select.disabled = busy || !releases.length;
   build.disabled = busy || !release || verifiedSource?.sha256 !== release.sourceSha256;
@@ -207,6 +217,9 @@ select.addEventListener("change", () => {
   clearDownload();
   updateCompatibility();
 });
+preloadMr.addEventListener("change", () => {
+  clearDownload();
+});
 
 el("builder").addEventListener("submit", event => {
   event.preventDefault();
@@ -230,7 +243,8 @@ el("builder").addEventListener("submit", event => {
     syncControls();
   };
   try {
-    runWorker({ file: stock.files[0], sources, release }, finish, () => finish({ error: "failed" }));
+    const options = { preloadPacksMr: Boolean(!preloadWrap.hidden && preloadMr.checked) };
+    runWorker({ file: stock.files[0], sources, release, options }, finish, () => finish({ error: "failed" }));
   } catch {
     finish({ error: "failed" });
   }

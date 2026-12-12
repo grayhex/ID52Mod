@@ -24,12 +24,14 @@ def main():
     p_build.add_argument("--release-id", default=None, help="release id from releases/registry.json (default: current)")
     p_build.add_argument("--registry", type=Path, default=None)
     p_build.add_argument("--prev-beta-dat", type=Path, default=None, help="optional prior beta DAT for upgrade simulation")
+    p_build.add_argument("--preload-packs-mr", action="store_true", help="enable automatic first-boot Frequency Packs preload into empty MR groups 00..10")
     p_build.add_argument("--accept-hardware-risk", action="store_true", help="explicitly acknowledge experimental flash risk")
 
     p_apply = sub.add_parser("apply", help="apply a zero-proprietary .id52patch to an official stock DAT")
     p_apply.add_argument("source", type=Path, help="official stock .dat")
     p_apply.add_argument("patch", type=Path, help=".id52patch file")
     p_apply.add_argument("--out", type=Path, required=True, help="output .dat path")
+    p_apply.add_argument("--preload-packs-mr", action="store_true", help="enable optional first-boot Frequency Packs MR preload (00..10)")
 
     args = parser.parse_args()
     try:
@@ -44,9 +46,14 @@ def main():
                 registry_path=args.registry,
                 accept_hardware_risk=args.accept_hardware_risk,
                 prev_beta_dat_path=args.prev_beta_dat,
+                preload_packs_mr=args.preload_packs_mr,
             )
         else:
-            out_dat, result = apply_byof_patch(args.source.read_bytes(), args.patch.read_bytes())
+            out_dat, result = apply_byof_patch(
+                args.source.read_bytes(),
+                args.patch.read_bytes(),
+                preload_packs_mr=args.preload_packs_mr,
+            )
             args.out.parent.mkdir(parents=True, exist_ok=True)
             args.out.write_bytes(out_dat)
             result["output_path"] = str(args.out)
