@@ -1,6 +1,6 @@
 # UI-07 — Hardware Acceptance Gate & Recovery Plan
 
-> **Current Status:** **EXPERIMENTAL LOCAL BETA 7 (`52E12770.dat`, Bank `1.92`/`3.43`, 1.27 UI + 42 SAFE-MODE-GATED NATIVE RX HOOKS — OWNER HARDWARE QUALIFICATION PENDING).**  
+> **Current Status:** **EXPERIMENTAL LOCAL BETA 7.2 (`52E12772.dat`, Bank `1.93`/`3.44`, 1.27 UI + 46 SAFE-MODE-GATED NATIVE RX HOOKS — OWNER HARDWARE QUALIFICATION PENDING).**  
 > Source, tests, documentation, and derived manifests live in Git; official firmware and locally built beta `.dat` images stay strictly in ignored `work/` (never committed to Git or PRs). Flashing modified firmware onto a physical transceiver is solely at the hardware owner's risk after reviewing Section 1 below. UI-only builds (`tools/id52_pack_beta.py` without `--native-beta4`) remain compatible with both `1.26` and `1.27`.
 
 ---
@@ -62,7 +62,8 @@ python3 tools/id52_unpack.py work/beta/52E127B4.dat work/beta/unpacked_b4
 | **Beta 4** (`52E127B4.dat`) | 2026-12-07 | `1.84` / `3.35` | **Boot & native RX execution confirmed on physical ID-52A/E** | Confirmed native RXv2 execution; refined `[SQL]` Safe Mode, FM Radio, and Russian fonts in Beta 4.5 / 4.9. |
 | **Beta 5 Final** (`52E12750.dat`) | 2026-12-07 | `1.89` / `3.40` | **Hardware tested on physical ID-52E** (`SHA-256 353fbbc4…`) | Confirmed Main Menu List, Essentials (Battery Pro, S-Meter Pro, Radio Profiles), and Retro FM Radio Mode (`0xFFF1CD23`). |
 | **Beta 6.5** (`52E12765.dat`) | 2026-12-07 | `1.91` / `3.42` | **Hardware tested on physical ID-52A/E (pinned reference `SHA-256 3fc8a555c019ed6200de1aaafd9f13ede18cfd96619d37a0a2eed8ad646e8793`)** | Confirmed real Scanner Pro start/stop/range/Hold/Resume, big live freq digits, #61 Sub Band Mute fix, #63 D-STAR `ON (GW)` & Fast RX Pic, 13-item Main Menu, compact Font 0 submenus, and zero-Kanji `0xD3` Quick Save. |
-| **Beta 7** (`52E12770.dat`) | 2026-12-08 | `1.92` / `3.43` | **Offline verified (`196/196` unit tests, Ghidra 11.3.2 `42/42 hooks` & `0 bad bytes`, JS BYOF bit-exact, `1.91/3.42 -> 1.92/3.43` & stock `1.27` rollback sim); pending physical hardware qualification** | Adds Unified Sweep Coordinator (`0xFFEB59A0` + `0x0003D738`), SC-06 + `#62` MR/DR Memory Scope & Waterfall, SC-03 Smart Scan Quick Groups & Temp Avoid Cancel, UX-05 Channel Browser Pro, UX-06 Frequency Editor, UX-07 Tone & Squelch Panel, and SC-05 Instant Replay Lite. |
+| **Beta 7** (`52E12770.dat`) | 2026-12-08 | `1.92` / `3.43` | **Owner tested Beta 7.1; DIAL/VOL defects logged** (`docs/operator-ux.md`) | Unified Sweep Coordinator (`0xFFEB59A0` + `0x0003D738`), SC-06 + `#62` MR/DR Memory Scope & Waterfall, SC-03 Smart Scan Quick Groups, UX-05..07, SC-05 Voice Player shortcut. |
+| **Beta 7.2** (`52E12772.dat`) | 2026-12-12 | `1.93` / `3.44` | **Offline verified ONLY (`210/210` unit tests, Ghidra 11.3.2 `46/46 hooks` & `0 bad bytes`, JS BYOF bit-exact, `1.92/3.43 -> 1.93/3.44` & stock `1.27` rollback sim, SHA-256 `8222484b…`); NOT YET FLASHED OR TESTED ON PHYSICAL HARDWARE** | Fixes physical VOL (`0xFFE8BBA2` live getter + Hook #45 `0xFFEB33AC`) & universal hardware tick (`[0x0004BA19]` + Hook #46 `0xFFE8A510`), dual-band Band B MR DIAL filter, separate moving `SWP` cue vs live `RX` S-meter, RF Log `NEW`/`TOP` (`НОВ`/`ТОП`), and RX-only browse Frequency Packs (`I52F v1`, 154 RU+MOW+MOS records, 0 user-memory writes, Gate #3 PTT-safe). |
 
 ---
 
@@ -164,7 +165,7 @@ Confirm zero regression on untouched subsystems (components 2 & 3 and all RF/DSP
 | Build SHA / model / band / entry | Control and starting state | Stock value before → after | First visible change / ms | Overlay expiry / focus | Pass or evidence |
 |---|---|---|---|---|---|
 | 7.1 / hash pending | Scanner DIAL and VOL | Unknown | Feedback missing per owner | Unknown | Open |
-| Follow-up / pending | Ready, Run, RX, Hold | | | | |
+| 7.2 / `8222484b…` (pending HW) | Both bands (A & B): DIAL, VOL (`00`/`01`/`18`/`39`), Hold, Save return, RF Log, Freq Packs (RX-only browse), Safe Mode | Pending physical test | Pending physical test | Pending physical test | Offline verified only; hardware test pending |
 
 *Reference baseline: Beta 6.5 (`52E12765.dat`, SHA-256 `3fc8a555c019ed6200de1aaafd9f13ede18cfd96619d37a0a2eed8ad646e8793`). Build Beta 7.1 via `python3 tools/id52_release.py build work/input/52E127.dat --release-id beta-7 --font work/assets/Inter-SemiBold.otf --out work/release_b7 --prev-beta-dat work/release_b65/52E12765.dat --accept-hardware-risk`.*
 

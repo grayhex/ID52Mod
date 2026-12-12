@@ -49,11 +49,25 @@ COORD_OFF_MS_PREV_CH_A = 0x2A  # u16 BE: Memory Scope previous center ch Band A 
 COORD_OFF_MS_PREV_CH_B = 0x2C  # u16 BE: Memory Scope previous center ch Band B (0xFFFF=none)
 COORD_OFF_MS_MODE_A = 0x2E     # u8: Memory Scope mode Band A (0=off, 1=MR, 2=DR)
 COORD_OFF_MS_MODE_B = 0x2F     # u8: Memory Scope mode Band B (0=off, 1=MR, 2=DR)
-COORD_OFF_LAST_VOL = 0x30      # u8: last observed 0x00FF895F volume level (0xFF=uninit)
+COORD_OFF_LAST_VOL = 0x30      # u8: last observed live volume level (0xFF=uninit)
 COORD_OFF_VOL_TMR = 0x31       # u8: remaining volume-bar overlay ticks (0=hidden)
 COORD_OFF_GL_SAVED = 0x32      # u8: bit0=Band A orig group link saved, bit1=Band B saved
 COORD_OFF_GL_ORIG_A = 0x34     # 13 B (0x34..0x40): saved stock Band A MR Group Link mask
 COORD_OFF_GL_ORIG_B = 0x44     # 13 B (0x44..0x50): saved stock Band B MR Group Link mask
+# Beta 7.2 Unified Hardware-Clocked Pump & Frequency Packs State (0x54..0x6B inside 128 B MOD_COORD_BASE)
+COORD_OFF_PUMP_LAST = 0x54     # u8: last observed stock hardware timer byte [0x0004BA19]
+COORD_OFF_PUMP_ACC = 0x55      # u8: accumulated hw timer deltas toward unified ~4 Hz tick (threshold 25)
+COORD_OFF_SWEEP_PH = 0x56      # u8: moving sweep cue phase (0..13) while actively stepping
+COORD_OFF_PK_VALID = 0x57      # u8: I52F v1 pack validation state (0=unchecked, 1=valid, 2=corrupt/invalid)
+COORD_OFF_PK_REG = 0x58        # u8: pack region bitmask (bit0=RU always 1, bit1=RU-MOW, bit2=RU-MOS)
+COORD_OFF_PK_GRP = 0x59        # u8: selected pack group (0=ALL, 1..11)
+COORD_OFF_PK_IDX = 0x5A        # u16 BE: current eligible pack ordinal index (0..cnt-1)
+COORD_OFF_PK_TOP = 0x5C        # u16 BE: Stage 0 scroll top (0..8)
+COORD_OFF_PK_CNT = 0x5E        # u16 BE: cached eligible pack record count for active band
+COORD_OFF_PK_STAGE = 0x60      # u8: Frequency Packs view stage (0=Region/Group, 1=DIAL Channel Browse)
+COORD_OFF_PK_SEL = 0x61        # u8: Stage 0 cursor (0=Region, 1=ALL, 2..12=groups 1..11)
+COORD_OFF_PK_PTR = 0x64        # u32 BE: active I52F v1 blob VA (default embedded .rodata; injectable in tests)
+COORD_OFF_PK_LEN = 0x68        # u32 BE: active I52F v1 blob length in bytes
 
 # SC-06 Spectrum Pro + #62 Memory Scope Static SRAM Map: 0x00060100..0x000603FF (768 B)
 # Per-band 41 x 4 B = 164 B entry: {u8 grp, u8 flags, u16 ch_idx}
@@ -115,7 +129,13 @@ VA_GET_FREQ_BAND = 0xFFE99689          # (R1=freq_hz) -> R1 = band_id
 VA_SET_SCAN_DIR = 0xFFE9B141           # (R1=dir 0=UP/1=DN, R2=band) -> sets stock scan direction
 VA_READ_PROG_EDGE = 0xFFE9B246         # (R1=&freq, R2=&mode, R3=&step, R4=p_idx, [SP]=edge0/1, 1[SP]=band)
 VA_RAM_GROUP_LINK_BASE = 0x0004B9A8    # 0x0004B524 + 0x484 (+ band*13): real stock 13-byte MR Group Link bitmask
-VA_RAM_VOL_LEVEL = 0x00FF895F          # live volume level 0..39 (0x00..0x27)
+VA_RAM_VOL_LEVEL = 0x00FF895F          # legacy display-snapshot union byte (NOT live vol on Screen 0x001!)
+VA_GET_LIVE_VOL = 0xFFE8BBA2           # (band=R1 0=A|1=B) -> R1=live vol 0..39 (speaker/BT/FM, verified Ghidra!)
+VA_PHYS_VOL_HOOK = 0xFFEB33AC          # stock: BRA.A 0xFFE8A394 (4 B tail of physical VOL knob 0xFFEB3359)
+VA_PHYS_VOL_CONT = 0xFFE8A394          # stock VOL popup/flag target after physical VOL knob turn
+VA_UI_PUMP_HOOK = 0xFFE8A510           # stock: BSR.A 0xFFF786C3 (4 B inside main UI loop 0xFFE8A50B)
+VA_UI_PUMP_ORIG = 0xFFF786C3           # stock SD-screenshot helper called on every UI pump cycle
+VA_RAM_HW_TICK_BYTE = 0x0004BA19       # free-running hardware timer byte incremented at 0xFFEA5092..0xFFEA509C
 VA_SCOPE_EDGE_FORCE_CONT = 0xFFF0B6BC  # stock: CMP #0,R1; MOV.L 0x30[SP],R6 (after PUSHM R6-R13; SUB #0xC,SP)
 
 VA_TEMP_SKIP_CANCEL = 0xFFE72333       # (band=R1) -> clears all 3 Temp Skip lists & shows toast 0x62
@@ -128,31 +148,38 @@ VA_VOICE_PLAY_CHECK = 0xFFEAA170       # (status_ptr=R1) -> R1 = 0 iff SD & reco
 VA_VOICE_PLAY_ENTER = 0xFFEAA56E       # () -> enters stock Voice Player screen 0x14 (blocks if recording!)
 VA_IS_QSO_RECORDING = 0xFFEAA2EC       # () -> R1 = 1 if recording active on Band A/B
 
-# Sub-page IDs for Beta 7 Scanner Pro productivity tools
+# Sub-page IDs for Beta 7 / 7.2 Scanner Pro productivity tools
 SUB_PAGE_CHANNEL_BROWSER = 10
 SUB_PAGE_FREQ_EDITOR = 11
 SUB_PAGE_TONE_SQL = 12
+SUB_PAGE_FREQ_PACKS = 13
 
 
 def emit_beta7_init(a, mod_ram_base: int) -> None:
-    """Fast-init Beta 7 coordinator & Memory Scope flags inside fn_boot_init (0 B stack, <45 insns)."""
+    """Fast-init Beta 7 coordinator & Memory Scope flags inside fn_boot_init (0 B stack, <55 insns)."""
     # R14 already holds mod_ram_base (0x0005F000)
     a.mov_l_imm(1, 15)
     a.mov_b_store(15, 14, MOD_OFF_CFG_MEMSCOPE)  # Memory Scope ON by default
     a.mov_l_imm(0, 15)
     a.mov_b_store(15, 14, MOD_OFF_MEMSCOPE_ACT)  # inactive until MR/DR scope starts
-    # Zero coordinator fields (0x00..0x53 = 84 B -> 21 x u32; fast & deterministic!)
+    # Zero coordinator fields (0x00..0x6F = 112 B -> 28 x u32; fast & deterministic!)
     a.mov_l_imm(MOD_COORD_BASE, 1)
-    for off in range(0, 0x54, 4):
+    for off in range(0, 0x70, 4):
         a.mov_l_store(15, 1, off)
-    # Sentinels for Memory Scope previous MR group (0xFF), ch (0xFFFF), and last_vol (0xFF)
+    # Sentinels for Memory Scope previous MR group (0xFF), ch (0xFFFF), last_vol (0xFF), and pack region (RU=1)
     a.mov_l_imm(0xFF, 2)
     a.mov_b_store(2, 1, COORD_OFF_MS_PREV_GRP_A)
     a.mov_b_store(2, 1, COORD_OFF_MS_PREV_GRP_B)
     a.mov_b_store(2, 1, COORD_OFF_LAST_VOL)
+    a.mov_b_store(2, 1, COORD_OFF_PAINTED_VOL)
     a.mov_l_imm(0xFFFF, 2)
     a.mov_w_store(2, 1, COORD_OFF_MS_PREV_CH_A)
     a.mov_w_store(2, 1, COORD_OFF_MS_PREV_CH_B)
+    a.mov_l_imm(1, 2)
+    a.mov_b_store(2, 1, COORD_OFF_PK_REG)        # RU always enabled by default
+    a.mov_l_imm(VA_RAM_HW_TICK_BYTE, 3)
+    a.movu_b_ind(3, 2, 0)
+    a.mov_b_store(2, 1, COORD_OFF_PUMP_LAST)     # seed hw tick baseline
 
 
 def emit_beta7_scope_and_coordinator(
@@ -1234,6 +1261,162 @@ def emit_beta7_productivity_pages(
     """
 
     # -----------------------------------------------------------------------
+    # Helper: fn_b7_get_live_vol() -> R1 = live volume 0..39 for active MAIN band (A or B)!
+    # Uses exact Ghidra-verified stock getter VA_GET_LIVE_VOL (0xFFE8BBA2 -> 0xFFE9987A/0xFFE998DB),
+    # which reads real speaker/BT/FM volume RAM (0x0003D727..0x0003D72B) instead of snapshot union 0xFF895F!
+    # -----------------------------------------------------------------------
+    a.align(4)
+    a.label("fn_b7_get_live_vol")
+    a.bsr_a(va_get_active_band)
+    a.and_imm(1, 1)
+    a.bsr_a(VA_GET_LIVE_VOL)
+    a.cmp_imm(39, 1)
+    a.bleu_b("b7_glv_ok")
+    a.mov_l_imm(39, 1)
+    a.label("b7_glv_ok")
+    a.rts()
+
+    # -----------------------------------------------------------------------
+    # Hook #45: fn_phys_vol_hook (hooks 0xFFEB33AC: BRA.A 0xFFE8A394 at tail of physical VOL 0xFFEB3359)
+    # On physical VOL knob turn while our Screen 0x001 UI is open: reads live Band A/B volume,
+    # arms transient footer volume bar (7 unified ticks ~ 1.75s), and forces immediate LCD refresh!
+    # In Safe Mode or outside custom screens: 0 overhead, straight BRA.A 0xFFE8A394 (R1=0 preserved).
+    # -----------------------------------------------------------------------
+    a.align(4)
+    a.label("fn_phys_vol_hook")
+    a.mov_l_imm(mod_ram_base, 14)
+    a.movu_b_ind(14, 15, mod_off_safe_mode)
+    a.cmp_imm(0, 15)
+    a.bne_b("b7_pvh_stock")
+    a.movu_b_ind(14, 15, mod_off_stub_open)
+    a.cmp_imm(0, 15)
+    a.beq_b("b7_pvh_stock")
+    a.pushm(6, 7)
+    a.bsr_a("fn_b7_get_live_vol")         # R1 = live volume 0..39 for active MAIN band
+    a.mov_l_imm(MOD_COORD_BASE, 14)
+    a.mov_b_store(1, 14, COORD_OFF_LAST_VOL)
+    a.mov_l_imm(7, 15)                    # 7 unified ~4 Hz ticks (~1.75 s)
+    a.mov_b_store(15, 14, COORD_OFF_VOL_TMR)
+    a.bsr_a("fn_refresh_scanner")         # immediate <50 ms repaint on Screen 0x001!
+    a.popm(6, 7)
+    a.mov_l_imm(0, 1)                     # restore R1=0 for stock 0xFFE8A394(0)
+    a.label("b7_pvh_stock")
+    a.bra_a(VA_PHYS_VOL_CONT)
+
+    # -----------------------------------------------------------------------
+    # Hook #46: fn_ui_pump_tick (hooks 0xFFE8A510: BSR.A 0xFFF786C3 inside main UI loop 0xFFE8A50B)
+    # Runs continuously on BOTH operating screens AND Screen 0x001!
+    # Clocks ONE single unified ~4 Hz timebase from free-running hardware timer byte [0x0004BA19]:
+    # - Advances MOD_OFF_SCAN_TICK (sole writer -> fixes RF Log double-advance!)
+    # - Ticks COORD_OFF_VOL_TMR down & cleanly restores footer on expiry (0 artifacts, 0 focus loss!)
+    # - Steps COORD_OFF_SWEEP_PH (0..13) & refreshes Scanner Pro while active scan is running!
+    # - Detects external VOL changes (e.g., speaker/BT switch or Band A/B switch) on Scanner Pro!
+    # -----------------------------------------------------------------------
+    a.align(4)
+    a.label("fn_ui_pump_tick")
+    a.bsr_a(VA_UI_PUMP_ORIG)              # preserve stock SD-screenshot capture 100%!
+    a.mov_l_imm(mod_ram_base, 14)
+    a.movu_b_ind(14, 15, mod_off_safe_mode)
+    a.cmp_imm(0, 15)
+    a.bne_b("b7_upt_ret")
+    a.mov_l_imm(VA_RAM_HW_TICK_BYTE, 14)
+    a.movu_b_ind(14, 1, 0)                # R1 = cur hw tick byte
+    a.mov_l_imm(MOD_COORD_BASE, 14)
+    a.movu_b_ind(14, 2, COORD_OFF_PUMP_LAST)
+    a.cmp_reg(2, 1)
+    a.beq_b("b7_upt_ret")                 # fast exit (~12 insns) between hw ticks!
+    a.mov_b_store(1, 14, COORD_OFF_PUMP_LAST)
+    a.sub_reg(2, 1)
+    a.and_imm(0xFF, 1)                    # delta = (cur - last) & 0xFF
+    a.movu_b_ind(14, 3, COORD_OFF_PUMP_ACC)
+    a.add_reg(1, 3)
+    a.cmp_imm(25, 3)                      # 25 x 10ms = ~250 ms (~4 Hz unified timebase)
+    a.bgeu_b("b7_upt_fire")
+    a.mov_b_store(3, 14, COORD_OFF_PUMP_ACC)
+    a.label("b7_upt_ret")
+    a.rts()
+
+    a.label("b7_upt_fire")
+    a.pushm(6, 7)
+    # Subtract 25 and clamp remainder < 25 so big jumps don't cause burst loops
+    a.add_simm8(-25, 3, 3)
+    a.cmp_imm(25, 3)
+    a.bltu_b("b7_upt_acc_ok")
+    a.mov_l_imm(0, 3)
+    a.label("b7_upt_acc_ok")
+    a.mov_b_store(3, 14, COORD_OFF_PUMP_ACC)
+    # 1) Sole unified MOD_OFF_SCAN_TICK increment (for RF Log timestamps & durations!)
+    a.mov_l_imm(mod_ram_base, 6)
+    a.movu_w_ind(6, 15, mod_off_scan_tick)
+    a.add_imm(1, 15)
+    a.mov_w_store(15, 6, mod_off_scan_tick)
+    # 2) Only refresh Screen 0x001 when our custom UI is open
+    a.movu_b_ind(6, 15, mod_off_stub_open)
+    a.cmp_imm(0, 15)
+    a.beq_b("b7_upt_done")
+    a.mov_l_imm(0, 7)                     # R7 = need_refresh flag (0|1)
+    # 3) Tick transient VOL overlay timer down to 0
+    a.movu_b_ind(14, 15, COORD_OFF_VOL_TMR)
+    a.cmp_imm(0, 15)
+    a.beq_b("b7_upt_chk_sub7")
+    a.sub_imm(1, 15)
+    a.mov_b_store(15, 14, COORD_OFF_VOL_TMR)
+    a.cmp_imm(0, 15)
+    a.bne_b("b7_upt_chk_sub7")
+    a.mov_l_imm(1, 7)                     # timer expired -> cleanly restore footer!
+    a.label("b7_upt_chk_sub7")
+    a.movu_b_ind(6, 15, mod_off_sub_page)
+    a.cmp_imm(7, 15)                      # Scanner Pro open?
+    a.bne_b("b7_upt_maybe_rd")
+    # 4) Check if live volume diverged from painted volume (e.g., Band A/B or speaker/BT switch)
+    a.bsr_a("fn_b7_get_live_vol")
+    a.mov_l_imm(MOD_COORD_BASE, 14)
+    a.movu_b_ind(14, 2, COORD_OFF_PAINTED_VOL)
+    a.cmp_reg(2, 1)
+    a.beq_b("b7_upt_chk_scan")
+    a.mov_l_imm(1, 7)
+    a.label("b7_upt_chk_scan")
+    # 5) Poll active stock scan & advance moving sweep cue phase (0..13) ONLY while stepping!
+    a.bsr_a(va_get_active_band)
+    a.and_imm(1, 1)
+    a.push_l(1)                           # save band on stack
+    a.bsr_a(va_is_scanning)
+    a.cmp_imm(0, 1)
+    a.beq_b("b7_upt_chk_idle_sql")
+    a.mov_l_imm(1, 7)                     # active scan -> refresh live freq / RX / sweep cue!
+    a.movu_b_ind(6, 15, mod_off_scan_hold)
+    a.cmp_imm(0, 15)
+    a.bne_b("b7_upt_pop_band")            # Held -> freeze sweep cue!
+    a.mov_l_ind(0, 1, 0)                  # band
+    a.bsr_a(va_is_scan_active_run)
+    a.cmp_imm(0, 1)
+    a.beq_b("b7_upt_pop_band")            # Paused on RX -> show honest RX S-meter, not sweep cue!
+    a.mov_l_imm(MOD_COORD_BASE, 14)
+    a.movu_b_ind(14, 15, COORD_OFF_SWEEP_PH)
+    a.add_imm(1, 15)
+    a.cmp_imm(14, 15)
+    a.bltu_b("b7_upt_sph_st")
+    a.mov_l_imm(0, 15)
+    a.label("b7_upt_sph_st")
+    a.mov_b_store(15, 14, COORD_OFF_SWEEP_PH)
+    a.bra_b("b7_upt_pop_band")
+    a.label("b7_upt_chk_idle_sql")
+    # Even when idle on Scanner Pro, trigger refresh if squelch is open so live RX S-meter & RF Log stay live!
+    a.mov_l_ind(0, 1, 0)
+    a.bsr_a(va_is_squelch_open)
+    a.cmp_imm(0, 1)
+    a.beq_b("b7_upt_pop_band")
+    a.mov_l_imm(1, 7)
+    a.label("b7_upt_pop_band")
+    a.pop_l(1)
+    a.label("b7_upt_maybe_rd")
+    a.cmp_imm(0, 7)
+    a.beq_b("b7_upt_done")
+    a.bsr_a("fn_refresh_scanner")
+    a.label("b7_upt_done")
+    a.rtsd(0x08, 6, 7)
+
+    # -----------------------------------------------------------------------
     # SC-03 Helper: fn_b7_smart_grp_cycle(R1=band)
     # Cycles COORD_OFF_SMART_GRP 0(All)->1(Lnk1:G00-03)->2(Lnk2:G04-07)->3(Lnk3:G08-11)->0
     # Programs the REAL stock 1.27 13-byte MR Group Link bitmask at 0x0004B9A8 + band*13
@@ -1392,6 +1575,8 @@ def emit_beta7_productivity_pages(
     a.cmp_imm(8, 15)                      # RF Log
     a.beq_b("b7_md_list")
     a.cmp_imm(SUB_PAGE_CHANNEL_BROWSER, 15)
+    a.beq_b("b7_md_list")
+    a.cmp_imm(SUB_PAGE_FREQ_PACKS, 15)
     a.beq_b("b7_md_list")
     a.mov_l_imm(5, 1)
     a.rts()
@@ -1581,9 +1766,10 @@ def emit_beta7_productivity_pages(
     a.label("b7_mdm_dec2")
     a.sub_imm(1, 10)
     a.label("b7_mdm_chk")
-    a.mov_l_reg(8, 1)
-    a.mov_l_reg(10, 2)
-    a.bsr_a(VA_GET_MR_FREQ)
+    a.mov_l_reg(7, 1)                     # band (0=A, 1=B)
+    a.mov_l_reg(8, 2)                     # grp
+    a.mov_l_reg(10, 3)                    # cand_ch
+    a.bsr_a("fn_b7_mr_ch_ok")             # non-zero freq AND stock hw-gate (skips Band B AM/WFM!)
     a.cmp_imm(0, 1)
     a.bne_b("b7_mdm_found")
     a.add_imm(1, 11)
@@ -1623,12 +1809,10 @@ def emit_beta7_productivity_pages(
     a.pushm(6, 9)
     a.mov_l_reg(1, 6)                     # R6 = theme
     a.mov_l_reg(2, 7)                     # R7 = lang
-    a.mov_l_imm(VA_RAM_VOL_LEVEL, 14)
-    a.movu_b_ind(14, 8, 0)                # R8 = vol (0..39)
-    a.cmp_imm(39, 8)
-    a.bleu_b("b7_dvo_vok")
-    a.mov_l_imm(39, 8)
-    a.label("b7_dvo_vok")
+    a.bsr_a("fn_b7_get_live_vol")         # R1 = real live Band A/B volume 0..39!
+    a.mov_l_reg(1, 8)                     # R8 = vol (0..39)
+    a.mov_l_imm(MOD_COORD_BASE, 14)
+    a.mov_b_store(8, 14, COORD_OFF_PAINTED_VOL)
     # Fill footer strip Y=255..279 with header/accent card bg
     a.mov_l_imm(0, 1)
     a.mov_l_imm(255, 2)

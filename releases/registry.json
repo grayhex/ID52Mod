@@ -5,7 +5,7 @@
     "ID-52A",
     "ID-52E"
   ],
-  "current_release": "beta-7",
+  "current_release": "beta-7.2",
   "official_sources": {
     "1.26": {
       "dat_name": "52E126.dat",
@@ -25,6 +25,25 @@
     }
   },
   "releases": [
+    {
+      "id": "beta-7.2",
+      "label": "beta 7.2",
+      "base_release": "1.27",
+      "profile": "current",
+      "native_beta4": true,
+      "bank0_version": "1.93",
+      "bank1_version": "3.44",
+      "dat_filename": "52E12772.dat",
+      "patch_filename": "id52mod-beta7.2-1.27.id52patch",
+      "safe_mode_key": "SQL",
+      "hardware_status": "pending_hardware_test",
+      "modifications": [
+        "Ghidra-verified physical VOL & DIAL end-to-end fix (Hooks #45 & #46): replaces stale display-snapshot byte 0x00FF895F with real live Band A/B volume getter 0xFFE8BBA2 (-> 0xFFE9987A / 0x0003D727..8 speaker & 0x0003D72A..B BT/headset), hooks physical VOL knob completion at 0xFFEB33AC (Hook #45) to arm transient VOL bar + immediate Screen 0x001 repaint, and hooks stock main UI loop 0xFFE8A510 (Hook #46) driven by hardware timer byte [0x0004BA19] (0xFFEA5092 ISR) as the single unified ~4 Hz timebase for VOL expiry, live Scanner Pro refresh, moving SWP cue, and RF Log duration ticks across all screens",
+        "Dual-band (A & B) DIAL & Operator UX alignment (docs/operator-ux.md P0.1/P0.2/P1 & design/ui-concepts/operator.html): Band B MR DIAL stepping now filters out A-only AM/WFM channels via fn_b7_mr_ch_ok; Scanner Pro separates active moving SWP cue from honest live RX S-meter (zero synthetic meter animation) and keeps permanent Band A/B VOL readout; RF Log replaces ambiguous REC label with localized NEW/TOP (EN) & НОВ/ТОП (RU) preserving cursor across sort toggles",
+        "Frequency Packs RX-only catalog source in Scanner Pro (Row 10 'Freq Packs (RX)' / 'Пакеты (RX)', Subpage 13): embeds compiled I52F v1 RU+RU-MOW+RU-MOS catalog (154 unique records, 2,855 B .rodata) with full runtime IEEE CRC-32 (0xEDB88320) & per-record bounds validation, Region (RU / +MOW / +MOS) & 11-group selector with live band-filtered counts, Band B A_ONLY exclusion + clear 'Band A only (MAIN B)' explanation, and DIAL-steppable RX-ONLY BROWSE - NO TX viewer (zero VFO retune per Gate #3 PTT proof at 0xFFEAFBA6..0xFFEAFD4A, zero writes to user MR/DR/Group Link/settings)",
+        "Resource fit: .text inside 32 KiB slot (0x1A0000..0x1A7FFF), >128 KiB free Flash, 5,120 B static SRAM used / 64,512 B (63.0 KiB) free (0 new SRAM bytes, 0 B heap), <=96 B native stack frame (<=128 B guard), and 100% Boot [SQL] Safe Mode bypass across all 46 hooks"
+      ]
+    },
     {
       "id": "beta-7",
       "label": "beta 7",
